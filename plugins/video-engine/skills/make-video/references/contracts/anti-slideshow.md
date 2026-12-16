@@ -1,0 +1,17 @@
+# Nhận diện cảnh giống trình chiếu
+
+Khi chỉ góp ý, dùng các cách sửa dưới đây làm đề xuất. Không chỉnh sửa hoặc dựng lại phim.
+
+Đọc bản phân cảnh theo từng nhịp. Lúc có bản dựng, xem lại cả đoạn trước và sau chuyển cảnh. Với mỗi đoạn đáng nghi, ghi khoảng thời gian, thứ thực sự thay đổi và tác động của nó tới người xem.
+
+| Dấu hiệu | Thử sửa từ nguyên nhân |
+| --- | --- |
+| Đổi tiêu đề rồi mới hiểu đang nói chuyện khác | Để kết quả của cảnh trước trở thành vật hoặc câu hỏi mở cảnh sau. |
+| Camera trượt qua các cụm hình, nhân vật chỉ tới rồi đứng nhìn | Đi theo một vật qua các công đoạn, cho thấy trạng thái của nó đổi ở từng nơi. |
+| Vẫn một bố cục xa trong khi lời nhắc tới chi tiết nhỏ | Giữ cùng không gian, đưa hành động quan trọng lại gần đúng lúc. |
+| Đèn nhấp nháy, hạt bay hoặc nhân vật lắc lư nhưng thông tin đứng yên | Thử tắt hiệu ứng. Cắt thời gian dư hoặc cho thấy quyết định còn thiếu. |
+| Toàn cảnh cuối lặp lại các tiêu đề đã đọc | Trở về vấn đề mở đầu và để người xem nhận ra kết quả mới. |
+
+**Thử giữ một khung** thay cho cả đoạn. Nếu vẫn hiểu y như cũ, hỏi khoảng dừng có giúp đọc, so sánh, chờ đợi hoặc cảm nhận không. Giữ khoảng dừng có dụng ý và định dạng tĩnh được yêu cầu. Với đoạn thừa, sửa một nguyên nhân rồi xem lại ở tốc độ phát. Mức chênh lệch pixel hoặc số lần cắt chỉ giúp tìm nơi cần xem, không đủ để kết luận.
+
+Khi chỉ viết storyboard, mô tả rủi ro và cách dàn lại. Khi có bản dựng, thử thêm [góc nhìn khán giả](audience-review.md) trên cảnh chính.

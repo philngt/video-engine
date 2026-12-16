@@ -9,11 +9,11 @@
 
 ## Câu chuyện
 
-Ghi diễn biến, lời đọc và căn cứ của những phát biểu cần kiểm chứng.
+Ghi câu hỏi mở đầu, lựa chọn làm thay đổi diễn biến và hình ảnh trả lời ở cuối. Kèm lời đọc và căn cứ của những phát biểu cần kiểm chứng.
 
 ## Đạo diễn
 
-Mô tả hình ảnh, hành động, nhịp, âm thanh và cách nối cảnh. Với cảnh khó, ghi mốc cố định, điểm tiếp xúc, điều cần nhìn rõ và thay đổi trước, trong, sau hành động.
+Mô tả điểm nhìn, hành động, phản ứng, bằng chứng về kết quả và cách nối cảnh. Gắn âm thanh với sự kiện khi có. Với cảnh khó, dùng phiếu cảnh hoặc ghi ngay tại đây.
 
 ## Cách dựng
 
@@ -21,4 +21,6 @@ Ghi lựa chọn kỹ thuật sau khi xác định cảnh, cách chạy lại v�
 
 ## Nghiệm thu
 
-Ghi kết quả thực đo, nhận xét sau khi xem và những phần chưa kiểm tra.
+Ghi mốc có thể gây hiểu sai, kết quả khi tắt tiếng, ẩn chữ hoặc bỏ nhân vật nếu phù hợp, phần đã sửa và lần thử lại. Tách rõ số đo, điều đã xem hoặc nghe, suy luận và phần chưa kiểm tra.
+
+Khi cần tiếp tục ở phiên khác, ghi điều phải giữ, cảnh và trạng thái cuối, tệp cần mở, việc còn lại và cách kiểm tra.

@@ -1,11 +1,12 @@
 # Đạo diễn
 
-**Đầu vào** gồm diễn biến, lời kể, tiêu chí duyệt và tài nguyên đã có. Chọn một ngôn ngữ hình ảnh riêng cho phim. Xác định nhân vật, tỷ lệ, nét vẽ, màu nhấn, không gian, ánh sáng và cách dùng chữ từ nhu cầu kể chuyện.
+Từ kịch bản, tài nguyên và tiêu chí duyệt, chọn một ngôn ngữ hình ảnh cho phim. Giữ nhất quán tỷ lệ, nét vẽ, màu nhấn, ánh sáng và cách dùng chữ. Lập chỉ dẫn đủ để người khác hình dung diễn biến trước khi chọn cách viết mã.
 
-**Đầu ra** là chỉ dẫn dựng đủ rõ để một người khác có thể hình dung từng chuyển biến. Mô tả bằng lời, bản phác hoặc bảng nhịp tùy độ phức tạp. Chỉ định điều cần nhìn thấy, chưa cần gán tọa độ hay gọi hàm Python.
+## Làm từng nhịp
 
-- Nhân vật muốn làm gì? Động tác nào cho thấy ý định, điểm tiếp xúc, phản ứng và kết quả?
-- Vật thể nào giữ liên tục giữa các nhịp? Camera đi theo chuyển động nào, đổi tiêu cự hoặc cắt vì lý do gì? Xác định trạng thái trước và sau điểm nối.
-- Từ khóa hoặc âm thanh nào cần trùng với hành động? Khoảng nghỉ nào giúp khán giả kịp hiểu? Ghi rõ cách xử lý chữ nếu cần hiển thị.
+- Đọc [nguyên nhân và kết quả](visual-causality.md). Chọn thay đổi quan trọng nhất và dấu hiệu để nhận ra nó. Ghi thứ tự hành động và hệ quả.
+- Theo [góc máy](cinematography.md), chọn điều cần thấy ở cỡ phát thực tế và vật mốc nối với cảnh sau. Nếu có nhân vật, đọc [diễn xuất](character-acting.md) để chọn hướng nhìn, động tác và phản ứng.
+- Với cảnh có tiếng, theo [thiết kế âm thanh](sound-design.md) để gắn lời, tiếng động và khoảng nghỉ với hành động. Nếu phim im lặng, xác định dấu hiệu hình ảnh thay cho tín hiệu âm thanh.
+- Với cảnh khó, dùng [phiếu cảnh](../../assets/shot.md) và [dàn cảnh không gian](spatial.md). Khi các nhịp đã rõ, rà [dấu hiệu trình chiếu](anti-slideshow.md) trên cả chuỗi. Chỉ cần đọc mỗi hướng dẫn một lần khi còn trong ngữ cảnh.
 
-**Tự kiểm tra** bằng cách mô tả điều thay đổi giữa các tư thế chính. Nếu khó theo dõi vị trí, dùng [hướng dẫn dàn cảnh](spatial.md) để chốt mốc, điểm giữ và thứ tự che khuất. Người xem cần thấy được nguyên nhân và kết quả. Với hoạt hình người que, dùng dáng đứng, hướng nhìn, tay chạm vật và trọng tâm cơ thể. Khi hành động còn khó hiểu, sửa cách dàn cảnh trước khi thêm chú thích. Tránh mô phỏng trang thuyết trình bằng chuỗi tiêu đề hoặc khung hình tĩnh.
+**Đầu ra** có thể là mô tả, bản phác hoặc bảng nhịp. Ghi điều người xem thấy trước và sau hành động, thứ dẫn mắt và cách nối cảnh. Nếu còn mơ hồ, sửa dàn cảnh trước khi thêm lời hoặc chú thích. Chưa cần tọa độ hay mã Python.

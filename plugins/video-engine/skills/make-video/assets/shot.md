@@ -1,5 +1,7 @@
 ### Cảnh và điều người xem cần nhận ra
 
+- Tôi biết … vì tôi thấy … Nếu thiếu … người xem có thể hiểu nhầm …
+- Lựa chọn của nhân vật hoặc tác nhân làm thay đổi kết quả
 - Góc nhìn, mốc đứng yên, hướng chuyển động, vật ở trước và sau
 - Chi tiết phải giữ từ cảnh trước và chuyển sang cảnh sau
 - Điểm quan trọng cần nhìn rõ, khoảng thời gian cần thấy
@@ -10,4 +12,6 @@
 | Lúc thay đổi | | | |
 | Sau | | | |
 
-Khi dựng, ghi cách kiểm tra, ngưỡng có lý do, giá trị xấu nhất và khung xảy ra. Ghi lỗi đã sửa, kết quả đo lại và phần chưa xác minh. Có thể ghi ngay vào hồ sơ phim.
+Nếu có người, ghi tư thế và phản ứng. Nếu có tiếng, ghi sự kiện, âm thanh và thời điểm. Giữ chi tiết nào để so sánh kết quả với ban đầu?
+
+Khi dựng, ghi cách kiểm tra, ngưỡng có lý do, giá trị xấu nhất và khung xảy ra nếu có phép đo. Ghi lỗi đã sửa, kết quả thử lại và phần chưa xác minh. Có thể ghi ngay vào hồ sơ phim.

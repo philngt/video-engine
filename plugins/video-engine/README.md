@@ -6,6 +6,8 @@ Trong Antigravity CLI, mở `agy` ở thư mục dự án và gọi `/make-video
 
 Ví dụ, hãy yêu cầu “Tạo video 30 giây giải thích vì sao xe dừng mà quả bóng vẫn lăn. Minh họa bằng người que và giọng Adam.” Xem lệnh chạy lại cùng kết quả kiểm tra trong hồ sơ phim.
 
+Thêm “[Dẫn dắt từng bước](skills/make-video/references/guided.md)” để agent chia nhỏ công việc và thử trước cảnh khó nhất. Agent chọn [cách kể](skills/make-video/references/contracts/storytelling.md), [dàn cảnh](skills/make-video/references/contracts/direction.md) và kiểm tra [điều khán giả thực sự thấy](skills/make-video/references/contracts/audience-review.md). Nếu chỉ muốn nhận xét, hãy gửi phim kèm yêu cầu góp ý.
+
 Với cảnh khó, agent dùng [hướng dẫn không gian](skills/make-video/references/contracts/spatial.md) để chia nhỏ hành động, dựng thử và đo điểm tiếp xúc theo khung hình. Bạn có thể chủ động yêu cầu “Bật hỗ trợ không gian”. Phép kiểm tra được viết cùng mã của phim.
 
 Khi dựng, chuẩn bị Python và FFmpeg. Nếu chọn VieNeu-TTS, xem [cách thiết lập giọng đọc](skills/make-video/references/vieneu.md). Không cần cài bộ dựng cũ.

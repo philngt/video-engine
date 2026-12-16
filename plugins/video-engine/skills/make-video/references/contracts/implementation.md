@@ -6,6 +6,7 @@
 
 **Viết mã riêng cho phim** trong thư mục dự án.
 
+- Dựng thô nhịp dễ bị hiểu sai nhất. Dùng các mốc hành động để nối chuyển động, phản ứng, camera và [âm thanh](sound-design.md) nếu có. Khi cần thử bỏ chữ hoặc nhân vật, giữ các lớp ấy tách được trong bản thử. Xem lại [nguyên nhân và kết quả](visual-causality.md) trước khi thêm chi tiết.
 - Tự thiết kế mô hình nhân vật, hình học, hành động, chuyển cảnh, camera và âm thanh. Sinh lượng mã vừa đủ. Một tệp có thể đủ cho phim ngắn. Chia mô-đun khi có phần cần thay đổi độc lập. Đừng dựng bộ thông dịch JSON, thư viện đạo cụ cố định hoặc CLI dùng chung chỉ để sản xuất một phim.
 - Tách nội dung thường sửa khỏi thuật toán nếu có lợi. Đưa từ ngữ, nhịp và lựa chọn nghệ thuật của phim vào dự án. Giữ nguồn, bản thu và mã cần thiết để chạy lại. Ghi phụ thuộc và lệnh thực tế. Tránh đường dẫn tuyệt đối của máy đang dựng trong mã giao.
 - Với phim có thoại, lấy độ dài thực của bản thu làm mốc. Căn hành động theo lời, giữ đủ âm cuối. Cho phép nhiều chuyển biến trong một câu hoặc khoảng lặng dài hơn một nhịp. Khi thay giọng, lời hoặc tốc độ, đo lại các mốc bị ảnh hưởng. Không dùng bản thu cũ sai nội dung.

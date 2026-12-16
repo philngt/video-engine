@@ -1,6 +1,6 @@
 # Kịch bản
 
-**Đầu vào** là ý chính, người xem và căn cứ trong hồ sơ. Chọn cấu trúc phù hợp với câu hỏi của người xem.
+**Đầu vào** là ý chính, người xem và căn cứ trong hồ sơ. Chọn [cách kể](storytelling.md) phù hợp với câu hỏi của người xem.
 
 - Với phim concept, tìm một tình huống nơi quyết định của nhân vật làm thay đổi kết quả. Nếu dùng ẩn dụ, ghi chi tiết nào tương ứng với cơ chế thật và giới hạn của phép so sánh.
 - Với phim hướng dẫn, lần theo mục tiêu, điều kiện ban đầu, thao tác và dấu hiệu quan sát được. Nếu người dùng yêu cầu bản ghi thật, cần có hình ghi thao tác. Ghi rõ phần nào chỉ là mô phỏng.

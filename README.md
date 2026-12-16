@@ -27,6 +27,18 @@ Khi sửa phim, chỉ cần mô tả phần cần thay đổi. Ví dụ như sau
 
 Nếu chỉ muốn duyệt ý tưởng trước, hãy nói rõ “Dừng ở storyboard, chưa viết mã”.
 
+## Khi cần dẫn dắt từng bước
+
+Từ bản 1.3, bạn có thể thêm **“Dẫn dắt từng bước”** vào đề bài trên cả ba công cụ. Agent cũng tự dùng [hướng dẫn này](plugins/video-engine/skills/make-video/references/guided.md) khi gặp nhiều ý rời, chưa biết thể hiện một quyết định bằng hình, bị mất ngữ cảnh hoặc sửa lặp lại một lỗi.
+
+> Dẫn dắt từng bước. Chỉ viết storyboard 15 giây về cách một người kiểm chứng kết quả phân loại của AI. Dùng người que, không lời, không chữ.
+
+Ví dụ, máy đọc nhãn bưu kiện và báo một chấm. Kính lúp cho thấy một phần nhãn bị sợi dây che. Nhân vật vén dây, để lộ chấm thứ hai rồi quét lại chính kiện đó. Máy báo hai chấm và đưa kiện vào đúng khay. Khán giả thấy việc kiểm chứng ngay cả khi bỏ đèn báo xanh.
+
+Agent giữ lại mục tiêu và ràng buộc, bắt đầu từ kết quả cần thấy, thử hai cách kể khi bí rồi làm cảnh khó trước. Mỗi lần sửa, agent kiểm tra một nguyên nhân và giữ các phần đã đạt. Nếu đổi phiên, agent đọc trạng thái cuối trong hồ sơ để tiếp tục. Bạn chỉ cần duyệt từng bước khi muốn.
+
+Nếu chỉ cần nhận xét, gửi phim và yêu cầu “Góp ý video này theo mốc thời gian”. Agent giữ nguyên tệp. Khi có bản dựng, agent có thể thử tắt tiếng, ẩn chữ giải thích hoặc bỏ nhân vật trên bản tạm. Phần chỉ suy luận được ghi riêng. Có thể dùng [các đề kiểm thử đạo diễn](evals/direction.md) để so sánh kết quả giữa các model.
+
 ## Khi agent khó hình dung không gian
 
 Từ phiên bản 1.1, agent tự áp dụng [hỗ trợ không gian](plugins/video-engine/skills/make-video/references/contracts/spatial.md) cho cảnh có tiếp xúc, chuyển giao, che khuất, đổi góc máy hoặc khi không đọc được ảnh. Bạn cũng có thể yêu cầu trực tiếp.
@@ -43,7 +55,14 @@ Bạn có thể đọc [phiếu cảnh](plugins/video-engine/skills/make-video/a
 | --- | --- |
 | [Ngữ cảnh](plugins/video-engine/skills/make-video/references/contracts/context.md) | Ai sẽ xem, họ cần hiểu gì, nguồn nào đáng tin và thế nào là đạt? |
 | [Kịch bản](plugins/video-engine/skills/make-video/references/contracts/story.md) | Câu chuyện thể hiện ý chính ra sao? Phần nào là minh họa? |
+| [Kể chuyện](plugins/video-engine/skills/make-video/references/contracts/storytelling.md) | Câu hỏi nào giữ người xem ở lại và đoạn kết trả lời bằng cách nào? |
 | [Đạo diễn](plugins/video-engine/skills/make-video/references/contracts/direction.md) | Cần thấy và nghe điều gì, vào thời điểm nào? |
+| [Nguyên nhân và kết quả](plugins/video-engine/skills/make-video/references/contracts/visual-causality.md) | Khán giả thấy bằng chứng gì sau khi nhân vật hành động? |
+| [Góc máy](plugins/video-engine/skills/make-video/references/contracts/cinematography.md) | Khi nào cần thấy toàn cảnh, khi nào cần thấy chi tiết? |
+| [Diễn xuất](plugins/video-engine/skills/make-video/references/contracts/character-acting.md) | Dáng người, ánh mắt và phản ứng bộc lộ quyết định nào? |
+| [Âm thanh](plugins/video-engine/skills/make-video/references/contracts/sound-design.md) | Âm thanh nào giúp nhận ra sự kiện và phải khớp với lúc nào? |
+| [Tránh cảm giác trình chiếu](plugins/video-engine/skills/make-video/references/contracts/anti-slideshow.md) | Đoạn nào có thể thay bằng một hình tĩnh mà chẳng mất thông tin? |
+| [Góc nhìn khán giả](plugins/video-engine/skills/make-video/references/contracts/audience-review.md) | Khi bỏ lời, chữ hoặc nhân vật, khán giả còn hiểu được gì? |
 | [Không gian](plugins/video-engine/skills/make-video/references/contracts/spatial.md) | Vật nào đang giữ hoặc đỡ vật nào? Điểm nào phải luôn nhìn thấy? |
 | [Triển khai](plugins/video-engine/skills/make-video/references/contracts/implementation.md) | Mã nào cần sinh cho chuyển động, giọng đọc, âm thanh và xuất phim? |
 | [Nghiệm thu](plugins/video-engine/skills/make-video/references/contracts/delivery.md) | Bản xuất thực tế có đáp ứng yêu cầu về nội dung, hình ảnh, âm thanh và thời lượng không? |

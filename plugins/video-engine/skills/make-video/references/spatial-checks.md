@@ -11,6 +11,7 @@ Chọn phép thử đúng với hành động. Tự viết vài phép đo ngay t
 | Hiện tượng | Phép thử phù hợp |
 | --- | --- |
 | Tay tuột khỏi quai, hai vật không gặp nhau | Đo khoảng cách giữa hai điểm tiếp xúc trong suốt thời gian cầm. Không áp điều kiện này sau khi thả. |
+| Tay chạm đúng nhưng dài bất thường | Trước khi chiếu qua camera, so khoảng cách vai đến cổ tay với tổng chiều dài hai đoạn tay của nhân vật. Nếu dùng nét cong, lấy tư thế duỗi tay làm mốc. Xem khung vươn xa nhất. Cho nhân vật bước gần hoặc nghiêng người nếu cần, trừ khi cố ý diễn cường điệu. |
 | Vật nổi hoặc xuyên bàn | Đo độ lệch có dấu giữa đáy đã biến đổi và mặt đỡ tại vị trí tiếp xúc. Khi nhấc lên, kiểm tra đúng phía của mặt đỡ. |
 | Chân trượt khi camera chạy | So vị trí chân trụ với cùng điểm trên mặt đất trong thời gian chịu lực, trước phép chiếu camera. Nếu mặt đỡ di chuyển, đo trong hệ của nó. |
 | Đổi tay, nhân đôi vật hoặc nhảy vị trí | Theo dõi cùng một vật, chủ thể giữ và trạng thái ngay hai bên điểm giao. Qua cú cắt, so trạng thái thế giới và hướng nhìn thay vì đòi hai tọa độ màn hình bằng nhau. |
