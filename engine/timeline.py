@@ -40,7 +40,7 @@ def synchronize(folder: Path, reference: dict) -> dict:
     for i, (line, cue) in enumerate(zip(lines, ref, strict=True)):
         start = round(cue["start"] + shift, 6)
         end = round(start + measure(folder / f"voice/{i:02d}.wav"), 6)
-        result.append({"start": start, "end": end, "text": line})
+        result.append({**cue, "start": start, "end": end, "text": line})
         shift = end - cue["end"]
     frames = math.ceil(round((reference["duration"] + shift) * FPS, 6))
     return {"duration": round(frames / FPS, 7), "clips": result}

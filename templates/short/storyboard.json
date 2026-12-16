@@ -1,0 +1,32 @@
+{
+  "title": "Đôi cánh của Nam",
+  "shots": [
+    {
+      "scene": "watch",
+      "line": "Nam cũng muốn bay cùng đàn chim.",
+      "visual": "Nam dõi theo đàn chim trên đồi, rồi chợt nhìn xuống tờ giấy trong tay.",
+      "seconds": 2.4,
+      "pause": 0.25,
+      "sound": "chime",
+      "at": 0.68
+    },
+    {
+      "scene": "fold",
+      "line": "Cậu gấp hai góc giấy, rồi bẻ cánh.",
+      "visual": "Máy quay tiến sát hai bàn tay. Hai góc giấy lần lượt gập vào trước khi đôi cánh mở ra.",
+      "seconds": 2.8,
+      "pause": 0.25,
+      "sound": "tap",
+      "at": 0.56
+    },
+    {
+      "scene": "fly",
+      "line": "Một cái vung tay, và máy bay đuổi kịp đàn chim!",
+      "visual": "Nam lấy đà, phóng máy bay. Máy quay theo đường lượn lên cao tới khi máy bay nhập đàn.",
+      "seconds": 3.6,
+      "pause": 1.0,
+      "sound": "swoosh",
+      "at": 0.29
+    }
+  ]
+}

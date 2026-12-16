@@ -52,7 +52,8 @@ def mix(folder: Path, timeline: dict):
         raise ValueError("Rebuild the stereo score and effects for this timeline")
     out = stereo + score * (0.421 - 0.136 * duck) + fx * (1.05 - 0.16 * duck)
     out[:1500] *= np.linspace(0, 1, 1500)[:, None]
-    out[-14400:] *= np.linspace(1, 0, 14400)[:, None]
+    fade = min(14400, len(out))
+    out[-fade:] *= np.linspace(1, 0, fade)[:, None]
     peak = np.max(np.abs(out))
     if not 0 < peak < 0.98:
         raise ValueError(f"Check mix levels before export (peak {peak})")

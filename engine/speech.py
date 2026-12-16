@@ -137,7 +137,11 @@ def main():
         if not y.size or not np.isfinite(y).all() or not np.any(y):
             raise ValueError(f"Invalid speech in clip {i}")
         path = out / f"{i:02d}.wav"
+        # Only claim a line after writing a complete recording.
+        saved = path.with_suffix(".txt")
+        saved.unlink(missing_ok=True)
         sf.write(path, y, model.sample_rate, subtype="PCM_16")
+        saved.write_text(lines[i], encoding="utf-8")
         print(f"{path}  {len(y) / model.sample_rate:.2f}s  {lines[i]}", flush=True)
 
 
