@@ -1,0 +1,105 @@
+{
+ "duration": 84.4,
+ "clips": [
+  {
+   "start": 0.71,
+   "end": 4.23,
+   "text": "Nếu chỉ được mang một chiếc va li lên tàu, bạn sẽ bỏ gì vào đó?"
+  },
+  {
+   "start": 4.65,
+   "end": 6.23,
+   "text": "Còn tùy mình đi đâu, đúng không?"
+  },
+  {
+   "start": 6.91,
+   "end": 10.19,
+   "text": "Thế mà mỗi lần nhờ AI viết phần mềm, ta lại hay làm thế này."
+  },
+  {
+   "start": 10.5,
+   "end": 12.85,
+   "text": "Nhét cả kho tài liệu vào một cuộc trò chuyện."
+  },
+  {
+   "start": 13.33,
+   "end": 17.38,
+   "text": "Hoặc chỉ gửi một câu, rồi mong nó tự hiểu hết những gì cả nhóm đã thống nhất."
+  },
+  {
+   "start": 18.07,
+   "end": 22.34,
+   "text": "Context D bắt đầu bằng một câu hỏi khác. Việc sắp làm cần những thông tin nào?"
+  },
+  {
+   "start": 22.97,
+   "end": 25.96,
+   "text": "Lấy ví dụ, nhóm của An đang làm ứng dụng bán vé tàu."
+  },
+  {
+   "start": 26.47,
+   "end": 28.59,
+   "text": "Buổi sáng, An muốn thêm nút đổi vé."
+  },
+  {
+   "start": 29.1,
+   "end": 32.64,
+   "text": "Trợ lý cần biết khi nào khách được đổi vé, và nút ấy nên hiện ở đâu."
+  },
+  {
+   "start": 33.38,
+   "end": 36.79,
+   "text": "Đến chiều, một hành khách báo mua một vé, mà bị trừ tiền hai lần."
+  },
+  {
+   "start": 37.33,
+   "end": 42.25,
+   "text": "Vẫn ứng dụng ấy. Nhưng giờ, thứ cần đọc là quy tắc thanh toán và hướng dẫn xử lý sự cố."
+  },
+  {
+   "start": 42.99,
+   "end": 45.1,
+   "text": "Vậy ai chuẩn bị hành lý cho trợ lý?"
+  },
+  {
+   "start": 45.64,
+   "end": 48.21,
+   "text": "Cả nhóm viết và cập nhật tài liệu như thường lệ."
+  },
+  {
+   "start": 48.78,
+   "end": 52.77,
+   "text": "Khi An giao việc, Context D chỉ tìm trong kho kiến thức của dự án đang làm."
+  },
+  {
+   "start": 53.25,
+   "end": 57.87,
+   "text": "Nó ưu tiên các quy tắc bắt buộc, chọn những đoạn liên quan, rồi gói lại trong giới hạn cho phép."
+  },
+  {
+   "start": 58.42,
+   "end": 61.61,
+   "text": "Chiếc va li ấy, chính là ngữ cảnh dành riêng cho nhiệm vụ này."
+  },
+  {
+   "start": 62.26,
+   "end": 66.61,
+   "text": "An có thể xem từng đoạn đến từ đâu, tài liệu nào bị loại, và còn thiếu thông tin gì."
+  },
+  {
+   "start": 67.24,
+   "end": 71.07,
+   "text": "Đổi trợ lý AI, An vẫn có thể đưa cho nó cùng một gói ngữ cảnh."
+  },
+  {
+   "start": 71.71,
+   "end": 76.08,
+   "text": "Còn khi quy định đổi vé thay đổi, nhóm chỉ cần sửa tài liệu gốc, rồi tạo lại gói."
+  },
+  {
+   "start": 76.86,
+   "end": 82.31,
+   "text": "Đó là ý tưởng của Context D. Kiến thức thì cả nhóm cùng giữ. Hành lý thì soạn theo từng chuyến đi."
+  }
+ ]
+}

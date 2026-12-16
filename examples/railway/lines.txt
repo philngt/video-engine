@@ -1,0 +1,20 @@
+Nếu chỉ được mang một chiếc va li lên tàu, bạn sẽ bỏ gì vào đó?
+Còn tùy mình đi đâu, đúng không?
+Thế mà mỗi lần nhờ AI viết phần mềm, ta lại hay làm thế này.
+Nhét cả kho tài liệu vào một cuộc trò chuyện.
+Hoặc chỉ gửi một câu, rồi mong nó tự hiểu hết những gì cả nhóm đã thống nhất.
+Context D bắt đầu bằng một câu hỏi khác. Việc sắp làm cần những thông tin nào?
+Lấy ví dụ, nhóm của An đang làm ứng dụng bán vé tàu.
+Buổi sáng, An muốn thêm nút đổi vé.
+Trợ lý cần biết khi nào khách được đổi vé, và nút ấy nên hiện ở đâu.
+Đến chiều, một hành khách báo mua một vé, mà bị trừ tiền hai lần.
+Vẫn ứng dụng ấy. Nhưng giờ, thứ cần đọc là quy tắc thanh toán và hướng dẫn xử lý sự cố.
+Vậy ai chuẩn bị hành lý cho trợ lý?
+Cả nhóm viết và cập nhật tài liệu như thường lệ.
+Khi An giao việc, Context D chỉ tìm trong kho kiến thức của dự án đang làm.
+Nó ưu tiên các quy tắc bắt buộc, chọn những đoạn liên quan, rồi gói lại trong giới hạn cho phép.
+Chiếc va li ấy, chính là ngữ cảnh dành riêng cho nhiệm vụ này.
+An có thể xem từng đoạn đến từ đâu, tài liệu nào bị loại, và còn thiếu thông tin gì.
+Đổi trợ lý AI, An vẫn có thể đưa cho nó cùng một gói ngữ cảnh.
+Còn khi quy định đổi vé thay đổi, nhóm chỉ cần sửa tài liệu gốc, rồi tạo lại gói.
+Đó là ý tưởng của Context D. Kiến thức thì cả nhóm cùng giữ. Hành lý thì soạn theo từng chuyến đi.
