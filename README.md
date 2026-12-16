@@ -1,75 +1,66 @@
-# video-engine
+# Video Engine
 
-Mở repo trong Codex hoặc Claude Code và mô tả phim bạn muốn làm.
+**Mở thư mục repo trong Codex hoặc Claude Code và mô tả video muốn làm.** Agent đọc các contract, soạn hồ sơ phim và tự viết Python cho câu chuyện đó. Bạn có thể giao việc bằng tiếng Việt.
 
-> Làm video khoảng 60 giây giải thích concept của https://github.com/philngt/contextd cho người mới dùng AI. Kể bằng một tình huống đời thường và xuất MP4.
+> Tạo video khoảng 60 giây giải thích concept của https://github.com/philngt/contextd cho lập trình viên mới dùng AI. Kể bằng một tình huống đời thường, dùng người que và giọng Adam. Xuất MP4.
 
-[Codex](AGENTS.md) và [Claude Code](CLAUDE.md) cùng dùng [quy trình sản xuất](docs/production.md). Agent đọc nguồn, xác định điều cần giải thích, soạn lời và mô tả hoạt hình. Engine kiểm tra các tệp dữ liệu, tính thời gian, dựng hình và phối âm. Chỉ viết Python riêng khi một yêu cầu vượt quá khả năng dựng sẵn.
-
-## Một phim bắt đầu bằng bốn tệp
-
-| Tệp trong `projects/<id>/` | Nội dung | Contract |
-| --- | --- | --- |
-| `context.json` | Đề bài, người xem, điều cần nhớ, nguồn, giả định, mục tiêu và tiêu chí duyệt | [Context v1](contracts/v1/context.schema.json) |
-| `production.json` | Phong cách, giọng, khổ hình, nền và cách phối âm | [Production v1](contracts/v1/production.schema.json) |
-| `story.json` | Tiêu đề, thứ tự kể, mục đích, lời thoại và nguồn của từng nhịp | [Story v1](contracts/v1/story.schema.json) |
-| `storyboard.json` | Cảnh tương ứng, đạo cụ, diễn xuất, camera, thời gian và hiệu ứng | [Storyboard v1](contracts/v1/storyboard.schema.json) |
-
-Hai mẫu [explainer](templates/explainer/) và [walkthrough](templates/walkthrough/) đặt sẵn quy ước cho phim giải thích và phim hướng dẫn. Cả hai để trống câu chuyện. Các phim đã dựng nằm riêng trong [examples/](examples/).
-
-Khi chỉnh phim, có thể yêu cầu trực tiếp trong phiên làm việc.
-
-> Giữ lời kể và giọng Adam. Đổi cảnh kết sang cận cảnh để thấy vì sao nhân vật chọn đúng tài liệu. Dựng lại phim.
-
-## Chạy thử
-
-Đã thử trên Linux x86-64, Python 3.12. Cần FFmpeg và ffprobe trên PATH với libx264, AAC và bộ lọc ebur128. Agent có thể chạy phần thiết lập lần đầu. Trên Windows dùng `py -3.12 bootstrap.py` và `.\.venv\Scripts\Activate.ps1` trong PowerShell.
+## Dùng ngay trong repo
 
 ```bash
 git clone https://github.com/philngt/video-engine.git
 cd video-engine
-python3.12 bootstrap.py
-source .venv/bin/activate
-python video.py new thu-phim --from-example sorting
-python video.py --project thu-phim plan
-python video.py --project thu-phim preview
-python video.py --project thu-phim build
 ```
 
-Ví dụ [Hai tờ phiếu bay](examples/sorting/) chỉ có bốn tệp JSON. Mở `build/thu-phim/thu-phim.mp4` để xem phim và `build/thu-phim/contact-sheet.jpg` để kiểm tra nhanh. Lần đầu thu giọng cần tải khoảng 211 MB mô hình có kiểm tra SHA-256. Bộ nhớ đệm mặc định ở `~/.cache/video-engine`. Dùng `--models` hoặc biến `VIDEO_ENGINE_MODELS` để đổi thư mục. Có thể thêm `--offline` khi đã đủ mô hình.
+Mở một phiên mới tại đây. Có thể gọi trực tiếp `$make-video` trong Codex hoặc `/make-video` trong Claude Code. Cả hai lối vào đều trỏ đến [một quy trình chung](plugins/video-engine/skills/make-video/SKILL.md). Để dùng trong repo, bạn có thể bỏ qua phần cài plugin bên dưới.
 
-## Khi tạo phim mới
+Khi sửa phim, chỉ cần mô tả phần cần thay đổi. Ví dụ như sau.
 
-```bash
-python video.py new phim-moi --template explainer --brief "Giải thích cách chọn tài liệu cho AI"
-```
+> Giữ giọng và lời kể. Đổi góc máy ở đoạn kết để thấy rõ vì sao nhân vật chọn đúng tài liệu. Dựng lại phim.
 
-`new` lưu đề bài và tạo bản nháp. Agent hoàn thiện dữ liệu theo [hướng dẫn](docs/production.md). Lệnh `validate` báo các trường thiếu. Lệnh `plan` kiểm tra liên kết và tạo `build/phim-moi/plan.json` với danh sách thành phần dùng lại, phần cần triển khai và thời lượng dự kiến. Thay đổi đề bài trong JSON không tự viết lại nội dung hay tạo cảnh. Hãy giao yêu cầu sáng tạo cho agent.
+Nếu chỉ muốn duyệt ý tưởng trước, hãy nói rõ “Dừng ở storyboard, chưa viết mã”.
 
-| Nhu cầu | Lệnh sau `python video.py --project phim-moi` |
+## Contract hướng dẫn agent quyết định gì?
+
+| Giai đoạn | Câu hỏi phải trả lời |
 | --- | --- |
-| Kiểm tra ngữ cảnh và cấu hình | `validate --through production` |
-| Kiểm tra cả kịch bản | `validate --through story` |
-| Kiểm tra toàn bộ dữ liệu | `validate` |
-| Lập kế hoạch mà không chạy mã dự án | `plan` |
-| Tạo khung hàm cho phần mở rộng còn thiếu | `scaffold` |
-| Xem thử hình và chuyển động | `preview` hoặc `demo --seconds 3` |
-| Thu lại câu thứ nhất và thứ ba | `speech 0 2` |
-| Xuất phim 720p với hai tiến trình | `build --width 1280 --jobs 2` |
-| Kiểm tra MP4 gần nhất | `verify` |
+| [Ngữ cảnh](plugins/video-engine/skills/make-video/references/contracts/context.md) | Ai sẽ xem, họ cần hiểu gì, nguồn nào đáng tin và thế nào là đạt? |
+| [Kịch bản](plugins/video-engine/skills/make-video/references/contracts/story.md) | Câu chuyện thể hiện ý chính ra sao? Phần nào là minh họa? |
+| [Đạo diễn](plugins/video-engine/skills/make-video/references/contracts/direction.md) | Cần thấy và nghe điều gì, vào thời điểm nào? |
+| [Triển khai](plugins/video-engine/skills/make-video/references/contracts/implementation.md) | Mã nào cần sinh cho chuyển động, giọng đọc, âm thanh và xuất phim? |
+| [Nghiệm thu](plugins/video-engine/skills/make-video/references/contracts/delivery.md) | Bản xuất thực tế có đáp ứng yêu cầu về nội dung, hình ảnh, âm thanh và thời lượng không? |
 
-## Dự án cũ và tài nguyên
+Đây là các hướng dẫn Markdown để agent đọc và tự kiểm tra. Khi cần hình ảnh mới như một chiếc đồng hồ cát, agent có thể tự lập trình đường viền thủy tinh, dòng cát và chuyển động camera trong dự án. Không phải đăng ký thêm loại đối tượng hay sửa plugin.
 
-Chọn phim bằng `--project <id>` hoặc `--example <id>`. Lệnh không chọn phim sẽ báo thiếu đối số. Trước đây, bỏ `--project` sẽ tự chọn phim đường sắt. Các dự án Python cũ trong `projects/` vẫn có thể dựng bằng mã dự án cũ.
+### Mỗi phim có không gian riêng
 
-- `python video.py --example railway build` dựng [Chiếc va li của AI](examples/railway/) về [contextd](https://github.com/philngt/contextd). Kết quả nằm tại `build/_examples/railway/railway.mp4`.
-- `python video.py --example paper_plane build` dựng [Đôi cánh của Nam](examples/paper_plane/). Phim này từng nằm trong mẫu `short`.
-- Font trong [assets/fonts/](assets/fonts/) đi kèm giấy phép SIL Open Font License. Trọng số [VieNeu-TTS V3 Turbo](https://huggingface.co/pnnbao-ump/VieNeu-TTS-v3-Turbo) và [MOSS Audio Tokenizer Nano](https://huggingface.co/OpenMOSS-Team/MOSS-Audio-Tokenizer-Nano-ONNX) dùng phiên bản cố định trong [speech.py](engine/speech.py). Xem điều khoản của từng nguồn khi phân phối lại.
+Mặc định agent tạo `projects/<id>/` trong thư mục làm việc. [Mẫu film.md](plugins/video-engine/skills/make-video/assets/film.md) giữ ngữ cảnh, diễn biến, lựa chọn kỹ thuật, lệnh chạy lại và kết quả kiểm tra. Mã nguồn, phụ thuộc và bản xuất thuộc về phim. Agent chọn cách tổ chức tệp theo độ phức tạp. Sau khi dựng, hãy dùng lệnh đã ghi trong hồ sơ của chính phim đó.
 
-## Kiểm thử
+Khi đề bài để mở, mặc định sử dụng hoạt hình người que, ít chữ, tiếng Việt, VieNeu-TTS Adam và MP4 ngang Full HD 30 fps. Yêu cầu cụ thể được ưu tiên. Agent có thể thay công cụ, tỷ lệ khung hình, cách vẽ hoặc bỏ lời đọc theo đề bài.
+
+Việc soạn hồ sơ không cần Python. Để dựng phim, cần môi trường có quyền chạy mã và cài các phụ thuộc được chọn. Nên có Python 3.12, FFmpeg và ffprobe. Bộ [tạo giọng VieNeu tùy chọn](plugins/video-engine/skills/make-video/references/vieneu.md) là tiện ích Python duy nhất trong gói. Nó tạo WAV trên CPU, tải khoảng 211 MB mô hình ở lần đầu và có chế độ ngoại tuyến. Mã dựng hình, đồng bộ và phối âm do agent viết theo từng phim.
+
+## Dùng plugin ở repo khác
+
+Cài một lần từ kho GitHub này. Chỉ cần chọn công cụ bạn sử dụng. Các lệnh dưới đây đăng ký nguồn plugin của repo với công cụ tương ứng.
+
+**Codex CLI**
 
 ```bash
-python -m unittest discover -s tests -v
+codex plugin marketplace add philngt/video-engine
+codex plugin add video-engine@philngt-video
 ```
 
-Bộ kiểm thử chạy ngoại tuyến sau khi cài `requirements.txt` và FFmpeg. Để đối chiếu lời đọc bằng Faster Whisper, cài thêm `requirements-asr.txt`, sau đó chạy `python video.py --project thu-phim asr`. Có thể dùng `--model /path/to/model` để đọc mô hình có sẵn. Tệp `qa.json` dùng để tìm chỗ cần nghe lại.
+**Claude Code CLI**
+
+```bash
+claude plugin marketplace add philngt/video-engine
+claude plugin install video-engine@philngt-video
+```
+
+Mở phiên mới trong thư mục muốn tạo phim. Với Claude Code, tên lệnh của plugin đã cài là `/video-engine:make-video`. Để thử bằng bản clone cục bộ, thay `philngt/video-engine` trong lệnh thêm nguồn bằng đường dẫn tuyệt đối tới thư mục gốc repo.
+
+Gói [plugins/video-engine](plugins/video-engine/) chứa hướng dẫn, tài nguyên và manifest cho cả hai công cụ. Gói có thể hoạt động độc lập khi cài sang thư mục khác. Không cần dịch vụ điều phối hay MCP server riêng.
+
+## Chuyển từ bản cũ
+
+Bộ dựng dùng bốn tệp JSON, các ví dụ và bài kiểm thử cũ được giữ trong [legacy/](legacy/). Để dựng một dự án cũ tại `projects/<id>/`, sao chép nguyên thư mục dự án vào `legacy/projects/<id>/` nếu chưa có, rồi chạy lệnh V1 từ `legacy/`. Bản dựng cũ ở `build/` vẫn nằm nguyên chỗ. Quy trình mới không cần chạy `bootstrap.py` hoặc `video.py`.

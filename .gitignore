@@ -21,3 +21,10 @@ __pycache__/
 .ruff_cache/
 .pytest_cache/
 .DS_Store
+
+# Keep the previous engine and new film workspaces independent.
+/legacy/build/
+/legacy/models/
+/projects/*/build/
+/projects/*/.cache/
+/projects/*/work/

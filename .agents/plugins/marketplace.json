@@ -1,0 +1,11 @@
+{
+  "name": "philngt-video",
+  "plugins": [
+    {
+      "name": "video-engine",
+      "source": {"source": "local", "path": "./plugins/video-engine"},
+      "policy": {"installation": "AVAILABLE", "authentication": "ON_INSTALL"},
+      "category": "Productivity"
+    }
+  ]
+}

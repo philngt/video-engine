@@ -1,0 +1,14 @@
+{
+  "name": "philngt-video",
+  "owner": {
+    "name": "philngt"
+  },
+  "plugins": [
+    {
+      "name": "video-engine",
+      "source": "./plugins/video-engine",
+      "description": "Produce animated videos from a brief using the make-video skill."
+    }
+  ],
+  "description": "Independent workflows for creating animated videos with coding agents."
+}

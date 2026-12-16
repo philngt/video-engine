@@ -1,0 +1,7 @@
+# Video Engine
+
+Giao cho [make-video](skills/make-video/SKILL.md) một ý tưởng, tài liệu hoặc đường dẫn repo. Agent đọc nguồn, viết kịch bản, chọn cách thể hiện và tạo mã Python trong thư mục phim của bạn. Bạn có thể yêu cầu dừng ở bản phân cảnh hoặc dựng đến MP4.
+
+Ví dụ, hãy yêu cầu “Tạo video 30 giây giải thích vì sao xe dừng mà quả bóng vẫn lăn. Minh họa bằng người que và giọng Adam.” Xem lệnh chạy lại cùng kết quả kiểm tra trong hồ sơ phim.
+
+Khi dựng, chuẩn bị Python và FFmpeg. Nếu chọn VieNeu-TTS, xem [cách thiết lập giọng đọc](skills/make-video/references/vieneu.md). Không cần cài bộ dựng cũ.

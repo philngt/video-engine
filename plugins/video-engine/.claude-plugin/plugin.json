@@ -1,0 +1,9 @@
+{
+  "name": "video-engine",
+  "version": "1.0.0",
+  "description": "Turn a brief or repository into an animated film. The agent develops the story, writes project-specific Python and verifies the rendered video.",
+  "author": {
+    "name": "philngt"
+  },
+  "repository": "https://github.com/philngt/video-engine"
+}

@@ -1,0 +1,3 @@
+interface:
+  display_name: "Video Engine"
+  short_description: "Dựng phim bằng Python theo đề bài và ngữ cảnh"
