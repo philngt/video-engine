@@ -2,6 +2,8 @@
 
 Giao cho [make-video](skills/make-video/SKILL.md) một ý tưởng, tài liệu hoặc đường dẫn repo. Agent đọc nguồn, viết kịch bản, chọn cách thể hiện và tạo mã Python trong thư mục phim của bạn. Bạn có thể yêu cầu dừng ở bản phân cảnh hoặc dựng đến MP4.
 
+Trong Antigravity CLI, mở `agy` ở thư mục dự án và gọi `/make-video`. Để kiểm tra và cài riêng gói này từ thư mục chứa tệp README này, chạy `agy plugin validate --strict .` rồi `agy plugin install .`. Mở phiên mới để dùng lệnh.
+
 Ví dụ, hãy yêu cầu “Tạo video 30 giây giải thích vì sao xe dừng mà quả bóng vẫn lăn. Minh họa bằng người que và giọng Adam.” Xem lệnh chạy lại cùng kết quả kiểm tra trong hồ sơ phim.
 
 Với cảnh khó, agent dùng [hướng dẫn không gian](skills/make-video/references/contracts/spatial.md) để chia nhỏ hành động, dựng thử và đo điểm tiếp xúc theo khung hình. Bạn có thể chủ động yêu cầu “Bật hỗ trợ không gian”. Phép kiểm tra được viết cùng mã của phim.

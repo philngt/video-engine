@@ -1,6 +1,6 @@
 # Video Engine
 
-**Mở thư mục repo trong Codex hoặc Claude Code và mô tả video muốn làm.** Agent đọc các contract, soạn hồ sơ phim và tự viết Python cho câu chuyện đó. Bạn có thể giao việc bằng tiếng Việt.
+**Mở thư mục repo trong Codex, Claude Code hoặc Google Antigravity và mô tả video muốn làm.** Agent đọc các contract, soạn hồ sơ phim và tự viết Python cho câu chuyện đó. Bạn có thể giao việc bằng tiếng Việt.
 
 > Tạo video khoảng 60 giây giải thích concept của https://github.com/philngt/contextd cho lập trình viên mới dùng AI. Kể bằng một tình huống đời thường, dùng người que và giọng Adam. Xuất MP4.
 
@@ -11,7 +11,15 @@ git clone https://github.com/philngt/video-engine.git
 cd video-engine
 ```
 
-Mở một phiên mới tại đây. Có thể gọi trực tiếp `$make-video` trong Codex hoặc `/make-video` trong Claude Code. Cả hai lối vào đều trỏ đến [một quy trình chung](plugins/video-engine/skills/make-video/SKILL.md). Để dùng trong repo, bạn có thể bỏ qua phần cài plugin bên dưới.
+Mở phiên mới tại đây và mô tả phim hoặc gọi trực tiếp theo bảng dưới. Cả ba công cụ dùng [chung quy trình](plugins/video-engine/skills/make-video/SKILL.md). Bạn có thể bỏ qua bước cài plugin khi làm việc trong repo này.
+
+| Công cụ | Mở phiên ở thư mục gốc | Gọi trực tiếp trong phiên |
+| --- | --- | --- |
+| Codex CLI | `codex` | `$make-video` |
+| Claude Code | `claude` | `/make-video` |
+| Antigravity CLI | `agy` | `/make-video` |
+
+Với Antigravity, bạn cũng có thể mở thư mục repo trong ứng dụng hoặc IDE. Nếu đã mở CLI từ trước khi cập nhật repo, chạy `/skills reload` rồi dùng `/skills` để kiểm tra `make-video`.
 
 Khi sửa phim, chỉ cần mô tả phần cần thay đổi. Ví dụ như sau.
 
@@ -52,7 +60,7 @@ Việc soạn hồ sơ không cần Python. Để dựng phim, cần môi trư�
 
 ## Dùng plugin ở repo khác
 
-Cài một lần từ kho GitHub này. Chỉ cần chọn công cụ bạn sử dụng. Các lệnh dưới đây đăng ký nguồn plugin của repo với công cụ tương ứng.
+Cài một lần từ GitHub bằng lệnh cho công cụ bạn sử dụng. Sau đó mở phiên mới trong thư mục muốn tạo phim.
 
 **Codex CLI**
 
@@ -68,9 +76,22 @@ claude plugin marketplace add philngt/video-engine
 claude plugin install video-engine@philngt-video
 ```
 
-Mở phiên mới trong thư mục muốn tạo phim. Với Claude Code, tên lệnh của plugin đã cài là `/video-engine:make-video`. Để thử bằng bản clone cục bộ, thay `philngt/video-engine` trong lệnh thêm nguồn bằng đường dẫn tuyệt đối tới thư mục gốc repo.
+Với Claude Code, tên lệnh của plugin đã cài là `/video-engine:make-video`. Để thử Codex hoặc Claude Code bằng bản clone cục bộ, thay `philngt/video-engine` trong lệnh thêm nguồn bằng đường dẫn tuyệt đối tới thư mục gốc repo.
 
-Gói [plugins/video-engine](plugins/video-engine/) chứa hướng dẫn, tài nguyên và manifest cho cả hai công cụ. Gói có thể hoạt động độc lập khi cài sang thư mục khác. Không cần dịch vụ điều phối hay MCP server riêng.
+**Google Antigravity CLI (`agy`)**
+
+```bash
+agy plugin install https://github.com/philngt/video-engine
+agy plugin list --json
+```
+
+Kiểm tra `video-engine` có `enabled: true` và danh sách `skills` chứa `make-video`. Mở `agy` ở dự án muốn làm phim và thử lời nhắc sau.
+
+> /make-video Viết storyboard 30 giây giải thích dự án trong thư mục hiện tại. Bật hỗ trợ không gian. Dừng ở storyboard, chưa viết mã.
+
+[Manifest Antigravity](.antigravity-plugin/plugin.json) trỏ thẳng tới thư mục chứa quy trình chung. Nếu muốn cài từ bản clone, chạy `agy plugin install ./plugins/video-engine` tại thư mục gốc thay cho lệnh cài từ GitHub. Cách này chỉ cài [gói dùng chung](plugins/video-engine/), không kèm ba lời nhắc gợi ý của bản cài từ URL gốc.
+
+Cả ba công cụ lưu phim ở thư mục làm việc. Không cần dịch vụ điều phối hay MCP server riêng.
 
 ## Chuyển từ bản cũ
 
