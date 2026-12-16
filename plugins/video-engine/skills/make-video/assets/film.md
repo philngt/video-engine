@@ -13,7 +13,7 @@ Ghi diễn biến, lời đọc và căn cứ của những phát biểu cần k
 
 ## Đạo diễn
 
-Mô tả hình ảnh, hành động, nhịp, âm thanh và cách nối cảnh.
+Mô tả hình ảnh, hành động, nhịp, âm thanh và cách nối cảnh. Với cảnh khó, ghi mốc cố định, điểm tiếp xúc, điều cần nhìn rõ và thay đổi trước, trong, sau hành động.
 
 ## Cách dựng
 

@@ -19,6 +19,16 @@ Khi sửa phim, chỉ cần mô tả phần cần thay đổi. Ví dụ như sau
 
 Nếu chỉ muốn duyệt ý tưởng trước, hãy nói rõ “Dừng ở storyboard, chưa viết mã”.
 
+## Khi agent khó hình dung không gian
+
+Từ phiên bản 1.1, agent tự áp dụng [hỗ trợ không gian](plugins/video-engine/skills/make-video/references/contracts/spatial.md) cho cảnh có tiếp xúc, chuyển giao, che khuất, đổi góc máy hoặc khi không đọc được ảnh. Bạn cũng có thể yêu cầu trực tiếp.
+
+> Bật hỗ trợ không gian. Dựng cảnh một bạn nhấc chiếc cốc rồi đặt lên kệ. Kiểm tra tay giữ đúng quai trong suốt chuyển động và đáy cốc chạm kệ khi buông.
+
+Agent chia hành động theo mốc, dựng thử bằng hình đơn giản rồi tự viết [phép đo theo khung hình](plugins/video-engine/skills/make-video/references/spatial-checks.md) trong dự án. Ví dụ, hai tư thế đầu và cuối có thể đúng dù tay tuột khỏi quai giữa đường. Vì vậy agent kiểm tra cả khoảng cầm, ghi sai số lớn nhất và thời điểm lỗi, sửa rồi đo lại sau khi thêm chi tiết và camera.
+
+Bạn có thể đọc [phiếu cảnh](plugins/video-engine/skills/make-video/assets/shot.md) hoặc chạy [ba ca kiểm tra](evals/spatial.md) trên model mình sử dụng. Kết quả hình học không đánh giá được toàn bộ chất lượng mỹ thuật. Nếu không thể xem ảnh, agent cần nêu rõ giới hạn này.
+
 ## Contract hướng dẫn agent quyết định gì?
 
 | Giai đoạn | Câu hỏi phải trả lời |
@@ -26,6 +36,7 @@ Nếu chỉ muốn duyệt ý tưởng trước, hãy nói rõ “Dừng ở sto
 | [Ngữ cảnh](plugins/video-engine/skills/make-video/references/contracts/context.md) | Ai sẽ xem, họ cần hiểu gì, nguồn nào đáng tin và thế nào là đạt? |
 | [Kịch bản](plugins/video-engine/skills/make-video/references/contracts/story.md) | Câu chuyện thể hiện ý chính ra sao? Phần nào là minh họa? |
 | [Đạo diễn](plugins/video-engine/skills/make-video/references/contracts/direction.md) | Cần thấy và nghe điều gì, vào thời điểm nào? |
+| [Không gian](plugins/video-engine/skills/make-video/references/contracts/spatial.md) | Vật nào đang giữ hoặc đỡ vật nào? Điểm nào phải luôn nhìn thấy? |
 | [Triển khai](plugins/video-engine/skills/make-video/references/contracts/implementation.md) | Mã nào cần sinh cho chuyển động, giọng đọc, âm thanh và xuất phim? |
 | [Nghiệm thu](plugins/video-engine/skills/make-video/references/contracts/delivery.md) | Bản xuất thực tế có đáp ứng yêu cầu về nội dung, hình ảnh, âm thanh và thời lượng không? |
 
