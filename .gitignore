@@ -1,0 +1,23 @@
+# Generated sound, frames and renders
+/build/
+*.mp4
+*.wav
+*.raw
+*.log
+
+# Local models and downloads
+/models/
+*.onnx
+*.data
+*.npz
+*.part
+
+# Environments and local configuration
+.venv/
+.env
+.env.*
+__pycache__/
+*.py[cod]
+.ruff_cache/
+.pytest_cache/
+.DS_Store
