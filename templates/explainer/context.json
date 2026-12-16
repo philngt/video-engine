@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "request": "",
+  "audience": "",
+  "takeaway": "",
+  "target_seconds": 60,
+  "sources": [],
+  "assumptions": [],
+  "constraints": ["Ít chữ trên hình", "Kể chuyện bằng hành động liên tục"],
+  "acceptance": ["Người xem nhận ra nguyên nhân và kết quả qua hành động của nhân vật."]
+}

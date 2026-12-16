@@ -1,4 +1,4 @@
-"""Read lines.txt in the current project and render one 48 kHz Adam WAV per line."""
+"""Render one 48 kHz WAV per line of lines.txt using a VieNeu voice preset."""
 
 import argparse
 import hashlib
@@ -109,9 +109,14 @@ def main():
         "--offline", action="store_true", help="Require a verified local cache"
     )
     parser.add_argument(
+        "--voice", default="Adam", help="VieNeu preset name (default Adam)"
+    )
+    parser.add_argument(
         "clips", type=int, nargs="*", help="Zero-based clip numbers. Default: all"
     )
     args = parser.parse_args()
+    if not args.voice.strip() or len(args.voice.splitlines()) != 1:
+        parser.error("--voice must be a nonempty preset name")
     lines = Path("lines.txt").read_text(encoding="utf-8-sig").splitlines()
     if not lines or any(not line.strip() for line in lines):
         parser.error("lines.txt must have one nonempty sentence per line")
@@ -126,22 +131,28 @@ def main():
     root = args.models.expanduser()
     prepare(root, args.offline)
     model = load_model(root)
-    adam = model.get_preset_voice("Adam")
+    try:
+        preset = model.get_preset_voice(args.voice)
+    except ValueError as error:
+        parser.error(str(error))
     out = Path("voice")
     out.mkdir(exist_ok=True)
     for i in args.clips or range(len(lines)):
         np.random.seed(229 + i)
         y = model.infer(
-            text=lines[i], voice=adam, temperature=0.64, top_k=20, top_p=0.91
+            text=lines[i], voice=preset, temperature=0.64, top_k=20, top_p=0.91
         )
         if not y.size or not np.isfinite(y).all() or not np.any(y):
             raise ValueError(f"Invalid speech in clip {i}")
         path = out / f"{i:02d}.wav"
-        # Only claim a line after writing a complete recording.
-        saved = path.with_suffix(".txt")
-        saved.unlink(missing_ok=True)
+        # Mark a recording reusable only after the new WAV is complete.
+        transcript = path.with_suffix(".txt")
+        voice = path.with_suffix(".voice")
+        transcript.unlink(missing_ok=True)
+        voice.unlink(missing_ok=True)
         sf.write(path, y, model.sample_rate, subtype="PCM_16")
-        saved.write_text(lines[i], encoding="utf-8")
+        voice.write_text(args.voice, encoding="utf-8")
+        transcript.write_text(lines[i], encoding="utf-8")
         print(f"{path}  {len(y) / model.sample_rate:.2f}s  {lines[i]}", flush=True)
 
 

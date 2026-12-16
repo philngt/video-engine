@@ -2,3 +2,4 @@ numpy==2.3.5
 scipy==1.17.0
 skia-python==144.1
 soundfile==0.14.0
+jsonschema==4.25.1

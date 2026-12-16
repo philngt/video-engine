@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "title": "Hai tờ phiếu bay",
+  "beats": [
+    {
+      "id": "gust",
+      "intent": "Một cơn gió làm lẫn hai phiếu. Người xem thấy cả hai dấu màu.",
+      "line": "Một cơn gió thổi tung hai tờ phiếu giao hàng.",
+      "evidence": []
+    },
+    {
+      "id": "red",
+      "intent": "Mai làm mẫu cách ghép cặp bằng màu đỏ.",
+      "line": "Mai dán phiếu có dấu đỏ lên kiện hàng đỏ.",
+      "evidence": []
+    },
+    {
+      "id": "blue",
+      "intent": "Để người xem đoán chỗ của phiếu thứ hai, rồi cho thấy cả hai cặp.",
+      "line": "Còn dấu xanh? Lên kiện hàng xanh. Khớp cả hai!",
+      "evidence": []
+    }
+  ]
+}

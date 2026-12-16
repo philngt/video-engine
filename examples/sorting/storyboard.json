@@ -1,0 +1,106 @@
+{
+  "version": 1,
+  "lead": 0.35,
+  "shots": [
+    {
+      "beat": "gust",
+      "visual": "Hai phiếu chao lên theo gió rồi đổi chỗ trên cao. Mai bước tới đón tờ có dấu đỏ.",
+      "seconds": 2.7,
+      "pause": 0.15,
+      "sound": "swoosh",
+      "at": 0.29,
+      "layers": [
+        {"kind": "box", "params": {"color": "#EA5648"}, "keys": [{"at": 0, "x": 855, "y": 585, "scale": 2.95}]},
+        {"kind": "box", "params": {"color": "#2589D9"}, "keys": [{"at": 0, "x": 1290, "y": 585, "scale": 2.95}]},
+        {"kind": "person", "params": {"pose": "walk", "color": "#FFB222"}, "keys": [
+          {"at": 0, "x": 175, "y": 490, "scale": 1.85},
+          {"at": 1, "x": 336, "y": 490, "scale": 1.85}
+        ]},
+        {"kind": "paper", "params": {"color": "#2589D9"}, "keys": [
+          {"at": 0, "x": 810, "y": 335, "scale": 1.42, "angle": 12},
+          {"at": 0.32, "x": 521, "y": 141, "scale": 1.52, "angle": -36},
+          {"at": 0.68, "x": 815, "y": 123, "scale": 1.36, "angle": 15},
+          {"at": 1, "x": 1120, "y": 219, "scale": 1.43, "angle": 27}
+        ]},
+        {"kind": "paper", "params": {"color": "#EA5648"}, "keys": [
+          {"at": 0, "x": 1240, "y": 342, "scale": 1.42, "angle": -9},
+          {"at": 0.26, "x": 1342, "y": 194, "scale": 1.53, "angle": 29},
+          {"at": 0.51, "x": 1117, "y": 140, "scale": 1.46, "angle": -17},
+          {"at": 0.77, "x": 815, "y": 343, "scale": 1.35, "angle": -51},
+          {"at": 1, "x": 581, "y": 296, "scale": 1.38, "angle": -14}
+        ]}
+      ]
+    },
+    {
+      "beat": "red",
+      "visual": "Máy quay tiến sát bàn tay Mai, rồi bám theo tờ phiếu có dấu đỏ đến khi nó áp lên mặt trước kiện hàng đỏ.",
+      "seconds": 2.65,
+      "pause": 0.2,
+      "sound": "tap",
+      "at": 0.82,
+      "camera": [
+        {"at": 0, "x": 565, "y": 385, "scale": 1.75},
+        {"at": 0.51, "x": 545, "y": 390, "scale": 1.87},
+        {"at": 0.87, "x": 824, "y": 612, "scale": 2.17}
+      ],
+      "layers": [
+        {"kind": "box", "params": {"color": "#EA5648"}, "keys": [{"at": 0, "x": 855, "y": 585, "scale": 2.95}]},
+        {"kind": "box", "params": {"color": "#2589D9"}, "keys": [{"at": 0, "x": 1290, "y": 585, "scale": 2.95}]},
+        {"kind": "person", "params": {"pose": "reach", "color": "#FFB222"}, "keys": [{"at": 0, "x": 336, "y": 490, "scale": 1.85}]},
+        {"kind": "paper", "params": {"color": "#2589D9"}, "keys": [
+          {"at": 0, "x": 1120, "y": 219, "scale": 1.43, "angle": 27},
+          {"at": 0.31, "x": 1340, "y": 287, "scale": 1.48, "angle": 4},
+          {"at": 0.55, "x": 1180, "y": 144, "scale": 1.36, "angle": -31},
+          {"at": 0.82, "x": 815, "y": 174, "scale": 1.43, "angle": -16},
+          {"at": 1, "x": 634, "y": 265, "scale": 1.38, "angle": 19}
+        ]},
+        {"kind": "paper", "params": {"color": "#EA5648"}, "keys": [
+          {"at": 0, "x": 581, "y": 296, "scale": 1.38, "angle": -14},
+          {"at": 0.24, "x": 698, "y": 345, "scale": 1.41, "angle": 18},
+          {"at": 0.48, "x": 580, "y": 408, "scale": 1.29, "angle": -11},
+          {"at": 0.59, "x": 628, "y": 403, "scale": 1.25, "angle": -7},
+          {"at": 0.82, "x": 772, "y": 632, "scale": 1.04, "angle": 22},
+          {"at": 0.9, "x": 772, "y": 632, "scale": 0.9, "angle": 22}
+        ]}
+      ]
+    },
+    {
+      "beat": "blue",
+      "visual": "Mai hứng tờ phiếu còn lại. Phiếu xanh lướt qua kiện đỏ và đáp lên kiện xanh. Hai ngôi sao vàng bật lên cùng lúc.",
+      "seconds": 3.05,
+      "pause": 0.9,
+      "sound": "chime",
+      "at": 0.81,
+      "camera": [
+        {"at": 0, "x": 568, "y": 366, "scale": 1.72},
+        {"at": 0.32, "x": 535, "y": 380, "scale": 1.8},
+        {"at": 0.77, "x": 800, "y": 450, "scale": 1}
+      ],
+      "layers": [
+        {"kind": "box", "params": {"color": "#EA5648"}, "keys": [{"at": 0, "x": 855, "y": 585, "scale": 2.95}]},
+        {"kind": "box", "params": {"color": "#2589D9"}, "keys": [{"at": 0, "x": 1290, "y": 585, "scale": 2.95}]},
+        {"kind": "paper", "params": {"color": "#EA5648"}, "keys": [{"at": 0, "x": 772, "y": 632, "scale": 0.9, "angle": 22}]},
+        {"kind": "person", "params": {"pose": "reach", "color": "#FFB222"}, "keys": [{"at": 0, "x": 336, "y": 490, "scale": 1.85}]},
+        {"kind": "paper", "params": {"color": "#2589D9"}, "keys": [
+          {"at": 0, "x": 634, "y": 265, "scale": 1.38, "angle": 19},
+          {"at": 0.21, "x": 537, "y": 334, "scale": 1.32, "angle": -9},
+          {"at": 0.35, "x": 543, "y": 438, "scale": 1.32, "angle": -12},
+          {"at": 0.54, "x": 844, "y": 242, "scale": 1.48, "angle": 17},
+          {"at": 0.65, "x": 1104, "y": 264, "scale": 1.39, "angle": 44},
+          {"at": 0.81, "x": 1207, "y": 632, "scale": 1.04, "angle": 22},
+          {"at": 0.89, "x": 1207, "y": 632, "scale": 0.9, "angle": 22}
+        ]},
+        {"kind": "star", "keys": [
+          {"at": 0.81, "x": 855, "y": 419, "scale": 0.2, "opacity": 0},
+          {"at": 0.94, "x": 855, "y": 260, "scale": 1.19, "angle": 12},
+          {"at": 1, "x": 855, "y": 291, "scale": 0.93}
+        ]},
+        {"kind": "star", "keys": [
+          {"at": 0.81, "x": 1290, "y": 419, "scale": 0.2, "opacity": 0},
+          {"at": 0.94, "x": 1290, "y": 260, "scale": 1.19, "angle": -12},
+          {"at": 1, "x": 1290, "y": 291, "scale": 0.93}
+        ]}
+      ]
+    }
+  ]
+}

@@ -5,6 +5,7 @@ import multiprocessing as mp
 import subprocess
 import tempfile
 from pathlib import Path
+from types import ModuleType
 
 import numpy as np
 import skia as sk
@@ -38,8 +39,9 @@ def preview(project, directory, times, width):
 
 
 def encode(args):
-    module, work, width, index, first, stop, runtime, story = args
-    project = importlib.import_module(module)
+    project, work, width, index, first, stop, runtime, story = args
+    if isinstance(project, str):
+        project = importlib.import_module(project)
     image, canvas = surface(width)
     out = work / f"{index:04d}.mp4"
     command = [
@@ -116,8 +118,10 @@ def render(project, dest: Path, timeline, width, jobs, sound=None, seconds=None)
     # Never reuse an old segment after source, width or animation timings change.
     with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
         work = Path(tmp).resolve()
+        # Classic Python films use an import name. Contract films use the validated data.
+        source = project.__name__ if isinstance(project, ModuleType) else project
         tasks = [
-            (project.__name__, work, width, j, a, b, runtime, story)
+            (source, work, width, j, a, b, runtime, story)
             for j, (a, b) in enumerate(parts)
         ]
         with mp.get_context("spawn").Pool(min(len(parts), jobs)) as pool:

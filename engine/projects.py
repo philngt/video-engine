@@ -1,12 +1,13 @@
-"""Create isolated short projects and keep speech edits consistent across runs."""
+"""Project I/O. Scaffolding never copies code or executes a project."""
 
 import importlib
 import re
 import shutil
 from pathlib import Path
 
+from . import contracts
+
 ROOT = Path(__file__).resolve().parents[1]
-TEMPLATE = ROOT / "templates/short"
 
 
 def check_id(slug):
@@ -14,70 +15,80 @@ def check_id(slug):
         r"voice|stills|con|prn|aux|nul|com[1-9]|lpt[1-9]", slug
     ):
         raise ValueError(
-            "Use a unique lowercase project ID, e.g. paper-plane (1–64 letters, digits, - or _, starting with a letter)"
+            "Use a unique lowercase ID starting with a letter, e.g. paper-plane"
         )
 
 
-def create(slug, brief=None, root=ROOT):
+def create(slug, brief=None, root=ROOT, *, template="explainer", example=None):
     check_id(slug)
+    check_id(example or template)
+    source = ROOT / ("examples" if example else "templates") / (example or template)
     dest = root / "projects" / slug
     if dest.exists() or (root / "build" / slug).exists():
         raise ValueError(
             f"Project or output already exists for {slug}. Use --project {slug} or choose a new ID."
         )
-    shutil.copytree(
-        TEMPLATE, dest, ignore=shutil.ignore_patterns("__pycache__", "*.pyc")
-    )
-    if brief:
-        path = dest / "brief.md"
-        path.write_text(
-            path.read_text(encoding="utf-8").replace(
-                "# Ý tưởng", "# Ý tưởng\n\n" + brief, 1
-            ),
-            encoding="utf-8",
+    if not source.is_dir() or source.is_symlink():
+        raise ValueError(f"Unknown template or example {source.name}")
+    if example and brief:
+        raise ValueError(
+            "Use --brief for a new project or --from-example for a complete example."
         )
+    docs = {name: contracts.read(source / f"{name}.json") for name in contracts.STAGES}
+    if brief:
+        docs["context"]["request"] = brief
+    dest.mkdir(parents=True)
+    for name, data in docs.items():
+        contracts.save(dest / f"{name}.json", data)
     return dest
 
 
-def select(slug):
-    out = ROOT / "build"
-    if slug is None:
-        return (
-            importlib.import_module("examples.railway"),
-            out,
-            out / "contextd-Chiec-va-li-cua-AI.mp4",
-        )
+def locate(slug, example):
     check_id(slug)
-    if not (ROOT / "projects" / slug / "__init__.py").is_file():
-        raise ValueError(
-            f"Unknown project {slug}. Create it with: python video.py new {slug}"
-        )
-    out = out / slug
-    return importlib.import_module(f"projects.{slug}"), out, out / f"{slug}.mp4"
+    folder = ROOT / ("examples" if example else "projects") / slug
+    if not folder.is_dir() or folder.is_symlink():
+        raise ValueError(f"Unknown project or example {slug}")
+    out = ROOT / "build" / (f"_examples/{slug}" if example else slug)
+    return folder, out, out / f"{slug}.mp4"
+
+
+def legacy(folder):
+    # A partial contract project must never fall through to a Python initializer.
+    return (folder / "__init__.py").is_file() and not any(
+        (folder / f"{name}.json").exists()
+        for name in ("context", "production", "story")
+    )
+
+
+def load_classic(folder):
+    return importlib.import_module(f"{folder.parent.name}.{folder.name}")
 
 
 def write_script(project, out):
     script = project.ROOT / "lines.txt"
-    if (project.ROOT / "storyboard.json").is_file():
-        lines = [cue["text"] for cue in project.REFERENCE["clips"]]
-        (out / "lines.txt").write_text(
-            "".join(s + "\n" for s in lines), encoding="utf-8"
-        )
-    else:
+    if script.is_file() and not hasattr(project, "plan"):
         shutil.copyfile(script, out / "lines.txt")
+        return
+    lines = [cue["text"] for cue in project.REFERENCE["clips"]]
+    (out / "lines.txt").write_text("".join(s + "\n" for s in lines), encoding="utf-8")
 
 
-def stale_voice(folder):
-    """A partial speech run must not accidentally approve other, outdated lines."""
+def stale_voice(folder, preset=None):
+    """Never use an old recording after the line or voice changes."""
     lines = (folder / "lines.txt").read_text(encoding="utf-8-sig").splitlines()
     stale = []
     for i, line in enumerate(lines):
         wav = folder / f"voice/{i:02d}.wav"
         saved = wav.with_suffix(".txt")
+        voice = wav.with_suffix(".voice")
         if (
             not wav.is_file()
             or not saved.is_file()
             or saved.read_text(encoding="utf-8") != line
+            or (
+                preset
+                and (not voice.is_file() or voice.read_text(encoding="utf-8") != preset)
+            )
         ):
             stale.append(i)
     return stale

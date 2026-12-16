@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "request": "Kể một chuyện ngắn về cách ghép đúng phiếu giao hàng với từng kiện chỉ bằng màu sắc.",
+  "audience": "Người xem lần đầu làm quen với cách phân loại theo một dấu hiệu chung.",
+  "takeaway": "Khi các cặp có màu riêng, ta có thể ghép lại chúng dù thứ tự đã bị xáo trộn.",
+  "sources": [],
+  "assumptions": [
+    "Đây là tình huống hư cấu. Mai có hai kiện hàng, mỗi kiện có một phiếu mang dấu cùng màu."
+  ],
+  "constraints": [
+    "Không hiện chữ. Giữ nguyên màu và vị trí hai kiện hàng xuyên suốt phim.",
+    "Kết thúc bằng hình ảnh cả hai phiếu đã dán đúng chỗ."
+  ],
+  "target_seconds": 10
+}

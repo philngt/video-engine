@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Shot composition, camera, timing and required extensions",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "lead", "shots"],
+  "properties": {
+    "version": {"const": 1},
+    "lead": {"type": "number", "minimum": 0.05, "maximum": 60},
+    "extensions": {
+      "type": "object",
+      "propertyNames": {"pattern": "^[a-z][a-z0-9_]{0,47}$"},
+      "additionalProperties": {"type": "string", "pattern": "\\S"}
+    },
+    "shots": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/shot"}}
+  },
+  "$defs": {
+    "color": {"type": "string", "pattern": "^#[0-9a-fA-F]{6}$"},
+    "fraction": {"type": "number", "minimum": 0, "maximum": 1},
+    "track": {
+      "type": "array", "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["at", "x", "y"],
+        "properties": {
+          "at": {"$ref": "#/$defs/fraction"},
+          "x": {"type": "number"},
+          "y": {"type": "number"},
+          "angle": {"type": "number"},
+          "scale": {"type": "number", "exclusiveMinimum": 0},
+          "opacity": {"$ref": "#/$defs/fraction"}
+        }
+      }
+    },
+    "layer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "keys"],
+      "properties": {
+        "kind": {"type":"string","pattern":"^(custom:)?[a-z][a-z0-9_]{0,47}$"},
+        "keys": {"$ref": "#/$defs/track"},
+        "params": {"type": "object"}
+      },
+      "if": {"properties": {"kind": {"not": {"pattern": "^custom:"}}}},
+      "then": {
+        "properties": {
+          "kind": {"enum": ["person", "robot", "paper", "box", "bulb", "circle", "star", "arrow"]},
+          "params": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "color": {"$ref": "#/$defs/color"},
+              "flip": {"type": "boolean"},
+              "pose": {"enum": ["idle", "walk", "think", "reach", "cheer"]}
+            }
+          }
+        }
+      }
+    },
+    "shot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["beat", "visual", "seconds", "pause", "layers"],
+      "properties": {
+        "beat": {"type": "string", "pattern": "^[a-z][a-z0-9_-]*$"},
+        "visual": {"type": "string", "pattern": "\\S"},
+        "seconds": {"type": "number", "minimum": 0.1, "maximum": 300},
+        "pause": {"type": "number", "minimum": 0.05, "maximum": 60},
+        "backdrop": {"enum": ["flat", "landscape"]},
+        "background": {"$ref": "#/$defs/color"},
+        "camera": {"$ref": "#/$defs/track"},
+        "sound": {"enum": ["none", "tap", "swoosh", "chime"]},
+        "at": {"$ref": "#/$defs/fraction"},
+        "layers": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/layer"}}
+      }
+    }
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "request": "",
+  "audience": "",
+  "takeaway": "",
+  "target_seconds": 45,
+  "sources": [],
+  "assumptions": [],
+  "constraints": ["Mỗi thao tác cần có căn cứ trong nguồn", "Phân biệt cảnh minh họa với bản ghi thao tác thật"],
+  "acceptance": [
+    "Người xem biết điều kiện ban đầu, thao tác chính và dấu hiệu nhận biết kết quả.",
+    "Các bước và tên chức năng khớp tài liệu."
+  ]
+}

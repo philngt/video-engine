@@ -46,11 +46,14 @@ def mix(folder: Path, timeline: dict):
     duck = np.interp(np.arange(count) / 480, np.arange(len(activity)), activity)[
         :, None
     ]
-    score = read(folder / "music.wav")
-    fx = read(folder / "foley.wav")
-    if not score.shape == fx.shape == stereo.shape:
-        raise ValueError("Rebuild the stereo score and effects for this timeline")
-    out = stereo + score * (0.421 - 0.136 * duck) + fx * (1.05 - 0.16 * duck)
+    if timeline.get("soundtrack") == "voice-only":
+        out = stereo
+    else:
+        score = read(folder / "music.wav")
+        fx = read(folder / "foley.wav")
+        if not score.shape == fx.shape == stereo.shape:
+            raise ValueError("Rebuild the stereo score and effects for this timeline")
+        out = stereo + score * (0.421 - 0.136 * duck) + fx * (1.05 - 0.16 * duck)
     out[:1500] *= np.linspace(0, 1, 1500)[:, None]
     fade = min(14400, len(out))
     out[-fade:] *= np.linspace(1, 0, fade)[:, None]

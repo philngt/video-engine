@@ -12,7 +12,7 @@ import numpy as np
 import soundfile as sf
 
 from engine import projects, render, storyboard, timeline
-from templates import short
+from examples import paper_plane as short
 
 
 class ProjectTests(unittest.TestCase):
@@ -24,12 +24,20 @@ class ProjectTests(unittest.TestCase):
     def test_unique_project_and_brief(self):
         request = "Làm phim về một quầy bánh."
         dest = projects.create("banh-mi", request, self.root)
-        self.assertIn(request, (dest / "brief.md").read_text(encoding="utf-8"))
-        for filename in ("scenes.py", "storyboard.json", "__init__.py"):
-            self.assertTrue((dest / filename).is_file())
+        self.assertEqual(
+            json.loads((dest / "context.json").read_text(encoding="utf-8"))["request"],
+            request,
+        )
+        self.assertEqual(
+            {f.name for f in dest.iterdir()},
+            {"context.json", "story.json", "production.json", "storyboard.json"},
+        )
         with self.assertRaises(ValueError):
             projects.create("banh-mi", "Overwrite", self.root)
-        self.assertIn(request, (dest / "brief.md").read_text(encoding="utf-8"))
+        self.assertEqual(
+            json.loads((dest / "context.json").read_text(encoding="utf-8"))["request"],
+            request,
+        )
         (self.root / "build/older").mkdir(parents=True)
         for slug in [
             "",
@@ -92,7 +100,14 @@ class ProjectTests(unittest.TestCase):
     def test_isolated_cli_build_one_shot(self):
         # Exercise a clean repo layout, a hyphenated ID, and spawned worker imports.
         root = self.root
-        for name in ("engine", "projects", "examples", "templates", "assets"):
+        for name in (
+            "engine",
+            "projects",
+            "examples",
+            "templates",
+            "assets",
+            "contracts",
+        ):
             dest = root / name
             if name == "projects":
                 dest.mkdir()
@@ -107,15 +122,26 @@ class ProjectTests(unittest.TestCase):
                 )
         shutil.copyfile(projects.ROOT / "video.py", root / "video.py")
         cli = [sys.executable, "video.py"]
-        subprocess.run([*cli, "new", "test-film"], cwd=root, check=True)
+        subprocess.run(
+            [*cli, "new", "test-film", "--from-example", "sorting"],
+            cwd=root,
+            check=True,
+        )
         doc = root / "projects/test-film/storyboard.json"
         data = json.loads(doc.read_text(encoding="utf-8"))
         shot = data["shots"][0]
+        shot["pause"] = 0.25
+        story = doc.with_name("story.json")
+        narrative = json.loads(story.read_text(encoding="utf-8"))
+        beat = narrative["beats"][0]
+        narrative["beats"] = [beat]
+        story.write_text(json.dumps(narrative), encoding="utf-8")
         doc.write_text(json.dumps(dict(data, shots=[shot])), encoding="utf-8")
         out = root / "build/test-film"
         voice = out / "voice"
         voice.mkdir(parents=True)
-        (voice / "00.txt").write_text(shot["line"], encoding="utf-8")
+        (voice / "00.txt").write_text(beat["line"], encoding="utf-8")
+        (voice / "00.voice").write_text("Adam", encoding="utf-8")
         sf.write(
             voice / "00.wav",
             0.1 * np.sin(2 * np.pi * 220 * np.arange(24000) / timeline.RATE),
@@ -140,8 +166,13 @@ class ProjectTests(unittest.TestCase):
         for name in ["test-film.mp4", "mix.wav", "contact-sheet.jpg"]:
             self.assertGreater((out / name).stat().st_size, 0)
         self.assertFalse((root / "build/lines.txt").exists())
-        shot["line"] = "Câu mới."
-        doc.write_text(json.dumps(dict(data, shots=[shot])), encoding="utf-8")
+        self.assertFalse(list(doc.parent.rglob("*.py")))
+        self.assertEqual(
+            json.loads((out / "plan.json").read_text(encoding="utf-8"))["extensions"],
+            [],
+        )
+        beat["line"] = "Câu mới."
+        story.write_text(json.dumps(narrative), encoding="utf-8")
         bad = subprocess.run(
             [*cli, "build", "--project", "test-film", "--reuse-voice"],
             cwd=root,

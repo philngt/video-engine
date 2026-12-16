@@ -2,4 +2,4 @@
 
 @AGENTS.md
 
-Khi nhận yêu cầu làm phim, dùng quy trình chung trong [AGENTS.md](AGENTS.md) và [hướng dẫn dựng cảnh](docs/production.md). Làm việc từ thư mục gốc và trả về đường dẫn đến bản MP4 đã kiểm tra.
+Khi làm phim, áp dụng [quy trình chung](AGENTS.md). Bắt đầu từ ngữ cảnh, kiểm tra từng contract và đọc kết quả `plan` trước khi quyết định có cần viết mã. Các ví dụ trong `examples/` chỉ để tham khảo.
