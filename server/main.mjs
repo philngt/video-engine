@@ -3,6 +3,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { checkLogin } from './agent.mjs';
 import { createBot } from './bot.mjs';
 import { configFromEnv } from './config.mjs';
+import { menuMatches } from './commands.mjs';
 import { openState } from './state.mjs';
 import { createTelegram } from './telegram.mjs';
 
@@ -93,6 +94,8 @@ async function main() {
     const username = await preflight(config, api, controller.signal);
     if (process.argv.includes('--check')) {
       console.log('Đã kiểm tra đăng nhập Codex, Telegram @' + username + ' và cấu hình polling.');
+      const ready = await menuMatches(api, config, controller.signal).catch(() => false);
+      console.log(ready ? 'Menu lệnh đã đồng bộ.' : 'Chưa xác nhận được menu. Chạy npm run commands hoặc khởi động bot.');
       return;
     }
     console.log('Đang chạy @' + username + '. Dựng phim ' + (config.video ? 'đã bật.' : 'đang tắt.'));

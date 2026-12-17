@@ -30,6 +30,18 @@ npm start
 
 `check` kiểm tra đăng nhập CLI, danh tính bot và webhook. Lệnh này không gọi model hoặc gửi tin. Nếu đã có webhook, server dừng để bạn xử lý bot cũ. Chỉ chạy một tiến trình cho mỗi token. Để thử kết nối thật, nhắn riêng “Gợi ý một câu mở đầu về AI đi câu cá”, sau đó nhắn “Viết lại câu đó hài hơn”.
 
+## Nạp menu lệnh
+
+Mỗi lần khởi động, server đăng ký tám lệnh và nút **Menu** cho chat riêng của `TELEGRAM_OWNER_ID` rồi đọc lại kết quả qua Telegram. Các nhóm, người dùng khác và menu mặc định trên BotFather giữ nguyên cấu hình. Nếu bot chưa từng được nhắn tin, hãy mở chat riêng và gửi `/start`. Lệnh này cũng nạp lại menu. Bot vẫn nhận lệnh gõ tay nếu Telegram tạm thời từ chối cập nhật.
+
+Có thể đồng bộ riêng trong thư mục `server` khi chưa đăng nhập Codex hoặc đang chạy một tiến trình bot khác dùng cùng cấu hình.
+
+```bash
+npm run commands
+```
+
+Lệnh trên chỉ gọi API menu, không lấy tin nhắn và không khởi chạy Codex. `npm run check` chỉ đọc trạng thái. Nếu vừa cập nhật mã, khởi động lại tiến trình để bot xử lý được các lệnh mới. Với dịch vụ mẫu, dùng `systemctl --user restart video-engine-bot`. Trong Telegram, mở lại chat, nhấn **Menu** hoặc gõ `/`. Khi chọn `/story` hay `/video` mà chưa có đề bài, hãy trả lời trực tiếp câu hỏi của bot. Tin nhắn bình thường vẫn là hội thoại. `/cancel` hủy cả câu hỏi đang chờ.
+
 ## Điều khiển
 
 | Tin nhắn | Kết quả |
@@ -37,12 +49,22 @@ npm start
 | Văn bản thông thường | Hỏi đáp, phát triển ý tưởng, sửa lời kể |
 | `/story Viết chuyện 45 giây về một robot đi câu` | Dùng các contract ngữ cảnh và kịch bản của Video Engine |
 | `/video Dựng theo kịch bản trên, người que, giọng Adam` | Khi đã bật, tạo dự án riêng, chạy mã và gửi MP4 |
-| `/status` | Xem tác vụ hiện tại, số việc chờ và chế độ dựng |
+| `/model` | Xem và chọn model bằng các nút Telegram |
+| `/model <mã>` hoặc `/model default` | Chọn bằng mã hoặc khôi phục mặc định |
+| `/status` | Xem việc hiện tại, model đang chạy, model cho yêu cầu mới, số việc chờ và chế độ dựng |
 | `/cancel` | Dừng việc đang chạy và bỏ hàng chờ, giữ hội thoại |
 | `/new` | Dừng việc, bỏ hàng chờ, xóa lịch sử cục bộ đang dùng |
-| `/start` hoặc `/help` | Xem cách dùng |
+| `/start` hoặc `/help` | Xem cách dùng. Riêng `/start` còn đồng bộ lại menu |
 
 Chỉ tin nhắn văn bản trực tiếp từ người có đúng ID và cuộc trò chuyện riêng trùng ID đó mới được xử lý. Bot bỏ qua nhóm, bài chuyển tiếp và bot khác. Hãy dán phần nội dung cần làm phim vào tin nhắn. Bot chưa nhận tài liệu hay ảnh đính kèm. Lệnh điều khiển được nhận cả khi đang chờ Codex.
+
+## Chọn model
+
+Gửi `/model` rồi chạm vào nút chứa mã model. Bot dùng [model/list của Codex](https://developers.openai.com/codex/app-server/) qua tiến trình cục bộ để lấy danh sách cho bộ chọn và lưu tạm danh sách trong một phút. Bước này không tạo cuộc hội thoại với model. Quyền sử dụng model thực tế tùy tài khoản và hạn mức. Nếu không lấy được danh sách, bạn vẫn có thể dùng model mặc định.
+
+- Chọn model áp dụng cho các tin nhắn, kịch bản và phim gửi **sau** khi chọn. Mỗi việc giữ model tại lúc vào hàng chờ. Lựa chọn được lưu cùng trạng thái của chủ bot, kể cả sau `/new` hoặc khởi động lại.
+- Nếu muốn giới hạn lựa chọn hoặc CLI không hỗ trợ lấy danh sách, đặt `CODEX_MODELS` trong `.env` bằng các mã model hợp lệ của tài khoản, phân cách bằng dấu phẩy, rồi khởi động lại. Khi có danh sách này bot chỉ dùng các mã đã cấu hình và không truy vấn danh sách tự động.
+- `/model default` khôi phục `CODEX_MODEL`. Nếu để trống, bot dùng mục đầu tiên trong `CODEX_MODELS` hoặc mặc định của Codex khi cả hai biến trống. Nếu đặt cả hai, `CODEX_MODEL` phải nằm trong danh sách.
 
 ## Bật dựng phim
 
@@ -73,7 +95,7 @@ Bot chỉ gửi tệp thường `final.mp4` có video H.264, tối đa 50.000.00
 
 ## Dữ liệu và vận hành
 
-- `CODEX_BIN` có thể là đường dẫn tuyệt đối đến CLI, mặc định tìm `codex` qua PATH. Để trống `CODEX_MODEL` để dùng model mặc định hoặc đặt tên model mà tài khoản được dùng. Server chạy `codex exec --ephemeral --ignore-user-config`, tắt việc tự đọc AGENTS.md trong thư mục tạm, không bật MCP từ cấu hình cá nhân, chỉ nhận câu trả lời cuối qua `-o`. Token bot không được truyền trong môi trường con.
+- `CODEX_BIN` có thể là đường dẫn tuyệt đối đến CLI, mặc định tìm `codex` qua PATH. Để tạo câu trả lời, server chạy `codex exec --ephemeral --ignore-user-config`, tắt việc tự đọc AGENTS.md trong thư mục tạm, không bật MCP từ cấu hình cá nhân, chỉ nhận câu trả lời cuối qua `-o`. Token bot không được truyền trong môi trường con.
 - `BOT_DATA_DIR` mặc định là `~/.local/state/video-engine`. Mỗi cặp bot và chủ có thư mục riêng. `session.json` lưu dạng văn bản sáu lượt hoàn tất gần nhất, việc chờ, trạng thái và mốc cập nhật. Dữ liệu phim được giữ tới khi chủ máy dọn thủ công. `/new` không xóa phim hay tin đã gửi trên Telegram.
 - Mỗi lúc chạy một việc, tối đa bốn việc chờ. Hết hạn sau 3 phút cho văn bản hoặc 40 phút cho video. Sau khi khởi động lại, bot tiếp tục việc đang chờ, báo việc đã chạy bị gián đoạn và tránh tự chạy lại việc đó. Nếu mất mạng đúng lúc gửi, bot có thể không xác nhận được kết quả. Giới hạn câu trả lời là 12.000 ký tự, chia nhỏ khi cần.
 - Để chạy nền bằng systemd của người dùng, đặt repo ở `~/video-engine` hoặc sửa `WorkingDirectory` trong [video-engine-bot.service](video-engine-bot.service). Kiểm tra PATH của Node và Codex, dừng bản đang chạy ở terminal rồi thực hiện các lệnh sau từ thư mục `server`.

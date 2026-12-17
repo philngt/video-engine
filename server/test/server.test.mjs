@@ -30,6 +30,7 @@ import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 const args = process.argv.slice(2);
 if (args.join(' ') === 'login status') process.exit(0);
+if (args[args.indexOf('--model') + 1] !== 'picked') process.exit(3);
 const request = JSON.parse(readFileSync(0, 'utf8').split('\\n').at(-1));
 let reply = 'Đã viết ' + request.request;
 if (request.request === 'theo kịch bản trên') {
@@ -58,10 +59,11 @@ test('polling through a CLI process and back to Telegram, including a real MP4',
   }
   const config = await setup(t);
   config.video = true;
+  config.models = ['first', 'picked'];
   const control = new AbortController();
   const { signal } = control;
-  const offsets = [], sent = [];
-  let video;
+  const offsets = [], sent = [], registrations = [];
+  let video, keyboard;
   const update = (id, text) => ({ update_id: id, message: {
     chat: { type: 'private', id: 9876 }, from: { id: 9876, is_bot: false }, text,
   } });
@@ -69,9 +71,16 @@ test('polling through a CLI process and back to Telegram, including a real MP4',
     const result = value => Response.json({ ok: true, result: value });
     if (url.endsWith('/getMe')) return result(me);
     if (url.endsWith('/getWebhookInfo')) return result({ url: '' });
+    if (url.endsWith('/setMyCommands')) {
+      registrations.push(JSON.parse(init.body));
+      return result(true);
+    }
+    if (url.endsWith('/setChatMenuButton')) return result(true);
+    if (url.endsWith('/getMyCommands')) return result(registrations.at(-1).commands);
+    if (url.endsWith('/getChatMenuButton')) return result({ type: 'commands' });
     if (url.endsWith('/getUpdates')) {
       offsets.push(JSON.parse(init.body).offset);
-      if (offsets.length === 1) return result([update(10, '/story phim mưa'),
+      if (offsets.length === 1) return result([update(8, '/model'), update(9, '/model picked'), update(10, '/story phim mưa'),
         update(11, '/video theo kịch bản trên')]);
       if (offsets.length === 2) return result([update(11, '/video theo kịch bản trên')]);
       return new Promise((_, reject) => init.signal.addEventListener('abort', () => reject(new Error())));
@@ -80,7 +89,8 @@ test('polling through a CLI process and back to Telegram, including a real MP4',
       const file = init.body.get('video');
       video = [init.body.get('chat_id'), file.type, Buffer.from(await file.arrayBuffer()).toString('ascii', 4, 8)];
     } else if (url.endsWith('/sendMessage')) {
-      const { chat_id, text } = JSON.parse(init.body);
+      const { chat_id, text, reply_markup } = JSON.parse(init.body);
+      if (reply_markup?.keyboard) keyboard = reply_markup.keyboard;
       sent.push([chat_id, text]);
       if (text === 'Đã dựng xong') setTimeout(() => control.abort(), 40);
     }
@@ -91,7 +101,14 @@ test('polling through a CLI process and back to Telegram, including a real MP4',
   try { await listen({ config, api, username, signal }); }
   finally { clearTimeout(timer); }
   assert.deepEqual(offsets, [0, 12, 12]);
-  assert.equal(sent.length, 3);
+  assert.equal(registrations.length, 1);
+  assert.deepEqual(registrations[0].scope, { type: 'chat', chat_id: 9876 });
+  assert.deepEqual(registrations[0].commands.map(c => c.command),
+    ['story', 'video', 'model', 'status', 'cancel', 'new', 'help', 'start']);
+  assert.deepEqual(keyboard.flat().map(b => b.text), ['/model first', '/model picked', '/model default']);
+  assert.equal(sent.length, 5);
+  assert.match(sent[1][1], /picked/);
+  sent.splice(0, 2);
   assert.deepEqual(sent[0], [9876, 'Đã viết phim mưa']);
   assert.match(sent[1][1], /^Đang dựng film-/);
   assert.deepEqual(sent[2], [9876, 'Đã dựng xong']);
@@ -114,4 +131,12 @@ test('setup identifies only a matching private challenge and never auto-enrolls'
   };
   assert.equal(await identify(api, s => lines.push(s)), 3);
   assert.match(lines[1], /^\/start [a-f0-9]{24}$/);
+});
+
+test('model allowlist trims names, rejects flags and checks the default', () => {
+  assert.deepEqual(configFromEnv({ ...env, CODEX_MODELS: 'one, two,one' }).models, ['one', 'two']);
+  for (const bad of ['--model', 'a/b', 'two words', 'one,', 'default']) {
+    assert.throws(() => configFromEnv({ ...env, CODEX_MODELS: bad }), /CODEX_MODELS/);
+  }
+  assert.throws(() => configFromEnv({ ...env, CODEX_MODEL: 'x', CODEX_MODELS: 'y,z' }), /CODEX_MODELS/);
 });

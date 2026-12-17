@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 const skill = fileURLToPath(new URL('../plugins/video-engine/skills/make-video/', import.meta.url));
 
-function childEnv() {
+export function childEnv() {
   // Authentication belongs to the CLI. Never forward bot credentials or an API key.
   const keys = ['PATH', 'HOME', 'USER', 'LOGNAME', 'LANG', 'LC_ALL', 'CODEX_HOME',
     'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'SystemRoot', 'TEMP', 'TMPDIR'];

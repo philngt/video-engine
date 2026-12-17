@@ -29,7 +29,7 @@ Nếu chỉ muốn duyệt ý tưởng trước, hãy nói rõ “Dừng ở sto
 
 ## Giao việc từ Telegram
 
-[Server Telegram tùy chọn](server/README.md) chạy trên máy đã đăng nhập Codex bằng ChatGPT. Nhắn riêng để trò chuyện, gửi `/story` kèm ý tưởng để viết kịch bản, rồi dùng `/video Dựng theo kịch bản trên` khi đã bật dựng phim. Bot gửi MP4 đã kiểm tra vào đúng cuộc trò chuyện. Chế độ mặc định chỉ trả lời văn bản.
+[Server Telegram tùy chọn](server/README.md) chạy trên máy đã đăng nhập Codex bằng ChatGPT. Bot tự nạp menu lệnh cho chủ bot. Nhắn riêng để trò chuyện, dùng `/model` để chọn model, gửi `/story` kèm ý tưởng để viết kịch bản, rồi dùng `/video Dựng theo kịch bản trên` khi đã bật dựng phim. Bot gửi MP4 đã kiểm tra vào đúng cuộc trò chuyện. Chế độ mặc định chỉ trả lời văn bản.
 
 Server dùng Node.js từ 24.2, không cần cài gói npm phụ thuộc hay mở cổng mạng vào. Xem [cấu hình bot và cách chạy nền](server/README.md) để thiết lập token, ID chủ bot và quyền dựng phim.
 

@@ -39,6 +39,12 @@ function failure(status = 0, retryAfter, name = 'TelegramError') {
   return error;
 }
 
+function validResult(method, result) {
+  if (method === 'setMyCommands' || method === 'setChatMenuButton') return result === true;
+  if (method === 'getUpdates' || method === 'getMyCommands') return Array.isArray(result);
+  return result !== null && typeof result === 'object' && !Array.isArray(result);
+}
+
 export function createTelegram(token, { fetchImpl = globalThis.fetch } = {}) {
   if (typeof token !== 'string' || !/^[A-Za-z0-9:_-]+$/.test(token)) {
     throw new Error('Invalid Telegram token');
@@ -64,11 +70,7 @@ export function createTelegram(token, { fetchImpl = globalThis.fetch } = {}) {
       retryAfter = Number(response.headers?.get?.('retry-after'));
       const data = await response.json();
       cancel.throwIfAborted();
-      if (response.ok && data?.ok === true && data.result && typeof data.result === 'object') {
-        if (method === 'getUpdates' ? Array.isArray(data.result) : !Array.isArray(data.result)) {
-          return data.result;
-        }
-      }
+      if (response.ok && data?.ok === true && validResult(method, data.result)) return data.result;
       if (Number.isInteger(data?.error_code)) status = data.error_code;
       retryAfter = data?.parameters?.retry_after ?? retryAfter;
     } catch {
@@ -81,11 +83,22 @@ export function createTelegram(token, { fetchImpl = globalThis.fetch } = {}) {
   return {
     getMe: signal => request('getMe', {}, signal),
     getWebhookInfo: signal => request('getWebhookInfo', {}, signal),
+    setMyCommands: (chatId, commands, signal) => request('setMyCommands', {
+      scope: { type: 'chat', chat_id: chatId }, commands,
+    }, signal),
+    getMyCommands: (chatId, signal) => request('getMyCommands', {
+      scope: { type: 'chat', chat_id: chatId },
+    }, signal),
+    setChatMenuButton: (chatId, signal) => request('setChatMenuButton', {
+      chat_id: chatId, menu_button: { type: 'commands' },
+    }, signal),
+    getChatMenuButton: (chatId, signal) => request('getChatMenuButton', { chat_id: chatId }, signal),
     getUpdates: (offset, signal) => request('getUpdates', {
       offset, timeout: 25, allowed_updates: ['message'],
     }, signal, 40_000),
-    sendMessage: (chatId, text, signal) => request('sendMessage', {
+    sendMessage: (chatId, text, signal, replyMarkup) => request('sendMessage', {
       chat_id: chatId, text, link_preview_options: { is_disabled: true },
+      reply_markup: replyMarkup,
     }, signal),
     async sendVideo(chatId, video, signal) {
       if (signal?.aborted) throw failure(0, undefined, 'AbortError');
