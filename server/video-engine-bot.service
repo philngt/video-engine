@@ -1,0 +1,18 @@
+[Unit]
+Description=Video Engine personal Telegram bot
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/video-engine/server
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/usr/bin/env node --env-file=.env main.mjs
+UMask=0077
+KillMode=control-group
+Restart=on-failure
+RestartSec=15
+TimeoutStopSec=25
+
+[Install]
+WantedBy=default.target

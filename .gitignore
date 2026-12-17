@@ -28,3 +28,8 @@ __pycache__/
 /projects/*/build/
 /projects/*/.cache/
 /projects/*/work/
+
+# Telegram bot configuration and local data
+!/server/.env.example
+/server/data/
+/server/node_modules/

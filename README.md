@@ -27,6 +27,12 @@ Khi sửa phim, chỉ cần mô tả phần cần thay đổi. Ví dụ như sau
 
 Nếu chỉ muốn duyệt ý tưởng trước, hãy nói rõ “Dừng ở storyboard, chưa viết mã”.
 
+## Giao việc từ Telegram
+
+[Server Telegram tùy chọn](server/README.md) chạy trên máy đã đăng nhập Codex bằng ChatGPT. Nhắn riêng để trò chuyện, gửi `/story` kèm ý tưởng để viết kịch bản, rồi dùng `/video Dựng theo kịch bản trên` khi đã bật dựng phim. Bot gửi MP4 đã kiểm tra vào đúng cuộc trò chuyện. Chế độ mặc định chỉ trả lời văn bản.
+
+Server dùng Node.js từ 24.2, không cần cài gói npm phụ thuộc hay mở cổng mạng vào. Xem [cấu hình bot và cách chạy nền](server/README.md) để thiết lập token, ID chủ bot và quyền dựng phim.
+
 ## Khi cần dẫn dắt từng bước
 
 Từ bản 1.3, bạn có thể thêm **“Dẫn dắt từng bước”** vào đề bài trên cả ba công cụ. Agent cũng tự dùng [hướng dẫn này](plugins/video-engine/skills/make-video/references/guided.md) khi gặp nhiều ý rời, chưa biết thể hiện một quyết định bằng hình, bị mất ngữ cảnh hoặc sửa lặp lại một lỗi.

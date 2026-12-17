@@ -1,0 +1,13 @@
+{
+  "name": "video-engine-telegram",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24.2.0" },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env main.mjs",
+    "identify": "node --env-file-if-exists=.env identify.mjs",
+    "check": "node --env-file-if-exists=.env main.mjs --check",
+    "test": "node --test"
+  }
+}

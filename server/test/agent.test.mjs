@@ -1,0 +1,90 @@
+import assert from 'node:assert/strict';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import { runAgent } from '../agent.mjs';
+
+const posix = { skip: process.platform === 'win32' };
+
+async function fixture(t, behavior = 'ok') {
+  const dir = await mkdtemp(join(tmpdir(), 'agent-test-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const bin = join(dir, 'mock codex.mjs');
+  const jobDir = join(dir, 'job');
+  const trace = join(dir, 'trace.json');
+  await mkdir(jobDir);
+  await writeFile(bin, `#!${process.execPath}
+import { readFileSync, writeFileSync } from 'node:fs';
+const args = process.argv.slice(2);
+const input = readFileSync(0, 'utf8');
+const leaked = Object.keys(process.env).filter(key => key.startsWith('TELEGRAM_'));
+writeFileSync(${JSON.stringify(trace)}, JSON.stringify({ args, input, leaked, pid: process.pid }));
+console.log('private stdout');
+console.error('private stderr');
+const behavior = ${JSON.stringify(behavior)};
+if (behavior === 'wait') setTimeout(() => process.exit(2), 10_000);
+else if (behavior !== 'missing') writeFileSync(args[args.indexOf('-o') + 1], 'Trả lời cuối');
+if (behavior === 'failed') process.exitCode = 1;
+`, { mode: 0o700 });
+  const controller = new AbortController();
+  const options = {
+    bin, model: 'test-model', jobDir, mode: 'chat', signal: controller.signal,
+    text: '--model unexpected $(echo hello) 🤖',
+    history: [{ user: 'old-question', assistant: 'old-reply' }],
+  };
+  return { options, controller, readTrace: async () => JSON.parse(await readFile(trace, 'utf8')) };
+}
+
+for (const mode of ['chat', 'story', 'video']) {
+  test(`${mode} receives text and history via stdin and returns only the final message`, posix, async t => {
+    const { options, readTrace } = await fixture(t);
+    const old = process.env.TELEGRAM_BOT_TOKEN;
+    process.env.TELEGRAM_BOT_TOKEN = 'test-secret';
+    t.after(() => {
+      if (old === undefined) delete process.env.TELEGRAM_BOT_TOKEN;
+      else process.env.TELEGRAM_BOT_TOKEN = old;
+    });
+    assert.equal(await runAgent({ ...options, mode }), 'Trả lời cuối');
+    const { args, input, leaked } = await readTrace();
+    assert.deepEqual(leaked, []);
+    assert.equal(args[0], 'exec');
+    assert.equal(args.at(-1), '-');
+    for (const flag of ['--ephemeral', '--ignore-user-config', '-o']) assert.ok(args.includes(flag));
+    assert.ok(args.some((arg, i) => arg === '--model' && args[i + 1] === options.model));
+    for (const value of [options.text, ...Object.values(options.history[0])]) {
+      assert.ok(input.includes(value));
+      assert.ok(!args.join(' ').includes(value));
+    }
+    assert.ok(!input.includes('test-secret'));
+    if (mode === 'video') {
+      assert.ok(!args.includes('--sandbox'));
+      assert.ok(args.some(arg => arg.startsWith('default_permissions=')));
+      assert.ok(args.some(arg => arg.includes(':workspace_roots')));
+      assert.ok(args.some(arg => arg.includes('network={enabled=false}')));
+    } else {
+      assert.ok(args.some((arg, i) => arg === '--sandbox' && args[i + 1] === 'read-only'));
+      assert.ok(args.some((arg, i) => arg === '--disable' && args[i + 1] === 'shell_tool'));
+    }
+  });
+}
+
+for (const behavior of ['failed', 'missing']) {
+  test(`rejects a ${behavior} agent result without exposing diagnostics`, posix, async t => {
+    const { options } = await fixture(t, behavior);
+    await assert.rejects(runAgent(options), error => !/private|Trả lời cuối/.test(error.message));
+  });
+}
+
+test('aborting an active request stops the executable', { ...posix, timeout: 8000 }, async t => {
+  const { options, readTrace, controller } = await fixture(t, 'wait');
+  const rejected = assert.rejects(runAgent(options));
+  try {
+    await t.waitFor(readTrace, { timeout: 4000 });
+  } finally {
+    controller.abort();
+  }
+  await rejected;
+  const { pid } = await readTrace();
+  await t.waitFor(() => assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' }));
+});
