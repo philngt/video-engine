@@ -4,15 +4,8 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { runAgent } from './agent.mjs';
 import { verifyVideo } from './artifact.mjs';
 import { splitMessage } from './telegram.mjs';
-
-const help = [
-  'Nhắn trực tiếp để trò chuyện với Codex.',
-  '/story <đề bài> — viết kịch bản theo Video Engine',
-  '/video <đề bài> — dựng MP4 nếu chủ máy đã bật',
-  '/status — xem việc đang chạy',
-  '/cancel — dừng và bỏ các việc đang chờ',
-  '/new — dừng việc và xóa ngữ cảnh hội thoại',
-].join('\n');
+import { helpText, syncMenu } from './commands.mjs';
+import { modelLabel, modelPicker } from './picker.mjs';
 
 function parseMessage(message, owner, username) {
   if (message?.chat?.type !== 'private' || message.chat.id !== owner ||
@@ -42,12 +35,28 @@ async function send(operation, signal) {
 const unavailable = 'Dựng phim đang tắt. Bạn vẫn có thể dùng /story để soạn kịch bản.';
 const labels = { chat: 'trả lời', story: 'viết kịch bản', video: 'dựng phim' };
 
-export function createBot({ config, api, username, state, signal, agent = runAgent,
+export function createBot({ config, api, username, state, signal, agent = runAgent, discover,
   log = console.warn, fatal }) {
-  const { owner, bin, model, dataDir } = config;
+  const { owner, bin, dataDir } = config;
   const { data, save } = state;
+  const picker = modelPicker(config, data, signal, discover);
+  let menuReady = false;
+  let retryAt = 0;
   let worker;
   let current;
+
+  async function registerMenu() {
+    if (Date.now() < retryAt) return false;
+    try {
+      await syncMenu(api, config, AbortSignal.any([signal, AbortSignal.timeout(12000)]));
+      menuReady = true;
+    } catch (error) {
+      menuReady = false;
+      retryAt = Date.now() + (error.retryAfter || 0) * 1000;
+      if (!signal.aborted) log('Chưa đồng bộ được menu. Nhắn /start hoặc chạy npm run commands để thử lại.');
+    }
+    return menuReady;
+  }
 
   async function say(text, cancel = signal) {
     for (const part of splitMessage(text)) {
@@ -62,6 +71,8 @@ export function createBot({ config, api, username, state, signal, agent = runAge
 
   async function perform(task, cancel) {
     const video = task.mode === 'video';
+    const model = task.model ?? picker.active();
+    if ((model || config.models?.length) && !picker.permitted(model)) return notice('Model của tác vụ đã bị gỡ. Chọn lại bằng /model.');
     if (video && !config.video) return notice(unavailable);
     const deadline = AbortSignal.timeout(video ? 40 * 60_000 : 180_000);
     const request = AbortSignal.any([signal, cancel, deadline]);
@@ -109,6 +120,7 @@ export function createBot({ config, api, username, state, signal, agent = runAge
     while (!signal.aborted && data.queue.length) {
       const task = data.queue.shift();
       data.current = task.mode;
+      data.currentModel = task.model ?? picker.active();
       current = new AbortController();
       save();
       await perform(task, current.signal);
@@ -131,6 +143,7 @@ export function createBot({ config, api, username, state, signal, agent = runAge
   }
 
   async function start() {
+    await registerMenu();
     if (data.current) {
       data.current = null;
       save();
@@ -142,35 +155,71 @@ export function createBot({ config, api, username, state, signal, agent = runAge
   async function accept(update) {
     const id = update.update_id;
     if (!Number.isSafeInteger(id) || id < data.offset) return;
-    data.offset = id + 1;
-    data.updatedAt = Date.now();
     const msg = parseMessage(update.message, owner, username);
-    let feedback;
+    let feedback, markup, askMode;
     if (msg) {
-      const { command, text } = msg;
+      let { command, text } = msg;
+      if (command === 'chat' && data.brief && ['story', 'video'].includes(data.brief.mode) &&
+          update.message.reply_to_message?.message_id === data.brief.id) {
+        command = data.brief.mode;
+        delete data.brief;
+      }
+      if (command === 'start' || (!menuReady && !['cancel', 'new', 'status'].includes(command))) {
+        await registerMenu();
+      }
       if (command === 'new' || command === 'cancel') {
         current?.abort();
         data.queue = [];
+        delete data.brief;
+        markup = { remove_keyboard: true };
         data.current = null;
         if (command === 'new') data.history = [];
         feedback = command === 'new' ? 'Đã mở hội thoại mới.' : 'Đã hủy các tác vụ.';
+      } else if (command === 'model') {
+        ({ text: feedback, markup } = await picker.choose(text));
+      } else if (command === 'start' || command === 'help') {
+        feedback = helpText(config.video);
+        if (!menuReady) feedback += '\nChưa nạp được menu. Bạn vẫn có thể gõ lệnh trực tiếp.';
       } else if (command === 'status') {
         const status = data.current ? 'Đang ' + labels[data.current] + '.' : 'Đang rảnh.';
         feedback = status + ' Đang chờ ' + data.queue.length + ' yêu cầu. Dựng phim ' +
           (config.video ? 'đã bật.' : 'đang tắt.');
+        if (data.current) feedback += '\nĐang dùng ' + modelLabel(data.currentModel) + '.';
+        feedback += '\nYêu cầu mới dùng ' + modelLabel(picker.active()) + '.';
       } else if (command === 'video' && !config.video) {
         feedback = unavailable;
+      } else if ((command === 'story' || command === 'video') && !text) {
+        delete data.brief;
+        askMode = command;
+        feedback = command === 'story' ? 'Bạn muốn viết kịch bản về chủ đề gì?' : 'Bạn muốn dựng phim gì?';
+        feedback += ' Trả lời trực tiếp tin nhắn này bằng đề bài.';
+        markup = { force_reply: true, input_field_placeholder: 'Nhập đề bài…' };
       } else if (!Object.hasOwn(labels, command) || !text || text.length > 4096) {
-        feedback = help;
+        feedback = helpText(config.video);
       } else if (data.queue.length >= 4) {
         feedback = 'Hàng chờ đã đầy. Dùng /status hoặc /cancel.';
       } else {
-        data.queue.push({ mode: command, text });
+        if (command !== 'chat') delete data.brief;
+        data.queue.push({ mode: command, text, model: picker.active() });
       }
     }
+    data.offset = id + 1;
+    data.updatedAt = Date.now();
     save();
     schedule();
-    if (feedback) await notice(feedback);
+    if (!feedback) return;
+    if (!markup) return notice(feedback);
+    let sent;
+    try {
+      sent = await send(() => api.sendMessage(owner, feedback, signal, markup), signal);
+    } catch {
+      if (!signal.aborted) log('Không gửi được tùy chọn Telegram.');
+      return;
+    }
+    if (askMode && Number.isSafeInteger(sent?.message_id)) {
+      data.brief = { mode: askMode, id: sent.message_id };
+      save();
+    }
   }
 
   return { start, accept, async idle() { while (worker) await worker; } };

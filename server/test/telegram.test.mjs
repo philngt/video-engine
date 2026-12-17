@@ -31,6 +31,55 @@ test('polls only for messages and sends exactly one plain-text reply', async () 
   });
 });
 
+test('can request a reply when the user selects a command without a brief', async () => {
+  let body;
+  const api = bot(async (_url, init) => {
+    body = JSON.parse(init.body);
+    return ok({ message_id: 15 });
+  });
+  const sent = await api.sendMessage(7, 'Gửi đề bài', undefined, { force_reply: true, input_field_placeholder: 'Nhập đề bài…' });
+  assert.equal(sent.message_id, 15);
+  assert.deepEqual(body.reply_markup, { force_reply: true, input_field_placeholder: 'Nhập đề bài…' });
+});
+
+test('publishes and reads back commands and menu button for only the requested chat', async () => {
+  const chatId = 4_500_000_123;
+  const commands = [{ command: 'story', description: 'Viết kịch bản' }];
+  const scope = { type: 'chat', chat_id: chatId };
+  const calls = [];
+  const replies = [true, true, commands, { type: 'commands' }, []];
+  const api = bot(async (url, init) => {
+    calls.push([url.split('/').at(-1), JSON.parse(init.body)]);
+    return ok(replies.shift());
+  });
+  assert.equal(await api.setMyCommands(chatId, commands), true);
+  assert.equal(await api.setChatMenuButton(chatId), true);
+  assert.deepEqual(await api.getMyCommands(chatId), commands);
+  assert.deepEqual(await api.getChatMenuButton(chatId), { type: 'commands' });
+  assert.deepEqual(await api.getMyCommands(chatId), []);
+  assert.deepEqual(calls, [
+    ['setMyCommands', { scope, commands }],
+    ['setChatMenuButton', { chat_id: chatId, menu_button: { type: 'commands' } }],
+    ['getMyCommands', { scope }],
+    ['getChatMenuButton', { chat_id: chatId }],
+    ['getMyCommands', { scope }],
+  ]);
+});
+
+test('rejects unexpected result types and redacts menu registration errors', async () => {
+  const replies = [false, {}, true, [], true, true];
+  const api = bot(async () => ok(replies.shift()));
+  await assert.rejects(api.setMyCommands(7, []), { status: 502 });
+  await assert.rejects(api.setChatMenuButton(7), { status: 502 });
+  await assert.rejects(api.getMyCommands(7), { status: 502 });
+  await assert.rejects(api.getChatMenuButton(7), { status: 502 });
+  await assert.rejects(api.getUpdates(0), { status: 502 });
+  await assert.rejects(api.sendMessage(7, 'text'), { status: 502 });
+  const denied = bot(async () => Response.json({ ok: false, error_code: 400, description: token }));
+  await assert.rejects(denied.setMyCommands(7, []), { status: 400, message: 'Telegram request failed' });
+  await assert.rejects(denied.setChatMenuButton(7, AbortSignal.abort()), { name: 'AbortError' });
+});
+
 test('splits Vietnamese text, emojis and long words without losing text', () => {
   assert.deepEqual(splitMessage(''), []);
   assert.deepEqual(splitMessage('x'.repeat(3800)), ['x'.repeat(3800)]);

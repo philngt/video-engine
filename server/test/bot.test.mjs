@@ -10,19 +10,29 @@ async function fixture(t, answer = ({ text }) => 'OK ' + text) {
   const dataDir = await mkdtemp(join(tmpdir(), 'video-bot-'));
   t.after(() => rm(dataDir, { recursive: true, force: true }));
   const config = { dataDir, owner: 42, video: false };
-  const messages = [], videos = [], calls = [], logs = [];
+  const messages = [], videos = [], calls = [], logs = [], options = [], menus = [];
+  const api = {
+    setMyCommands(chat, commands) { assert.equal(chat, 42); menus.push(commands); return true; },
+    getMyCommands() { return menus.at(-1); },
+    setChatMenuButton() { return true; },
+    getChatMenuButton() { return { type: 'commands' }; },
+    sendMessage(chat, text, signal, markup) {
+      assert.equal(chat, 42);
+      messages.push(text);
+      options.push(markup);
+      return { message_id: 100 + messages.length };
+    },
+    sendVideo(...args) { videos.push(args); },
+  };
   let id = 0;
-  function boot() {
+  function boot(discover = async () => ['one', 'two']) {
     const controller = new AbortController();
     const state = openState(dataDir);
     const bot = createBot({
       config, state, username: 'film_bot', signal: controller.signal,
       agent(request) { calls.push(request); return answer(request); },
       log: (...args) => logs.push(args.join(' ')), fatal: assert.fail,
-      api: {
-        sendMessage(chat, text) { assert.equal(chat, 42); messages.push(text); },
-        sendVideo(...args) { videos.push(args); },
-      },
+      api, discover,
     });
     const send = (text, fields = {}, update_id = ++id) => bot.accept({
       update_id, message: { from: { id: 42, is_bot: false },
@@ -30,7 +40,7 @@ async function fixture(t, answer = ({ text }) => 'OK ' + text) {
     });
     return { ...bot, send, state, stop: () => controller.abort() };
   }
-  return { boot, config, messages, videos, calls, logs };
+  return { boot, config, messages, videos, calls, logs, options, menus, api };
 }
 
 test('only direct messages from the owner reach the bot', async t => {
@@ -123,4 +133,102 @@ test('agent errors stay out of messages, logs and conversation history', async t
   assert.equal(messages.length, 1);
   assert.doesNotMatch([...logs, ...messages].join(' '), /sensitive|confidential/);
   assert.deepEqual(bot.state.data.history, []);
+});
+
+test('start retries a failed registration in the owner chat and keeps help in sync', async t => {
+  const { boot, messages, menus, api, logs, calls } = await fixture(t);
+  const bot = boot();
+  const original = api.setMyCommands;
+  api.setMyCommands = () => { throw new Error('secret'); };
+  await bot.start();
+  assert.equal(logs.length, 1);
+  assert.doesNotMatch(logs[0], /secret/);
+  api.setMyCommands = original;
+  await bot.send('/start', { from: { id: 10, is_bot: false } });
+  assert.equal(menus.length, 0);
+  await bot.send('/start');
+  assert.equal(menus.length, 1);
+  for (const cmd of menus[0]) assert.ok(messages.at(-1).includes('/' + cmd.command));
+  assert.equal(calls.length, 0);
+  api.getChatMenuButton = () => ({ type: 'web_app' });
+  await bot.send('/start');
+  assert.match(messages.at(-1), /Chưa nạp/);
+});
+
+test('menu asks for a brief, accepts only a matching reply once and clears prompts on cancel', async t => {
+  const { boot, calls, options, messages, config } = await fixture(t);
+  const bot = boot();
+  await bot.send('/story');
+  assert.equal(options.at(-1).force_reply, true);
+  const reply = { reply_to_message: { message_id: 101 } };
+  await bot.send('ordinary chat');
+  await bot.send('a brief', reply);
+  await bot.send('stale', reply);
+  await bot.idle();
+  assert.deepEqual(calls.map(c => c.mode), ['chat', 'story', 'chat']);
+  await bot.send('/video');
+  assert.match(messages.at(-1), /đang tắt/);
+  config.video = true;
+  await bot.send('/video');
+  const target = { reply_to_message: { message_id: 100 + messages.length } };
+  await bot.send('/cancel');
+  await bot.send('cancelled brief', target);
+  await bot.idle();
+  assert.equal(calls.at(-1).mode, 'chat');
+  await bot.send('/video');
+  await bot.send('render this', { reply_to_message: { message_id: 100 + messages.length } });
+  await bot.idle();
+  assert.equal(calls.at(-1).mode, 'video');
+});
+
+test('owner can pick a discovered model, keep it through restart and reset to default', async t => {
+  const { boot, config, calls, options, messages } = await fixture(t);
+  config.model = 'base';
+  const bot = boot();
+  await bot.send('/model');
+  assert.deepEqual(options.at(-1).keyboard.flat().map(b => b.text), ['/model one', '/model two', '/model default']);
+  await bot.send('/model two');
+  assert.equal(options.at(-1).remove_keyboard, true);
+  await bot.send('/model one', { from: { id: 8, is_bot: false } });
+  await bot.send('/model --bad');
+  assert.match(messages.at(-1), /không có/);
+  await bot.send('/new');
+  const restarted = boot();
+  await restarted.start();
+  await restarted.send('/story Tiếp tục');
+  await restarted.send('/model default');
+  await restarted.send('Hello');
+  await restarted.idle();
+  assert.deepEqual(calls.map(c => c.model), ['two', 'base']);
+});
+
+test('queued and running jobs retain the original model when the owner changes it', async t => {
+  const gate = Promise.withResolvers();
+  const { boot, config, messages, calls } = await fixture(t, ({ text }) => text === 'busy' ? gate.promise : 'OK');
+  config.models = ['fast', 'deep'];
+  let hits = 0;
+  const bot = boot(async () => { hits++; return []; });
+  await bot.send('busy');
+  await t.waitFor(() => assert.equal(calls.length, 1));
+  await bot.send('/story queued');
+  await bot.send('/model unknown');
+  await bot.send('/model deep');
+  await bot.send('/status');
+  assert.match(messages.at(-1), /Đang dùng fast.*\n.*deep/);
+  await bot.send('later');
+  gate.resolve('OK');
+  await bot.idle();
+  assert.equal(hits, 0);
+  assert.deepEqual(calls.map(c => c.model), ['fast', 'fast', 'deep']);
+});
+
+test('discovery failure does not grant unknown models or stop ordinary chat', async t => {
+  const { boot, calls, messages } = await fixture(t);
+  const bot = boot(async () => { throw new Error('secret'); });
+  await bot.send('/model untrusted');
+  assert.match(messages.at(-1), /CODEX_MODELS/);
+  assert.doesNotMatch(messages.at(-1), /secret/);
+  await bot.send('Hi');
+  await bot.idle();
+  assert.equal(calls[0].model, '');
 });
