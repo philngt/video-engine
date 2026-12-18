@@ -97,27 +97,30 @@ Gửi `/model` rồi chạm vào nút chứa mã model. Bot dùng [model/list c�
 Mặc định `VIDEO_ENABLED=false`. Khi trò chuyện và viết kịch bản, Codex dùng chế độ chỉ đọc, tắt shell và tìm kiếm web. Chỉ bật dựng phim trên tài khoản hệ điều hành riêng, ở máy có đủ CPU, RAM và ổ đĩa cho mã do agent tạo. Quyền này cho phép người điều khiển tài khoản Telegram yêu cầu chạy mã. Chỉ dùng nội dung tin cậy.
 
 1. Cài Python 3, FFmpeg có libx264 và FFprobe. Cả hai cần hỗ trợ giao thức `fd`. Kiểm tra bằng `ffmpeg -encoders`, `ffmpeg -protocols` và `ffprobe -protocols`. Đã kiểm thử phần kiểm tra MP4 với FFmpeg 7.1.6. Máy phải hỗ trợ sandbox của Codex và [permission profiles](https://developers.openai.com/codex/permissions/).
-2. Chuẩn bị công cụ vẽ và giọng Adam để nhận yêu cầu mặc định. Ví dụ với Python 3.12, chuẩn bị hai thư mục trống `/opt/video-engine/venv` và `/opt/video-engine/models` có quyền ghi cho người cài. Từ thư mục `server`, chạy các lệnh sau khi máy còn có mạng.
+2. Mở thư mục `server` bằng đúng tài khoản hệ điều hành chạy bot. Cài Python 3.11 trở lên, có module `venv` và `pip`. Đã thử với Python 3.12. Khi máy có mạng, chạy lệnh dưới đây. Không cần dùng `sudo` để cài giọng.
 
 ```bash
-python3.12 -m venv /opt/video-engine/venv
-PY=/opt/video-engine/venv/bin/python
-SCRIPTS="$(cd ../plugins/video-engine/skills/make-video/scripts && pwd)"
-"$PY" -m pip install pillow numpy scipy cairocffi -r "$SCRIPTS/requirements-voice.txt"
-"$PY" -m pip install --no-deps vieneu==3.8.7
-(
-  TEMP_VOICE="$(mktemp -d)" || exit 1
-  trap 'rm -rf -- "$TEMP_VOICE"' EXIT
-  cd "$TEMP_VOICE" || exit 1
-  printf '%s\n' 'Xin chào, tôi là Adam.' > lines.txt
-  "$PY" "$SCRIPTS/vieneu_tts.py" --voice Adam --models /opt/video-engine/models
-)
-npm run check:voice
+npm run setup:voice
 ```
 
-Lệnh `npm run check:voice` thử tạo hai câu Việt và Anh ngoại tuyến bằng preset mặc định, không cần token. Có thể thử trước khi cài vào máy chủ bằng `npm run check:voice -- /duong/dan/thu` nếu bên trong có `venv/` và `models/`. Tác vụ thật đọc từ `/opt/video-engine`.
+Lệnh tạo môi trường Python riêng, cài các thư viện, tải khoảng 211 MB trọng số, xác minh SHA-256 rồi thử giọng Adam bằng hai câu Việt và Anh ngoại tuyến. Chạy lại sẽ dùng bản đã cài nếu thử giọng thành công. Lúc dựng phim bot không tự tải gói hay trọng số.
 
-3. Đặt `VIDEO_ENABLED=true` trong `.env`, chạy lại `npm run check` rồi khởi động lại server. Gửi thử `/video Làm phim 5 giây, một chiếc lá rơi và có lời kể` trước khi giao phim dài.
+3. Đặt `VIDEO_ENABLED=true` trong `.env`, chạy `npm run check` rồi khởi động lại bot. Nếu dùng dịch vụ mẫu, chạy `systemctl --user restart video-engine-bot`. Gửi thử `/video Làm phim 5 giây, một chiếc lá rơi và có lời kể`.
+
+### Khi bot báo thiếu lời đọc
+
+Từ `server`, chạy `npm run check:voice` bằng cùng tài khoản. Lệnh này thử hai câu qua bộ đọc ngoại tuyến, hiển thị đường dẫn Python và trọng số thực tế. Không cần đăng nhập Codex hoặc cấu hình Telegram.
+
+| Kết quả | Cách xử lý |
+| --- | --- |
+| Không tìm thấy Python, thiếu thư viện hoặc trọng số | Chạy `npm run setup:voice`. Nếu tạo venv thất bại, kiểm tra gói venv tương ứng với phiên bản Python. |
+| Không đủ quyền ghi, Python cũ bị hỏng hoặc tệp sai SHA-256 | Đặt `VIDEO_ENGINE_VOICE_DIR` trong `.env` thành đường dẫn tuyệt đối tới thư mục riêng mới có quyền ghi. Chạy lại `npm run setup:voice`. Bản cũ được giữ nguyên. |
+| Máy chủ tạo được hai bản thu, bot vẫn không tạo được lời | Thử `npm run check:voice -- --sandbox` để chạy thêm phép thử bằng `codex sandbox` với cùng quyền đọc và giới hạn mạng như phim. Kiểm tra lỗi CLI, quyền thực thi hoặc đường dẫn đến Python gốc, đặc biệt khi Python được cài riêng ngoài thư mục hệ thống. |
+| Cả hai phép thử đều đạt | Kiểm tra tài khoản dịch vụ, thư mục làm việc và cấu hình của tiến trình đang chạy. Khởi động lại sau khi cập nhật rồi gửi lại đề bài. |
+
+Bot, trình cài đặt và lệnh kiểm tra đọc chung `.env`. Ưu tiên `VIDEO_ENGINE_VOICE_DIR` nếu đã đặt. Máy mới mặc định lưu ở `~/.local/share/video-engine/voice`. Nếu chưa có bản cài cá nhân và đã có `/opt/video-engine/venv/bin/python` cùng `/opt/video-engine/models`, bot tiếp tục dùng bản cũ. Nếu bản cũ tự phát hiện bị lỗi, `setup:voice` cài riêng cho tài khoản hiện tại và giữ nguyên bản dùng chung. Chỉ hai thư mục con `venv/` và `models/` được bổ sung vào quyền đọc của agent. Không đặt khóa hoặc tài liệu riêng tư vào đây.
+
+Để chọn Python khi tạo venv mới, đặt `VIDEO_ENGINE_PYTHON` trong `.env`, ví dụ `VIDEO_ENGINE_PYTHON=/usr/bin/python3.12`. Để thử riêng một thư mục, dùng `npm run check:voice -- /duong/dan/thu`. Tham số dòng lệnh chỉ áp dụng cho lần thử đó. Muốn bot dùng cùng thư mục, đặt `VIDEO_ENGINE_VOICE_DIR` rồi khởi động lại.
 
 Mỗi lượt dựng là một thư mục `film-*` mới. Server chép [hướng dẫn chung](../plugins/video-engine/skills/make-video/SKILL.md) vào đó. Agent đọc contract, tạo `film.md`, viết mã riêng cho phim và xuất `final.mp4`. Lệnh dựng chỉ được ghi trong thư mục việc hiện tại. Cấu hình dành quyền đọc tối thiểu của hệ thống, môi trường Python và mô hình cài trước. Lệnh do agent chạy bị tắt mạng. Đừng đặt tệp bí mật trong hai thư mục công cụ. Nếu thiếu sandbox, model, thư viện, phông chữ hay tài nguyên mạng, việc dựng có thể thất bại. Kiểm tra trước khi triển khai dài hạn.
 

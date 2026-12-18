@@ -1,5 +1,6 @@
 import { homedir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
+import { voicePaths } from './voice.mjs';
 
 export function tokenFromEnv(env = process.env) {
   const token = env.TELEGRAM_BOT_TOKEN?.trim();
@@ -30,5 +31,6 @@ export function configFromEnv(env = process.env) {
   if (!['true', 'false'].includes(video)) throw new Error('VIDEO_ENABLED');
   const dir = resolve(env.BOT_DATA_DIR || join(homedir(), '.local', 'state', 'video-engine'));
   const dataDir = join(dir, token.split(':')[0] + '-' + owner);
-  return { token, owner, bin, model, models, dataDir, video: video === 'true' };
+  const voiceDir = video === 'true' ? voicePaths(undefined, env).root : undefined;
+  return { token, owner, bin, model, models, dataDir, video: video === 'true', voiceDir };
 }

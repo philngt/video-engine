@@ -1,0 +1,76 @@
+import { execFile } from 'node:child_process';
+import { constants, existsSync } from 'node:fs';
+import { access, copyFile, mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
+import { homedir, tmpdir } from 'node:os';
+import { isAbsolute, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+import { videoProfile } from './profile.mjs';
+
+const run = promisify(execFile);
+const scripts = fileURLToPath(new URL('../plugins/video-engine/skills/make-video/scripts/', import.meta.url));
+
+export function voicePaths(override, env = process.env) {
+  const local = join(env.HOME || homedir(), '.local', 'share', 'video-engine', 'voice');
+  const legacy = '/opt/video-engine';
+  const configured = env.VIDEO_ENGINE_VOICE_DIR;
+  if (!override && configured && !isAbsolute(configured)) {
+    throw new Error('VIDEO_ENGINE_VOICE_DIR cần đường dẫn tuyệt đối.');
+  }
+  const installed = dir => existsSync(join(dir, 'venv/bin/python')) && existsSync(join(dir, 'models'));
+  const legacyDefault = !override && !configured && !installed(local) && installed(legacy);
+  const root = resolve(override || configured || (legacyDefault ? legacy : local));
+  if (root === '/' || /[\x00-\x1f\x7f]/u.test(root)) throw new Error('Thư mục giọng không hợp lệ.');
+  const venv = join(root, 'venv');
+  return { root, venv, fallbackRoot: legacyDefault ? local : undefined,
+    python: join(venv, 'bin/python'), models: join(root, 'models'),
+    script: join(scripts, 'vieneu_tts.py'), requirements: join(scripts, 'requirements-voice.txt') };
+}
+
+export function videoPermissions({ venv, models }) {
+  const read = [venv, models].map(p => JSON.stringify(p) + '="read"').join(',');
+  return '{filesystem={":minimal"="read",":workspace_roots"={"."="write"},' +
+    read + '},network={enabled=false}}';
+}
+
+function explain(error, sandbox) {
+  const trace = error.stderr || '';
+  if (error.code === 'EACCES' || trace.includes('PermissionError:')) return 'Không có quyền đọc mô hình hoặc chạy Python.';
+  if (error.code === 'ENOENT') return sandbox ? 'Không chạy được Codex CLI.' : 'Không tìm thấy Python trong venv.';
+  if (error.killed) return 'Thử giọng quá thời gian.';
+  if (trace.includes('SHA-256 mismatch')) return 'Có tệp mô hình sai SHA-256. Đặt VIDEO_ENGINE_VOICE_DIR sang thư mục mới.';
+  if (trace.includes('FileNotFoundError: Missing')) return 'Thiếu trọng số VieNeu ngoại tuyến.';
+  if (trace.includes('ModuleNotFoundError:') || trace.includes('ImportError:')) return 'Thiếu thư viện Python hoặc sai phiên bản.';
+  if (sandbox) return 'Chưa chạy được giọng trong sandbox Codex. Kiểm tra CLI, quyền và Python gốc của venv.';
+  return 'VieNeu không tạo đủ hai tệp âm thanh.';
+}
+
+// The diagnostic always runs a trusted script with fixed text in a fresh
+// directory. No user files, job code, credentials or agent replies are executed.
+export async function checkVoice(paths, { signal, sandbox = false, bin = 'codex' } = {}) {
+  signal?.throwIfAborted();
+  const cwd = await mkdtemp(join(tmpdir(), 'check-voice-'));
+  try {
+    await access(paths.python, constants.X_OK);
+    await writeFile(join(cwd, 'lines.txt'), 'Xin chào, đây là một đoạn thử giọng.\nHello, this is a voice test.\n');
+    await copyFile(paths.script, join(cwd, 'vieneu_tts.py'));
+    const args = [paths.python, '-I', '-B', 'vieneu_tts.py', '--offline', '--models',
+      paths.models, '--voice', videoProfile().voice.preset];
+    const command = sandbox ? [bin, 'sandbox', '-C', cwd, '-c', 'default_permissions="video"',
+      '-c', 'permissions.video=' + videoPermissions(paths), '-P', 'video', '--', ...args] : args;
+    const { stdout } = await run(command[0], command.slice(1), {
+      cwd, signal, timeout: 120000, killSignal: 'SIGKILL',
+      env: { PATH: process.env.PATH, HOME: cwd, TMPDIR: cwd, LANG: 'C.UTF-8', CODEX_HOME: cwd },
+    });
+    for (const name of ['00.wav', '01.wav']) {
+      const file = await stat(join(cwd, 'voice', name)).catch(() => null);
+      if (!file?.isFile() || file.size <= 44) throw new Error('Missing audio');
+    }
+    return stdout.trim();
+  } catch (error) {
+    signal?.throwIfAborted();
+    throw new Error(explain(error, sandbox && error.path !== paths.python), { cause: error });
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
+  }
+}
