@@ -114,6 +114,88 @@ test('sends a checked MP4 snapshot as a multipart upload', async () => {
   await assert.rejects(api.sendVideo(17, '/tmp/final.mp4'), { status: 0 });
 });
 
+test('downloads the resolved Telegram file in order without exposing the token to redirects', async () => {
+  const calls = [];
+  const api = bot(async (url, init) => {
+    calls.push({ url, ...init });
+    if (init.method === 'POST') return ok({ file_path: 'photos/file_21.jpg', file_size: 4 });
+    return new Response(new ReadableStream({
+      start(stream) {
+        stream.enqueue(Uint8Array.of(1, 2));
+        stream.enqueue(Uint8Array.of(3, 4));
+        stream.close();
+      },
+    }));
+  });
+  assert.deepEqual(await api.downloadImage('photo_A-0'), Buffer.from([1, 2, 3, 4]));
+  assert.deepEqual(calls.map(c => [c.url, c.method, c.redirect]), [
+    [`https://api.telegram.org/bot${token}/getFile`, 'POST', 'error'],
+    [`https://api.telegram.org/file/bot${token}/photos/file_21.jpg`, 'GET', 'error'],
+  ]);
+  assert.deepEqual(JSON.parse(calls[0].body), { file_id: 'photo_A-0' });
+  assert.equal(calls[1].body, undefined);
+});
+
+test('rejects malformed IDs and unsafe or oversized getFile results before downloading', async () => {
+  let calls = 0;
+  let info;
+  const api = bot(async () => { calls++; return ok(info); });
+  for (const id of [null, 2, {}, '', 'file/id', 'a\nb', 'https://example.com']) {
+    await assert.rejects(api.downloadImage(id), { status: 400 });
+  }
+  assert.equal(calls, 0);
+  const paths = [null, '', '/photos/x', '//example.com', 'a/../b', 'x\\y', '%2e%2e/file',
+    'file.png#secret', 'photos/./test', 'https://example.com/foo', 'x?token=secret'];
+  for (const path of paths) {
+    info = { file_path: path };
+    await assert.rejects(api.downloadImage('photo'), { status: 502 });
+  }
+  info = { file_path: 'documents/file_2.png', file_size: 10_000_001 };
+  await assert.rejects(api.downloadImage('photo'), { status: 413 });
+  assert.equal(calls, paths.length + 1);
+});
+
+test('checks declared and actual image sizes and stops reading on overflow', async () => {
+  const api = (file, size) => bot(async (_, init) => init.method === 'POST'
+    ? ok({ file_path: 'documents/photo.webp', file_size: size }) : file);
+  for (const body of [new Response(''), new Response('ok', { headers: { 'content-length': '4' } }),
+    new Response(null, { status: 204 }), new Response('partial', { status: 206 })]) {
+    await assert.rejects(api(body).downloadImage('id'), { status: 502 });
+  }
+  await assert.rejects(api(new Response('x'), 4).downloadImage('id'), { status: 502 });
+  const big = new Response('x', { headers: { 'content-length': '10000001' } });
+  await assert.rejects(api(big).downloadImage('id'), { status: 413 });
+  let cancelled = false;
+  const stream = new ReadableStream({
+    start(controller) {
+      controller.enqueue(new Uint8Array(10_000_000));
+      controller.enqueue(Uint8Array.of(8));
+    },
+    cancel() { cancelled = true; },
+  });
+  await assert.rejects(api(new Response(stream)).downloadImage('id'), { status: 413 });
+  assert.equal(cancelled, true);
+  assert.deepEqual(await api(new Response('abc')).downloadImage('id'), Buffer.from('abc'));
+});
+
+test('redacts image transport errors, timeouts and cancellation', async t => {
+  const api = fn => bot(async (url, init) => init.method === 'POST'
+    ? ok({ file_path: 'photos/file.jpg' }) : fn(url, init));
+  const failure = api(url => { throw new Error(url); });
+  await assert.rejects(failure.downloadImage('id'), { status: 0, message: 'Telegram request failed' });
+  const controller = new AbortController();
+  const aborted = api(() => {
+    controller.abort(new Error(token));
+    return new Response('private');
+  });
+  await assert.rejects(aborted.downloadImage('id', controller.signal), {
+    name: 'AbortError', status: 0, message: 'Telegram request failed',
+  });
+  const timeout = AbortSignal.timeout;
+  t.mock.method(AbortSignal, 'timeout', ms => ms === 30_000 ? AbortSignal.abort() : timeout(ms));
+  await assert.rejects(failure.downloadImage('id'), { name: 'TimeoutError', status: 0 });
+});
+
 test('preserves the API status and retry delay while redacting errors', async () => {
   const sensitive = token + '/secret';
   const api = bot(async () => Response.json({

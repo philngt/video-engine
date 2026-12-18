@@ -31,12 +31,20 @@ import { execFileSync } from 'node:child_process';
 const args = process.argv.slice(2);
 if (args.join(' ') === 'login status') process.exit(0);
 if (args[args.indexOf('--model') + 1] !== 'picked') process.exit(3);
-const request = JSON.parse(readFileSync(0, 'utf8').split('\\n').at(-1));
+const prompt = readFileSync(0, 'utf8');
+const request = JSON.parse(prompt.split('\\n').at(-1));
+if (!prompt.includes('"language":"follow-chat"') || !prompt.includes('"preset":"Adam"')) process.exit(4);
 let reply = 'Đã viết ' + request.request;
 if (request.request === 'theo kịch bản trên') {
-  if (!existsSync('make-video/SKILL.md') || request.history.at(-1)?.assistant !== 'Đã viết phim mưa')
-    process.exit(2);
-  execFileSync('ffmpeg', ['-v','error','-f','lavfi','-i','color=s=80x64:d=0.25','-c:v','libx264','final.mp4']);
+  const story = request.history.at(-1);
+  if (!existsSync('make-video/SKILL.md') || !existsSync('make-video/assets/default-profile.json') ||
+      story?.user !== 'phim mưa, làm bằng tiếng Anh' || story.assistant !== 'Đã viết ' + story.user) process.exit(2);
+  if (!prompt.includes('make-video/references/contracts/telegram-render.md') ||
+      !prompt.includes('--voice Adam') || !prompt.includes('narration.wav')) process.exit(5);
+  execFileSync('ffmpeg', ['-v','error','-f','lavfi','-i','sine=frequency=240:r=48000:d=1.5','narration.wav']);
+  execFileSync('ffmpeg', ['-v','error','-f','lavfi','-i','color=s=80x64:d=1.5','-i','narration.wav',
+    '-f','lavfi','-i','sine=frequency=997:r=48000:d=1.5','-filter_complex','[1:a][2:a]amix=weights=1 0.1',
+    '-c:v','libx264','-c:a','aac','final.mp4']);
   reply = 'Đã dựng xong';
 }
 writeFileSync(args[args.indexOf('-o') + 1], reply);
@@ -53,9 +61,10 @@ test('preflight does not remove an existing webhook', posix, async t => {
 });
 
 test('polling through a CLI process and back to Telegram, including a real MP4', posix, async t => {
-  if (!spawnSync('ffprobe', ['-protocols']).stdout?.toString().match(/^\s*fd\s*$/m) ||
-    !spawnSync('ffmpeg', ['-encoders']).stdout?.toString().includes('libx264 ')) {
-    return t.skip('Needs FFmpeg with libx264 and ffprobe fd');
+  const codecs = spawnSync('ffmpeg', ['-encoders']).stdout?.toString();
+  const fd = bin => spawnSync(bin, ['-protocols']).stdout?.toString().match(/^\s*fd\s*$/m);
+  if (!codecs?.includes('libx264 ') || !codecs.includes(' aac ') || !fd('ffmpeg') || !fd('ffprobe')) {
+    return t.skip('Needs FFmpeg with libx264, AAC and fd support');
   }
   const config = await setup(t);
   config.video = true;
@@ -80,8 +89,8 @@ test('polling through a CLI process and back to Telegram, including a real MP4',
     if (url.endsWith('/getChatMenuButton')) return result({ type: 'commands' });
     if (url.endsWith('/getUpdates')) {
       offsets.push(JSON.parse(init.body).offset);
-      if (offsets.length === 1) return result([update(8, '/model'), update(9, '/model picked'), update(10, '/story phim mưa'),
-        update(11, '/video theo kịch bản trên')]);
+      if (offsets.length === 1) return result([update(8, '/model'), update(9, '/model picked'),
+        update(10, '/story phim mưa, làm bằng tiếng Anh'), update(11, '/video theo kịch bản trên')]);
       if (offsets.length === 2) return result([update(11, '/video theo kịch bản trên')]);
       return new Promise((_, reject) => init.signal.addEventListener('abort', () => reject(new Error())));
     }
@@ -109,7 +118,7 @@ test('polling through a CLI process and back to Telegram, including a real MP4',
   assert.equal(sent.length, 5);
   assert.match(sent[1][1], /picked/);
   sent.splice(0, 2);
-  assert.deepEqual(sent[0], [9876, 'Đã viết phim mưa']);
+  assert.deepEqual(sent[0], [9876, 'Đã viết phim mưa, làm bằng tiếng Anh']);
   assert.match(sent[1][1], /^Đang dựng film-/);
   assert.deepEqual(sent[2], [9876, 'Đã dựng xong']);
   assert.deepEqual(video, ['9876', 'video/mp4', 'ftyp']);

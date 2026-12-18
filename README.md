@@ -31,6 +31,8 @@ Nếu chỉ muốn duyệt ý tưởng trước, hãy nói rõ “Dừng ở sto
 
 [Server Telegram tùy chọn](server/README.md) chạy trên máy đã đăng nhập Codex bằng ChatGPT. Bot tự nạp menu lệnh cho chủ bot. Nhắn riêng để trò chuyện, dùng `/model` để chọn model, gửi `/story` kèm ý tưởng để viết kịch bản, rồi dùng `/video Dựng theo kịch bản trên` khi đã bật dựng phim. Bot gửi MP4 đã kiểm tra vào đúng cuộc trò chuyện. Chế độ mặc định chỉ trả lời văn bản.
 
+Gửi một ảnh có chú thích `/video Dựa vào đoạn chat trong ảnh, dựng một phim hài 30 giây` hoặc trả lời ảnh của bạn bằng `/video` kèm đề bài. Mặc định dùng giọng Adam. Có thể ghi “đọc bằng tiếng Anh” ngay trong chat. Xem [ví dụ với ảnh và lựa chọn ngôn ngữ](server/README.md#dựng-phim-từ-ảnh).
+
 Server dùng Node.js từ 24.2, không cần cài gói npm phụ thuộc hay mở cổng mạng vào. Xem [cấu hình bot và cách chạy nền](server/README.md) để thiết lập token, ID chủ bot và quyền dựng phim.
 
 ## Khi cần dẫn dắt từng bước
@@ -79,7 +81,7 @@ Bạn có thể đọc [phiếu cảnh](plugins/video-engine/skills/make-video/a
 
 Mặc định agent tạo `projects/<id>/` trong thư mục làm việc. [Mẫu film.md](plugins/video-engine/skills/make-video/assets/film.md) giữ ngữ cảnh, diễn biến, lựa chọn kỹ thuật, lệnh chạy lại và kết quả kiểm tra. Mã nguồn, phụ thuộc và bản xuất thuộc về phim. Agent chọn cách tổ chức tệp theo độ phức tạp. Sau khi dựng, hãy dùng lệnh đã ghi trong hồ sơ của chính phim đó.
 
-Khi đề bài để mở, mặc định sử dụng hoạt hình người que, ít chữ, tiếng Việt, VieNeu-TTS Adam và MP4 ngang Full HD 30 fps. Yêu cầu cụ thể được ưu tiên. Agent có thể thay công cụ, tỷ lệ khung hình, cách vẽ hoặc bỏ lời đọc theo đề bài.
+Khi đề bài để mở, mặc định sử dụng hoạt hình người que, ít chữ, [giọng Adam và ngôn ngữ theo cuộc trò chuyện](plugins/video-engine/skills/make-video/assets/default-profile.json) và MP4 ngang Full HD 30 fps. Yêu cầu cụ thể được ưu tiên. Agent có thể thay công cụ, tỷ lệ khung hình, cách vẽ hoặc bỏ lời đọc theo đề bài.
 
 Việc soạn hồ sơ không cần Python. Để dựng phim, cần môi trường có quyền chạy mã và cài các phụ thuộc được chọn. Nên có Python 3.12, FFmpeg và ffprobe. Bộ [tạo giọng VieNeu tùy chọn](plugins/video-engine/skills/make-video/references/vieneu.md) là tiện ích Python duy nhất trong gói. Nó tạo WAV trên CPU, tải khoảng 211 MB mô hình ở lần đầu và có chế độ ngoại tuyến. Mã dựng hình, đồng bộ và phối âm do agent viết theo từng phim.
 

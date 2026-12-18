@@ -10,4 +10,4 @@ Thêm “[Dẫn dắt từng bước](skills/make-video/references/guided.md)”
 
 Với cảnh khó, agent dùng [hướng dẫn không gian](skills/make-video/references/contracts/spatial.md) để chia nhỏ hành động, dựng thử và đo điểm tiếp xúc theo khung hình. Bạn có thể chủ động yêu cầu “Bật hỗ trợ không gian”. Phép kiểm tra được viết cùng mã của phim.
 
-Khi dựng, chuẩn bị Python và FFmpeg. Nếu chọn VieNeu-TTS, xem [cách thiết lập giọng đọc](skills/make-video/references/vieneu.md). Không cần cài bộ dựng cũ.
+Khi dựng, chuẩn bị Python và FFmpeg. Mặc định [hồ sơ phim](skills/make-video/assets/default-profile.json) chọn VieNeu-TTS Adam và ngôn ngữ bạn đang chat. Để đổi, ghi vào đề bài, chẳng hạn “đọc bằng tiếng Anh”. Xem [cách thiết lập giọng đọc](skills/make-video/references/vieneu.md). Không cần cài bộ dựng cũ.

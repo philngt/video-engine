@@ -11,7 +11,8 @@ class StartupError extends Error {}
 
 function checkVideoTools() {
   for (const [cmd, arg, match] of [
-    ['ffmpeg', '-encoders', /\blibx264\b/], ['ffprobe', '-protocols', /^\s*fd\s*$/m],
+    ['ffmpeg', '-encoders', /\blibx264\b/], ['ffmpeg', '-protocols', /^\s*fd\s*$/m],
+    ['ffprobe', '-protocols', /^\s*fd\s*$/m],
     ['python3', '--version', /^Python 3\./],
   ]) {
     const { status, stdout } = spawnSync(cmd, [arg], {

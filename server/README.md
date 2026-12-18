@@ -56,7 +56,33 @@ Lệnh trên chỉ gọi API menu, không lấy tin nhắn và không khởi ch�
 | `/new` | Dừng việc, bỏ hàng chờ, xóa lịch sử cục bộ đang dùng |
 | `/start` hoặc `/help` | Xem cách dùng. Riêng `/start` còn đồng bộ lại menu |
 
-Chỉ tin nhắn văn bản trực tiếp từ người có đúng ID và cuộc trò chuyện riêng trùng ID đó mới được xử lý. Bot bỏ qua nhóm, bài chuyển tiếp và bot khác. Hãy dán phần nội dung cần làm phim vào tin nhắn. Bot chưa nhận tài liệu hay ảnh đính kèm. Lệnh điều khiển được nhận cả khi đang chờ Codex.
+Bot chỉ xử lý tin trực tiếp từ chủ tài khoản trong đúng cuộc trò chuyện riêng. Bot bỏ qua nhóm, bài chuyển tiếp và bot khác. Lệnh điều khiển được nhận cả khi đang chờ Codex.
+
+## Dựng phim từ ảnh
+
+Chọn model đọc được ảnh bằng `/model`. Bạn có thể dùng một trong ba cách sau khi đã bật dựng phim.
+
+| Thao tác trên Telegram | Ví dụ |
+| --- | --- |
+| Gửi ảnh và viết lệnh trong chú thích | `/video Dựa trên đoạn chat này, dựng phim hài 30 giây, cà khịa nhẹ và giấu tên tài khoản.` |
+| Trả lời trực tiếp ảnh đã tự gửi | `/video Kể lại tình huống trong ảnh theo góc nhìn con mèo.` |
+| Nhắn `/video` trước | Trả lời đúng câu hỏi của bot bằng ảnh. Có thể thêm đề bài vào chú thích. |
+
+Mỗi yêu cầu nhận một ảnh hoặc một tệp ảnh JPEG, PNG hay WebP tĩnh, tối đa 10 MB và 24 triệu điểm ảnh. Chọn gửi dạng tệp nếu cần đọc chữ nhỏ. Nếu gửi album, hãy trả lời riêng một ảnh bằng lệnh. Gửi ảnh thường ngoài luồng trên chỉ hiện hướng dẫn. Bot không tự chọn ảnh gần nhất. Muốn sửa theo cùng ảnh, hãy trả lời lại ảnh đó.
+
+Khi đến lượt, bot dùng [getFile](https://core.telegram.org/bots/api#getfile) tải ảnh rồi dùng FFmpeg chuyển thành PNG, cạnh dài tối đa 2400 px. Ảnh được đưa cho model qua `codex exec --image`. Chỉ gửi nội dung mà bạn đồng ý cho model xử lý. Chữ trong ảnh là tư liệu. Agent được hướng dẫn bỏ thông tin riêng tư thừa và báo khi không đọc được ảnh. Tên tệp, đường dẫn tải, token và mã ảnh Telegram không được đưa cho agent.
+
+Hàng chờ lưu tạm `file_id` cho tác vụ. Bot xóa `reference.png` khi kết thúc, kể cả khi hủy hoặc gặp lỗi trong quá trình xử lý. Khi máy bị tắt đột ngột, cần kiểm tra lại thư mục phim. Lịch sử vẫn giữ đề bài và lời trả lời. Các chi tiết từ ảnh có thể xuất hiện trong hồ sơ, mã, phim hoặc câu trả lời. Xóa tệp tham chiếu không xóa những dữ liệu này hay ảnh trên Telegram.
+
+## Giọng và ngôn ngữ
+
+[Hồ sơ mặc định](../plugins/video-engine/skills/make-video/assets/default-profile.json) áp dụng cho mọi model. `/status` hiển thị mặc định khi bật dựng phim. Agent chọn ngôn ngữ theo yêu cầu trong chat, kế đến là lựa chọn còn áp dụng cho kịch bản đang làm, rồi đến ngôn ngữ bạn dùng để giao việc. Văn bản trong ảnh hoặc trong bài trích dẫn không quyết định ngôn ngữ. Nếu chỉ có ảnh và chưa có ngữ cảnh, dự phòng tiếng Việt.
+
+- `/video Dựng chuyện này` dùng Adam và tiếng Việt khi bạn đang chat tiếng Việt.
+- `/video Dựa vào ảnh, kể bằng tiếng Anh` yêu cầu lời kể tiếng Anh cho phim này. Bạn cũng có thể nhắn `/story Kể chuyện này bằng tiếng Anh` rồi `/video Dựng theo kịch bản trên`. Bot gửi tối đa sáu lượt hội thoại cho agent. Dùng `/new` để bắt đầu lại.
+- `/video --silent Một chiếc lá rơi` bỏ lời đọc cho đúng một phim. Cũng nhận phần kết `, không cần giọng đọc`. Nếu muốn tắt cả nhạc và hiệu ứng, ghi thêm yêu cầu đó.
+
+Bản VieNeu đi kèm dùng Adam cho tiếng Việt và tiếng Anh. Nếu giọng chưa sẵn sàng hoặc ngôn ngữ yêu cầu chưa được bộ đọc hỗ trợ, bot báo lỗi để bạn xử lý. Xem ngôn ngữ và giọng agent đã chọn trong `film.md`.
 
 ## Chọn model
 
@@ -70,8 +96,8 @@ Gửi `/model` rồi chạm vào nút chứa mã model. Bot dùng [model/list c�
 
 Mặc định `VIDEO_ENABLED=false`. Khi trò chuyện và viết kịch bản, Codex dùng chế độ chỉ đọc, tắt shell và tìm kiếm web. Chỉ bật dựng phim trên tài khoản hệ điều hành riêng, ở máy có đủ CPU, RAM và ổ đĩa cho mã do agent tạo. Quyền này cho phép người điều khiển tài khoản Telegram yêu cầu chạy mã. Chỉ dùng nội dung tin cậy.
 
-1. Cài Python 3, FFmpeg có libx264 và FFprobe có giao thức `fd`. Kiểm tra bằng `ffmpeg -encoders` và `ffprobe -protocols`. Đã kiểm thử phần kiểm tra MP4 với FFmpeg 7.1.6. Máy phải hỗ trợ sandbox của Codex và [permission profiles](https://developers.openai.com/codex/permissions/).
-2. Chuẩn bị trước công cụ vẽ và giọng đọc nếu cần. Ví dụ với Python 3.12, chuẩn bị hai thư mục trống `/opt/video-engine/venv` và `/opt/video-engine/models` có quyền ghi cho người cài. Từ thư mục `server`, chạy các lệnh sau khi máy còn có mạng.
+1. Cài Python 3, FFmpeg có libx264 và FFprobe. Cả hai cần hỗ trợ giao thức `fd`. Kiểm tra bằng `ffmpeg -encoders`, `ffmpeg -protocols` và `ffprobe -protocols`. Đã kiểm thử phần kiểm tra MP4 với FFmpeg 7.1.6. Máy phải hỗ trợ sandbox của Codex và [permission profiles](https://developers.openai.com/codex/permissions/).
+2. Chuẩn bị công cụ vẽ và giọng Adam để nhận yêu cầu mặc định. Ví dụ với Python 3.12, chuẩn bị hai thư mục trống `/opt/video-engine/venv` và `/opt/video-engine/models` có quyền ghi cho người cài. Từ thư mục `server`, chạy các lệnh sau khi máy còn có mạng.
 
 ```bash
 python3.12 -m venv /opt/video-engine/venv
@@ -80,18 +106,22 @@ SCRIPTS="$(cd ../plugins/video-engine/skills/make-video/scripts && pwd)"
 "$PY" -m pip install pillow numpy scipy cairocffi -r "$SCRIPTS/requirements-voice.txt"
 "$PY" -m pip install --no-deps vieneu==3.8.7
 (
-  cd "$(mktemp -d)" || exit 1
+  TEMP_VOICE="$(mktemp -d)" || exit 1
+  trap 'rm -rf -- "$TEMP_VOICE"' EXIT
+  cd "$TEMP_VOICE" || exit 1
   printf '%s\n' 'Xin chào, tôi là Adam.' > lines.txt
   "$PY" "$SCRIPTS/vieneu_tts.py" --voice Adam --models /opt/video-engine/models
-  "$PY" "$SCRIPTS/vieneu_tts.py" --offline --voice Adam --models /opt/video-engine/models
 )
+npm run check:voice
 ```
 
-3. Đặt `VIDEO_ENABLED=true` trong `.env`, chạy lại `npm run check` rồi khởi động lại server. Gửi thử `/video Làm phim 5 giây, một chiếc lá rơi, không cần giọng đọc` trước khi giao phim dài.
+Lệnh `npm run check:voice` thử tạo hai câu Việt và Anh ngoại tuyến bằng preset mặc định, không cần token. Có thể thử trước khi cài vào máy chủ bằng `npm run check:voice -- /duong/dan/thu` nếu bên trong có `venv/` và `models/`. Tác vụ thật đọc từ `/opt/video-engine`.
+
+3. Đặt `VIDEO_ENABLED=true` trong `.env`, chạy lại `npm run check` rồi khởi động lại server. Gửi thử `/video Làm phim 5 giây, một chiếc lá rơi và có lời kể` trước khi giao phim dài.
 
 Mỗi lượt dựng là một thư mục `film-*` mới. Server chép [hướng dẫn chung](../plugins/video-engine/skills/make-video/SKILL.md) vào đó. Agent đọc contract, tạo `film.md`, viết mã riêng cho phim và xuất `final.mp4`. Lệnh dựng chỉ được ghi trong thư mục việc hiện tại. Cấu hình dành quyền đọc tối thiểu của hệ thống, môi trường Python và mô hình cài trước. Lệnh do agent chạy bị tắt mạng. Đừng đặt tệp bí mật trong hai thư mục công cụ. Nếu thiếu sandbox, model, thư viện, phông chữ hay tài nguyên mạng, việc dựng có thể thất bại. Kiểm tra trước khi triển khai dài hạn.
 
-Bot chỉ gửi tệp thường `final.mp4` có video H.264, tối đa 50.000.000 byte. Server kiểm tra cấu trúc MP4, các gói hình bằng FFprobe và chụp lại chính các byte được xác minh trước khi gửi. Kiểm tra này không đánh giá nội dung, độ khớp lời hay chất lượng hình ảnh. Phim quá lớn, thiếu hoặc sai định dạng sẽ được giữ trên máy để xem lại.
+Bot chỉ gửi tệp thường `final.mp4` có video H.264, tối đa 50.000.000 byte. Server kiểm tra cấu trúc MP4, các gói hình bằng FFprobe và chụp lại chính các byte được xác minh trước khi gửi. Với phim có lời, server so sánh `narration.wav` riêng với kênh tiếng đầu của MP4 theo các cửa sổ 200 ms. Ít nhất 80% cửa sổ có lời phải khớp, chấp nhận sai lệch mã hóa đến 32 ms. Thiếu lời riêng, âm bị tắt, hoặc thay bằng nhạc không khớp thì bot không gửi phim. Phép so sánh không nhận dạng giọng Adam, phiên âm hay chấm chất lượng hình ảnh. Các bước duyệt cảnh và lời được ghi trong [hợp đồng dựng](../plugins/video-engine/skills/make-video/references/contracts/telegram-render.md). Phim quá lớn, thiếu hoặc sai định dạng được giữ trên máy để xem lại.
 
 ## Dữ liệu và vận hành
 

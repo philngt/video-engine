@@ -50,16 +50,64 @@ test('probe real clips, including non-faststart MP4, and reject other containers
     assert.equal(run.status, 0, String(run.stderr));
   }
   render('libx264');
-  assert.deepEqual(Buffer.from(await (await verifyVideo(dir)).arrayBuffer()), await readFile(file));
+  const silent = () => verifyVideo(dir, undefined, { requireNarration: false });
+  await assert.rejects(verifyVideo(dir), { code: 'VIDEO_NARRATION' });
+  assert.deepEqual(Buffer.from(await (await silent()).arrayBuffer()), await readFile(file));
   await assert.rejects(verifyVideo(dir + '/../job'), /Invalid video/);
   await symlink(dir, dir + '-link', 'dir');
   await assert.rejects(verifyVideo(dir + '-link'), /Invalid video/);
   render('libx264', '-movflags', '+faststart');
-  assert.deepEqual(Buffer.from(await (await verifyVideo(dir)).arrayBuffer()), await readFile(file));
+  assert.deepEqual(Buffer.from(await (await silent()).arrayBuffer()), await readFile(file));
   await truncate(file, (await readFile(file)).length - 1);
   await assert.rejects(verifyVideo(dir), /Invalid video/);
   render('mpeg4');
   await assert.rejects(verifyVideo(dir), /Invalid video/);
   render('libx264', '-f', 'mov');
   await assert.rejects(verifyVideo(dir), /Invalid video/);
+});
+
+test('require an audible, time-aligned narration stem in the actual MP4 mix', async t => {
+  const { dir, file, other } = await fixture(t);
+  const stem = join(dir, 'narration.wav');
+  const codecs = spawnSync('ffmpeg', ['-encoders'], { encoding: 'utf8' });
+  const fd = bin => spawnSync(bin, ['-protocols']).stdout?.toString().match(/^\s*fd\s*$/m);
+  if (!codecs.stdout?.includes('libx264 ') || !codecs.stdout.includes(' aac ') ||
+      !fd('ffprobe') || !fd('ffmpeg')) return t.skip('Requires libx264, AAC and fd support');
+
+  function render(...args) {
+    const run = spawnSync('ffmpeg', ['-v', 'error', '-y', ...args], { timeout: 10_000 });
+    assert.equal(run.status, 0, String(run.stderr));
+  }
+  // Changing pitch and harmonics with a syllabic envelope, followed by
+  // a longer visual tail. No TTS runtime or network needed for this fixture.
+  const voice = 'aevalsrc=0.2*(1+sin(2*PI*5*t))*(sin(2*PI*(140*t+50*t*t))' +
+    '+0.4*sin(2*PI*410*t)):s=48000:d=1.2';
+  render('-f', 'lavfi', '-i', voice, stem);
+  const movie = ['-f', 'lavfi', '-i', 'color=s=64x64:d=1.5', '-c:v', 'libx264'];
+  const invalid = () => assert.rejects(verifyVideo(dir), { code: 'VIDEO_NARRATION' });
+  render(...movie, file);
+  await invalid(); // no audio stream
+  function mix(filter) {
+    render('-f', 'lavfi', '-i', filter, ...movie, '-ac', '2', '-c:a', 'aac', file);
+  }
+  mix('anullsrc=r=48000:d=1.5');
+  await invalid();
+  const music = 'sine=frequency=800:r=48000:d=1.5';
+  mix(music);
+  await invalid(); // music only
+  mix(voice + ',volume=0.001');
+  await invalid(); // same waveform, inaudible
+  mix(voice + ',adelay=250');
+  await invalid(); // wrong timeline
+  mix(voice + ',adelay=20[v];' + music + '[m];[v][m]amix=inputs=2');
+  assert.deepEqual(Buffer.from(await (await verifyVideo(dir)).arrayBuffer()), await readFile(file));
+  await link(stem, other);
+  await invalid();
+  await rm(stem);
+  await invalid();
+  await symlink(other, stem);
+  await invalid();
+  await rm(stem);
+  render('-f', 'lavfi', '-i', 'anullsrc=r=48000:d=1.5', stem);
+  await invalid();
 });
