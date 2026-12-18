@@ -3,6 +3,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { viewer, alignment } from '../fixtures/replies.mjs';
 import { createBot } from '../bot.mjs';
 import { openState } from '../state.mjs';
 
@@ -325,9 +326,10 @@ test('a later film can finish before an earlier review without mixing up bytes, 
       api, state, signal: controller.signal, fatal: assert.fail,
       agent: async job => {
         if (job.mode === 'chat') return 'OK';
+        if (job.mode === 'alignment') return alignment;
         if (job.mode === 'review') {
           if (job.metrics.width === 320 && job.phase === 'draft') await gate.promise;
-          return JSON.stringify({verdict:'pass', observation:'Chuyển động có đủ hai trạng thái', issues:[]});
+          return viewer();
         }
         folders.add(job.jobDir);
         await writeFile(join(job.jobDir, 'film.md'), job.text);

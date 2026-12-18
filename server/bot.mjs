@@ -208,7 +208,9 @@ export function createBot({ config, api, username, state, signal, agent = runAge
         const why = error.code === 'VIDEO_TOO_LARGE' ? 'Video vượt giới hạn 50 MB.' :
           error.code === 'VIDEO_NARRATION' ? 'Chưa xác nhận được lời đọc. Kiểm tra narration.wav, tiếng trong MP4 và FFmpeg.' :
           error.code === 'VIDEO_REVIEW' ? 'Chưa duyệt được hình. Kiểm tra model hỗ trợ ảnh qua /model hoặc VIDEO_REVIEW_MODEL.' :
-          error.code === 'VIDEO_QUALITY' ? 'Hình chưa đạt sau các lượt kiểm tra. Xem qa-*.json và ảnh trích trên máy chủ.' :
+          error.code === 'VIDEO_ALIGNMENT' ? 'Chưa đối chiếu được nội dung. Kiểm tra model dựng có hỗ trợ đầu ra JSON.' :
+          error.code === 'VIDEO_SCRIPT' ? 'Thiếu lời đọc trong lines.txt hoặc tệp không hợp lệ. Kiểm tra UTF-8 và giới hạn 32 KiB.' :
+          error.code === 'VIDEO_QUALITY' ? 'Hình hoặc nội dung chưa đạt sau các lượt kiểm tra. Xem qa-*.json và ảnh trích trên máy chủ.' :
           error.code === 'VIDEO_PLAN' ? 'Thiếu hồ sơ film.md để kiểm tra và dựng lại MP4.' :
           'Chưa có MP4 H.264 hợp lệ. Kiểm tra FFprobe và môi trường dựng phim.';
         return failure(why + ' Thư mục trên máy chủ là ' + folder + '.');

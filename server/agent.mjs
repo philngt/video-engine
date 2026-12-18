@@ -111,23 +111,26 @@ async function productionPrompt({ mode, text, history, hasImage, three, resume, 
   ].join('\n\n');
 }
 
-// The reviewer gets pixels and measured values only, in a separate read-only session.
+// Both checks run in separate read-only sessions. The viewer receives
+// pixels and measurements only. The comparison has no access to files.
 export async function runAgent(options) {
   const { voiceDir, bin = 'codex', model, mode, jobDir, hasImage, signal, resume } = options;
   const review = mode === 'review';
-  const prompt = review
-    ? (await readFile(join(skill, 'references/contracts/telegram-review.md'), 'utf8')) +
-      '\n' + JSON.stringify({ metrics: options.metrics, phase: options.phase, allowStill: options.allowStill })
+  const checking = review || mode === 'alignment';
+  const prompt = checking
+    ? (await readFile(join(skill, 'references/contracts/telegram-' + mode + '.md'), 'utf8')) +
+      '\n' + JSON.stringify({ phase: options.phase, allowStill: options.allowStill,
+        ...(review ? { metrics: options.metrics } : { comparison: options.comparison }) })
     : await productionPrompt(options);
   const output = await mkdtemp(join(tmpdir(), 'video-engine-reply-'));
   try {
     const file = join(output, 'answer.txt');
-    const cwd = review ? output : jobDir;
+    const cwd = checking ? output : jobDir;
     const args = ['exec', '--ephemeral', '--ignore-user-config', '--strict-config',
       '--skip-git-repo-check', '--color', 'never', '-C', cwd, '-o', file,
       '-c', 'project_doc_max_bytes=0', '--disable', 'multi_agent',
       '-c', 'approval_policy="never"', '-c', 'web_search="disabled"'];
-    if (review || mode === 'video') {
+    if (checking || mode === 'video') {
       args.push('--disable', 'apps', '--disable', 'browser_use', '--disable', 'image_generation');
     }
     if (mode === 'video') {
@@ -149,7 +152,10 @@ export async function runAgent(options) {
     if (review) {
       const sheet = join(output, 'sheet.jpg');
       await writeFile(sheet, options.sheet, { flag: 'wx', mode: 0o600 });
-      args.push('--disable', 'view_image', '--image', sheet, '--output-schema', fileURLToPath(new URL('./review.schema.json', import.meta.url)));
+      args.push('--image', sheet);
+    }
+    if (checking) {
+      args.push('--disable', 'view_image', '--output-schema', fileURLToPath(new URL('./' + mode + '.schema.json', import.meta.url)));
     }
     if (model) args.push('--model', model);
     await execute(bin, [...args, '-'], cwd, prompt, signal);

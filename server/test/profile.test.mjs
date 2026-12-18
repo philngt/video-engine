@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { viewer, alignment } from '../fixtures/replies.mjs';
 import { createBot } from '../bot.mjs';
 import { allowStill, qualityFromEnv, videoProfile } from '../profile.mjs';
 import { openState } from '../state.mjs';
@@ -102,16 +103,16 @@ test('silent MP4 passes only for an explicit opt-out, never inherited by a follo
   }
   const phases = [];
   const { send, videos } = await fixture(t, async ({ mode, phase, jobDir }) => {
-    phases.push(mode === 'review' ? mode : phase);
-    if (mode === 'review') return JSON.stringify({
-      verdict: 'pass', observation: 'Mẫu thử chuyển động từ khung đầu đến khung cuối.', issues: [],
-    });
+    phases.push(mode === 'video' ? phase : mode);
+    if (mode === 'alignment') return alignment;
+    if (mode === 'review') return viewer();
+    await writeFile(join(jobDir, 'lines.txt'), 'Lời đọc');
     await writeFile(join(jobDir, 'film.md'), 'Một chiếc lá chuyển động.');
     await writeFile(join(jobDir, phase + '.mp4'), clip.stdout);
     return 'Xong';
   });
   assert.equal(await send('/video Làm phim chiếc lá, không cần giọng đọc'), 'Xong');
-  assert.deepEqual(phases, ['draft', 'review', 'final', 'review']);
+  assert.deepEqual(phases, ['draft', 'review', 'alignment', 'final', 'review', 'alignment']);
   assert.match(await send('/video Làm tiếp với giọng Adam'), /narration\.wav/);
   assert.equal(videos.length, 1);
 });

@@ -56,6 +56,9 @@ test('decode trailing moov + B frames, draft thresholds, ordered JPEG grid and p
   assert.equal(metrics.times.length, 24);
   assert.equal(metrics.times[0], 0);
   assert.equal(metrics.times.at(-1), 2.9);
+  assert.equal(metrics.similarLayoutFraction, null);
+  assert.equal(metrics.layoutRisk, false);
+  assert.deepEqual(metrics.layoutFrames, []);
   assert.ok(metrics.times.every((t, i, a) => !i || t > a[i-1]));
   const jpeg = spawnSync('ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_name,width,height',
     '-of', 'json', '-i', 'pipe:0'], { input: sheet });
@@ -81,6 +84,21 @@ test('distinguish motion, static except by request, and long holds requiring rev
 
   const dark = await clip(t, 'testsrc2=s=256x144:r=24000/1001:d=2,eq=brightness=-0.8');
   assert.deepEqual((await check(dark)).issues, []);
+});
+
+test('a long hold prompts review of tiles inside the hold, not the adjacent cuts', options, async t => {
+  const video = await clip(t, "color=white:s=256x144:r=24:d=30,negate=enable='between(t,5,23)'");
+  const { metrics, issues } = await analyzeVideo(video, undefined, { minShortSide: 144 });
+  assert.deepEqual(issues, []);
+  assert.equal(metrics.layoutRisk, true);
+  assert.ok(metrics.layoutComparisons > 140);
+  const [start, end] = metrics.layoutFrames.map(n => metrics.times[n - 1]);
+  assert.ok(start >= 5 && start < 7 && end <= 23 && end > 21);
+  const varied = await clip(t, "color=white:s=256x144:r=24:d=15,negate=enable='lt(mod(t,6),3)'");
+  const result = await analyzeVideo(varied, undefined, { minShortSide: 144 });
+  assert.equal(result.metrics.slideshowRisk, true);
+  assert.equal(result.metrics.layoutRisk, false);
+  assert.equal(result.metrics.layoutWindow, null);
 });
 
 test('fail closed for malformed or incomplete bytes, and respect cancellation', options, async t => {

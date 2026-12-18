@@ -35,7 +35,7 @@ Gửi một ảnh có chú thích `/video Dựa vào đoạn chat trong ảnh, d
 
 Từ server 0.5, bạn có thể tiếp tục trò chuyện và viết kịch bản trong lúc bot dựng phim. Xem [hai hàng chờ](server/README.md#hàng-chờ-và-tiến-độ) bằng `/queue`, hủy riêng bằng `/cancel 12` hoặc chạy lại việc lỗi bằng `/retry 12`. Bot duy trì tín hiệu đang nhập khi xử lý và chuyển sang đang tải video khi gửi phim.
 
-Bot dựng bản nháp, đo chuyển động và chuyển bảng ảnh cho một phiên Codex riêng. Agent được sửa theo mốc lỗi. Bot kiểm tra lại bản cuối trước khi gửi. Mỗi phim đạt ngay dùng bốn lượt Codex. Xem [cách chọn model duyệt, chỉnh ngưỡng và giới hạn lượt sửa](server/README.md#duyệt-hình-và-sửa-cảnh).
+Từ server 0.6, bot đo cả bố cục lặp và yêu cầu một phiên độc lập chỉ ra ai làm gì, ai nhận kết quả ở từng mốc. Một phiên khác đối chiếu nhận xét với đề bài và lời đọc. Bot áp dụng cả hai bước cho bản nháp và bản cuối. Phim có lời đạt ngay dùng sáu lượt Codex. Có thể kiểm tra riêng một MP4 ngoại tuyến bằng `cd server && npm run check:video -- --file /path/to/film.mp4`. Xem [cách chọn model duyệt, chỉnh ngưỡng và giới hạn lượt sửa](server/README.md#duyệt-hình-và-sửa-cảnh).
 
 Có thể cài [Three.js trên CPU](server/three/README.md) bằng `cd server && npm run setup:three` để dựng phối cảnh và vật thể ít mặt mà không cần GPU. Với đề bài cần biểu cảm 2D, agent vẫn có thể dùng Cairo hoặc công cụ khác. Bản cơ bản chạy trên Node.js nhánh 22 từ 22.22.0 hoặc Node.js từ 24.2.0, không cần gói npm bổ sung hay cổng mạng vào. Xem [cấu hình bot và cách chạy nền](server/README.md) để thiết lập token, ID chủ bot và quyền dựng phim.
 

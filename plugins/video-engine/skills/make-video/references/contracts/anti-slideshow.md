@@ -8,6 +8,7 @@ Khi chỉ góp ý, dùng các cách sửa dưới đây làm đề xuất. Khôn
 | --- | --- |
 | Bỏ bong bóng thoại và thẻ tên thì hai người chỉ nhìn thẳng, miệng đóng mở | Chuyển lời sang tiếng. Chọn đạo cụ tác động vào câu chuyện, cho thấy người tác động và người phản ứng. Kiểm tra kết quả khi tắt tiếng. |
 | Đổi tiêu đề rồi mới hiểu đang nói chuyện khác | Để kết quả của cảnh trước trở thành vật hoặc câu hỏi mở cảnh sau. |
+| Một linh vật đứng cạnh bảng suốt phim, chỉ nội dung bảng thay đổi | Thử bỏ bảng. Đưa thao tác quyết định vào cận cảnh, theo vật được chuyển đi rồi cắt sang phản ứng của bên nhận. Giữ toàn cảnh nếu đã thấy rõ cả chuỗi hành động. |
 | Camera trượt qua các cụm hình, nhân vật chỉ tới rồi đứng nhìn | Đi theo một vật qua các công đoạn, cho thấy trạng thái của nó đổi ở từng nơi. |
 | Vẫn một bố cục xa trong khi lời nhắc tới chi tiết nhỏ | Giữ cùng không gian, đưa hành động quan trọng lại gần đúng lúc. |
 | Đèn nhấp nháy, hạt bay hoặc nhân vật lắc lư nhưng thông tin đứng yên | Thử tắt hiệu ứng. Cắt thời gian dư hoặc cho thấy quyết định còn thiếu. |
