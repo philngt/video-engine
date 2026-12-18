@@ -4,6 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { viewer, alignment } from '../fixtures/replies.mjs';
 import { configFromEnv } from '../config.mjs';
 import { listen, preflight } from '../main.mjs';
 import { createTelegram } from '../telegram.mjs';
@@ -43,14 +44,19 @@ import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 const args = process.argv.slice(2);
 if (args.join(' ') === 'login status') process.exit(0);
-const review = args.includes('--output-schema');
+const comparison = args.some(a => a.endsWith('alignment.schema.json'));
+const review = !comparison && args.includes('--output-schema');
 if (args[args.indexOf('--model') + 1] !== (review ? 'first' : 'picked')) process.exit(3);
 const prompt = readFileSync(0, 'utf8');
+if (comparison) {
+  if (args.includes('--image') || prompt.includes('phim mưa') || !prompt.includes('theo kịch bản trên')) process.exit(9);
+  writeFileSync(args[args.indexOf('-o') + 1], ${JSON.stringify(alignment)});
+  process.exit(0);
+}
 if (review) {
   if (prompt.includes('phim mưa') || prompt.includes('theo kịch bản trên')) process.exit(6);
-  writeFileSync(args[args.indexOf('-o') + 1], JSON.stringify({
-    verdict: 'pass', observation: 'Mẫu thử chuyển động từ khung đầu đến khung cuối.', issues: [],
-  }));
+  const count = JSON.parse(prompt.split('\\n').at(-1)).metrics.times.length;
+  writeFileSync(args[args.indexOf('-o') + 1], (${viewer.toString()})(count));
   process.exit(0);
 }
 const request = JSON.parse(prompt.split('\\n').at(-1));
@@ -65,6 +71,7 @@ if (request.request === 'theo kịch bản trên') {
   const draft = request.phase === 'draft';
   const size = draft ? '480x270:r=12' : '1280x720:r=24';
   writeFileSync('film.md', story.user);
+  writeFileSync('lines.txt', 'Rain is falling.');
   execFileSync('ffmpeg', ['-y','-v','error','-f','lavfi','-i','sine=frequency=240:r=48000:d=1.5','narration.wav']);
   execFileSync('ffmpeg', ['-y','-v','error','-f','lavfi','-i','testsrc2=s=' + size + ':d=1.5','-i','narration.wav',
     '-f','lavfi','-i','sine=frequency=997:r=48000:d=1.5','-filter_complex','[1:a][2:a]amix=weights=1 0.1',

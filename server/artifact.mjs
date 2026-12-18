@@ -63,6 +63,26 @@ function readMedia(bin, fd, format, args, limit, signal) {
 const rate = 4000;
 const flags = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK;
 
+// Only the fixed, bounded narration file may cross into text review. Never
+// follow symlinks, block on a FIFO, or read a renderer-selected path.
+export async function readLines(jobDir) {
+  const path = join(jobDir, 'lines.txt');
+  requireValid((await lstat(jobDir)).isDirectory() && (await lstat(path)).isFile());
+  const file = await open(path, flags);
+  try {
+    const stat = await file.stat();
+    requireValid(stat.isFile() && stat.nlink === 1 && stat.size > 0 && stat.size <= 32768);
+    const data = Buffer.alloc(stat.size + 1);
+    const { bytesRead } = await file.read(data);
+    requireValid(bytesRead === stat.size);
+    const lines = new TextDecoder('utf-8', { fatal: true }).decode(data.subarray(0, bytesRead)).trim();
+    requireValid(lines && !lines.includes('\0'));
+    return lines;
+  } finally {
+    await file.close();
+  }
+}
+
 async function samples(path, movie, signal) {
   requireValid((await lstat(path)).isFile());
   const file = await open(path, flags);

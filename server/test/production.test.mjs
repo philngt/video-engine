@@ -4,11 +4,14 @@ import { lstat, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { produceVideo, parseReview } from '../production.mjs';
+import { viewer, alignment } from '../fixtures/replies.mjs';
+import { produceVideo } from '../production.mjs';
+import { parseReview } from '../review.mjs';
 import { qualityFromEnv } from '../profile.mjs';
 
-const pass = JSON.stringify({ verdict: 'pass', observation: 'Vật màu xanh di chuyển qua bên trái.', issues: [] });
-const repair = JSON.stringify({ verdict: 'repair', observation: 'Tay rời khỏi vật trong lúc nhấc.',
+const pass = viewer();
+const metrics = { times: Array.from({ length: 24 }, (_, i) => i), layoutFrames: [] };
+const repair = JSON.stringify({ ...JSON.parse(pass), verdict: 'repair', observation: 'Tay rời khỏi vật trong lúc nhấc.',
   issues: ['0.5s: Căn bàn tay theo quai cốc.'] });
 
 test('blind verdicts must be consistent and bounded', () => {
@@ -16,10 +19,10 @@ test('blind verdicts must be consistent and bounded', () => {
     ...JSON.parse(pass), other: 'data',
   }), repair.replace('repair', 'pass'), pass.replace('pass', 'repair'), pass.replace('pass', 'unavailable'),
   pass.replace(/"Vật.*?"/, '" "'), repair.replace('Căn', 'x'.repeat(500))]) {
-    assert.throws(() => parseReview(invalid), { code: 'VIDEO_REVIEW' });
+    assert.throws(() => parseReview(invalid, metrics), { code: 'VIDEO_REVIEW' });
   }
-  assert.equal(parseReview(pass).verdict, 'pass');
-  assert.equal(parseReview(repair).verdict, 'repair');
+  assert.equal(parseReview(pass, metrics).verdict, 'pass');
+  assert.equal(parseReview(repair, metrics).verdict, 'repair');
 });
 
 const options = { skip: !['ffprobe', 'ffmpeg'].every(cmd =>
@@ -57,15 +60,15 @@ test('report live stages in order without sending extra progress notices', optio
     onStage: label => stages.push(label),
     progress: text => notices.push(text),
     agent: async ({ mode, phase }) => {
-      const action = mode === 'review' ? 'duyệt hình ' : 'dựng ';
+      const action = mode === 'alignment' ? 'đối chiếu nội dung ' : mode === 'review' ? 'duyệt hình ' : 'dựng ';
       assert.equal(stages.at(-1), action + (phase === 'draft' ? 'bản nháp' : 'bản cuối'));
-      return mode === 'review' ? pass : output(phase);
+      return mode === 'alignment' ? alignment : mode === 'review' ? pass : output(phase);
     },
   });
   assert.deepEqual(stages, [
     'chuẩn bị công cụ',
-    'dựng bản nháp', 'kiểm tra kỹ thuật bản nháp', 'duyệt hình bản nháp',
-    'dựng bản cuối', 'kiểm tra kỹ thuật bản cuối', 'duyệt hình bản cuối',
+    'dựng bản nháp', 'kiểm tra kỹ thuật bản nháp', 'duyệt hình bản nháp', 'đối chiếu nội dung bản nháp',
+    'dựng bản cuối', 'kiểm tra kỹ thuật bản cuối', 'duyệt hình bản cuối', 'đối chiếu nội dung bản cuối',
   ]);
   assert.deepEqual(notices, ['Bản nháp đã qua kiểm tra. Đang dựng bản cuối.']);
 });
@@ -91,6 +94,14 @@ test('technical repair, independent review, final repair and exact upload snapsh
   args.onStage = label => stages.push(label);
   const result = await produceVideo(job, { ...args, reviewModel: 'viewer', agent: async call => {
     const { mode, phase, model, feedback } = call;
+    if (mode === 'alignment') {
+      assert.equal(model, 'artist');
+      for (const prop of ['jobDir', 'history', 'sheet', 'feedback', 'hasImage']) assert.ok(!(prop in call));
+      assert.equal(call.comparison.request, job.text);
+      assert.equal(call.comparison.lines, null);
+      assert.deepEqual(call.comparison.visual, JSON.parse(pass));
+      return alignment;
+    }
     sequence.push(mode === 'review' ? 'check' : phase);
     if (mode === 'review') {
       assert.equal(model, 'viewer');
@@ -116,9 +127,9 @@ test('technical repair, independent review, final repair and exact upload snapsh
   assert.deepEqual(sequence, ['draft', 'draft', 'check', 'final', 'check', 'final', 'check']);
   assert.deepEqual(stages, [
     'chuẩn bị công cụ', 'dựng bản nháp', 'kiểm tra kỹ thuật bản nháp',
-    'sửa bản nháp lần 1', 'kiểm tra kỹ thuật bản nháp', 'duyệt hình bản nháp',
+    'sửa bản nháp lần 1', 'kiểm tra kỹ thuật bản nháp', 'duyệt hình bản nháp', 'đối chiếu nội dung bản nháp',
     'dựng bản cuối', 'kiểm tra kỹ thuật bản cuối', 'duyệt hình bản cuối',
-    'sửa bản cuối lần 1', 'kiểm tra kỹ thuật bản cuối', 'duyệt hình bản cuối',
+    'sửa bản cuối lần 1', 'kiểm tra kỹ thuật bản cuối', 'duyệt hình bản cuối', 'đối chiếu nội dung bản cuối',
   ]);
   assert.equal(result.answer, 'final');
   assert.deepEqual(Buffer.from(await result.clip.arrayBuffer()), good);
@@ -143,6 +154,7 @@ test('the final cannot silently switch aspect ratio or skip the draft', options,
   const tall = movie('testsrc2=s=144x256:r=24:d=1');
   args.quality.repairs = 0;
   await assert.rejects(produceVideo(job, { ...args, agent: async ({ mode, phase }) => {
+    if (mode === 'alignment') return alignment;
     if (mode !== 'review') return output(phase, phase === 'final' ? tall : undefined);
     assert.equal(phase, 'draft');
     return pass;
@@ -164,3 +176,104 @@ for (const problem of ['malformed', 'abort', 'unavailable']) {
     assert.equal(calls, 2);
   });
 }
+
+test('a generic pass, duplicate evidence or uncovered layout window cannot clear a moving film', () => {
+  const source = JSON.parse(pass);
+  const { evidence } = source;
+  const risk = { ...metrics, layoutFrames: [11, 16] };
+  for (const entries of [[], [evidence[0], evidence[0], evidence[2]], [...evidence, null],
+    evidence.map(item => ({ ...item, visible: 'Đẹp' })), [...evidence, { frame: 25, visible: 'Ngoài phim.' }]]) {
+    assert.throws(() => parseReview(JSON.stringify({ ...source, evidence: entries }), metrics), { code: 'VIDEO_REVIEW' });
+  }
+  assert.throws(() => parseReview(pass, risk), { code: 'VIDEO_REVIEW' });
+  const focused = JSON.stringify({ ...source, evidence: [...evidence,
+    { frame: 11, visible: 'Đặt tay sát cốc.' }, { frame: 16, visible: 'Nhấc cốc.' }] });
+  assert.equal(parseReview(focused, risk).verdict, 'pass');
+  for (const staging of ['panels', 'still', 'unclear']) {
+    const reply = JSON.stringify({ ...source, staging, evidence: [evidence[0]] });
+    assert.equal(parseReview(reply, risk).verdict, 'repair');
+    assert.equal(parseReview(reply, risk, true).verdict, staging === 'unclear' ? 'repair' : 'pass');
+  }
+});
+
+test('a swapped recipient forces a draft repair and a new independent review before delivery', options, async t => {
+  const { job, args, output } = await setup(t);
+  job.text = '--silent Người áo xanh đưa cốc cho người áo đỏ.';
+  const seen = [];
+  const result = await produceVideo(job, { ...args, agent: async call => {
+    seen.push(call.mode);
+    if (call.mode === 'review') return pass;
+    if (call.mode === 'alignment') {
+      if (seen.length !== 3) return alignment;
+      return JSON.stringify({ ...JSON.parse(alignment), outcome: 'contradicted',
+        observation: 'Ở cuối phim, cốc lại nằm trong tay người áo xanh.' });
+    }
+    if (seen.length === 4) {
+      assert.equal(call.feedback.verdict, 'repair');
+      assert.equal(call.feedback.alignment.outcome, 'contradicted');
+      assert.match(call.feedback.issues[0], /người áo xanh/);
+      assert.equal(call.feedback.previous, 'previous-draft.mp4');
+    }
+    return output(call.phase);
+  } });
+  assert.ok(result.clip);
+  assert.deepEqual(seen, Array(3).fill(['video', 'review', 'alignment']).flat());
+  const log = JSON.parse(await readFile(join(job.jobDir, 'qa-draft-1.json'), 'utf8'));
+  assert.equal(log.verdict, 'repair');
+  assert.equal(log.alignment.outcome, 'contradicted');
+  assert.ok(!JSON.stringify(log).includes(job.text));
+});
+
+test('even an approved draft cannot authorize a contradictory final or a malformed comparison', options, async t => {
+  for (const [reply, code] of [
+    [JSON.stringify({ ...JSON.parse(alignment), action: 'missing' }), 'VIDEO_QUALITY'],
+    [JSON.stringify({ ...JSON.parse(alignment), verdict: 'repair', issues: ['Sửa kết cảnh.'] }), 'VIDEO_QUALITY'],
+    [pass, 'VIDEO_ALIGNMENT'], ['OK', 'VIDEO_ALIGNMENT'],
+  ]) {
+    const { job, args, output } = await setup(t);
+    args.quality.repairs = 0;
+    await assert.rejects(produceVideo(job, { ...args, agent: async ({ mode, phase }) => {
+      if (mode === 'review') return pass;
+      if (mode === 'alignment') return phase === 'draft' ? alignment : reply;
+      return output(phase);
+    } }), { code });
+  }
+});
+
+test('narrated jobs cannot skip the actual script and never show it to the blind reviewer', options, async t => {
+  const { job, args, output } = await setup(t);
+  job.text = 'Chuyển cốc.';
+  const line = 'Một lời đọc riêng tư.';
+  const calls = [];
+  await assert.rejects(produceVideo(job, { ...args, agent: async call => {
+    calls.push(call.mode);
+    if (call.mode === 'video') {
+      if (call.resume) {
+        assert.match(call.feedback.issues.join(' '), /lines\.txt/);
+        await writeFile(join(job.jobDir, 'lines.txt'), line);
+      }
+      return output(call.phase);
+    }
+    if (call.mode === 'review') {
+      assert.ok(!JSON.stringify(call).includes(line));
+      return pass;
+    }
+    assert.equal(call.comparison.lines, line);
+    return JSON.stringify({ ...JSON.parse(alignment), action: 'unclear' });
+  } }), { code: 'VIDEO_QUALITY' });
+  assert.deepEqual(calls, ['video', 'video', 'review', 'alignment']);
+  assert.ok(!(await readFile(join(job.jobDir, 'qa-draft-2.json'), 'utf8')).includes(line));
+});
+
+test('cancellation at content comparison stops the next agent', options, async t => {
+  const { job, args, controller, output } = await setup(t);
+  const calls = [];
+  await assert.rejects(produceVideo(job, { ...args,
+    onStage(label) { if (label.startsWith('đối chiếu')) controller.abort(); },
+    agent: async ({ mode, phase }) => {
+      calls.push(mode);
+      return mode === 'review' ? pass : output(phase);
+    },
+  }), { name: 'AbortError' });
+  assert.deepEqual(calls, ['video', 'review']);
+});

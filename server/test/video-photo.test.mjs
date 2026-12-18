@@ -4,6 +4,7 @@ import { lstat, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { viewer, alignment } from '../fixtures/replies.mjs';
 import { createBot } from '../bot.mjs';
 import { openState } from '../state.mjs';
 import { createTelegram } from '../telegram.mjs';
@@ -25,19 +26,20 @@ import { execFileSync } from 'node:child_process';
 const args = process.argv.slice(2);
 const prompt = readFileSync(0, 'utf8');
 const image = args.includes('--image') ? args[args.indexOf('--image') + 1] : 'reference.png';
-const review = args.includes('--output-schema');
-const phase = review ? 'review' : JSON.parse(prompt.split('\\n').at(-1)).phase;
+const comparison = args.some(a => a.endsWith('alignment.schema.json'));
+const review = !comparison && args.includes('--output-schema');
+const phase = comparison ? 'alignment' : review ? 'review' : JSON.parse(prompt.split('\\n').at(-1)).phase;
 appendFileSync(${JSON.stringify(tracePath)}, JSON.stringify({
   phase, args, prompt, cwd: process.cwd(), hasToken: 'TELEGRAM_BOT_TOKEN' in process.env,
-  header: readFileSync(image).subarray(0, 3).toString('hex'),
+  header: comparison ? null : readFileSync(image).subarray(0, 3).toString('hex'),
 }) + '\\n');
 const output = args[args.indexOf('-o') + 1];
-if (review) {
-  writeFileSync(output, JSON.stringify({
-    verdict: 'pass', observation: 'Mẫu thử chuyển động từ khung đầu đến khung cuối.', issues: [],
-  }));
+if (comparison || review) {
+  const data = JSON.parse(prompt.split('\\n').at(-1));
+  writeFileSync(output, comparison ? ${JSON.stringify(alignment)} : (${viewer.toString()})(data.metrics.times.length));
   process.exit(0);
 }
+writeFileSync('lines.txt', 'Lời kể của phim.');
 const size = phase === 'draft' ? '480x270:r=12' : '1280x720:r=24';
 writeFileSync('film.md', 'Đặt ảnh tham chiếu trên nền chuyển động.');
 execFileSync('ffmpeg', ['-y','-v','error','-f','lavfi','-i','sine=frequency=305:r=48000:d=1','narration.wav']);
@@ -103,17 +105,24 @@ writeFileSync(output, phase === 'draft' ? 'Đã dựng nháp' : 'Đã dựng xon
     const dir = join(dataDir, jobs[0]);
     const trace = await readFile(tracePath, 'utf8');
     const calls = trace.trim().split('\n').map(line => JSON.parse(line));
-    assert.deepEqual(calls.map(c => c.phase), ['draft', 'review', 'final', 'review']);
+    assert.deepEqual(calls.map(c => c.phase), ['draft', 'review', 'alignment', 'final', 'review', 'alignment']);
     for (const value of [token, path, photo.file_id, photo.file_unique_id, 'api.telegram.org']) {
       assert.ok(!trace.includes(value));
     }
     const image = join(dir, 'reference.png');
     for (const { args, cwd, hasToken, header, phase, prompt } of calls) {
       assert.equal(hasToken, false);
-      assert.equal(args.filter(arg => arg === '--image').length, phase === 'final' ? 0 : 1);
+      assert.equal(args.filter(arg => arg === '--image').length, phase === 'final' || phase === 'alignment' ? 0 : 1);
       const input = args[args.indexOf('--image') + 1];
       assert.ok(!args.includes('--model'));
-      if (phase === 'review') {
+      if (phase === 'alignment') {
+        assert.notEqual(cwd, dir);
+        assert.match(prompt, /Kể chuyện theo ảnh/);
+        assert.match(prompt, /Lời kể của phim/);
+        assert.doesNotMatch(prompt, /reference\.png|private_file_id/);
+        assert.ok(args.includes('read-only') && args.includes('shell_tool'));
+        assert.ok(args.includes('view_image') && !args.includes('--image'));
+      } else if (phase === 'review') {
         assert.notEqual(cwd, dir);
         assert.equal(header, 'ffd8ff');
         assert.doesNotMatch(prompt, /Kể chuyện theo ảnh|reference\.png|private_file_id/);
@@ -130,5 +139,5 @@ writeFileSync(output, phase === 'draft' ? 'Đã dựng nháp' : 'Đã dựng xon
       }
     }
     await assert.rejects(lstat(image), { code: 'ENOENT' });
-    assert.deepEqual(uploads, [[String(owner), 'video/mp4', await readFile(join(dir, 'final.mp4')), 4]]);
+    assert.deepEqual(uploads, [[String(owner), 'video/mp4', await readFile(join(dir, 'final.mp4')), 6]]);
   });

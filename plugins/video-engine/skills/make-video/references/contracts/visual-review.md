@@ -6,4 +6,6 @@
 2. **Tìm lỗi có bằng chứng.** Đánh dấu mốc có tư thế bất thường, đổi nhận diện, vật nhảy vị trí, điểm chạm khuất hoặc [dấu hiệu trình chiếu](anti-slideshow.md). Nếu chữ chiếm chỗ của hành động, nêu chi tiết người xem sẽ mất khi bỏ chữ.
 3. **Nêu giới hạn.** Bảng ảnh thưa có thể bỏ sót một lần chạm nhanh. Đừng suy diễn chuyển động giữa hai mẫu, âm thanh hoặc đồng bộ. Người dựng xem lại đoạn ở tốc độ phát và trích thêm ảnh hai bên mốc nghi ngờ khi có thể.
 
+**Thử nhanh khi tắt tiếng.** Với cảnh chuyển giao, thu nhỏ các khung trước, trong và sau hành động. Chỉ nhìn dáng người và đường nét đạo cụ, có phân biệt được bên làm và bên nhận không? Ghi mốc còn nhập nhằng. Sau lượt xem đầu, người dựng đối chiếu vai trò vừa nhận ra với nguồn và lời kể. Nếu hình gợi sai người nhận kết quả, sửa tư thế, điểm nhìn hoặc khoảnh khắc chuyển giao rồi xem lại.
+
 Người dựng đối chiếu nhận xét với [tiêu chí đã chốt](quality-profile.md), thử [góc nhìn khán giả](audience-review.md) và [sửa](repair-loop.md) lỗi cụ thể. Với lượt chỉ góp ý, dừng ở nhận xét. Riêng [phiên duyệt Telegram](telegram-review.md) chỉ trả nhận xét theo định dạng máy chủ yêu cầu.

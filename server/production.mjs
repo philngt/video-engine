@@ -1,7 +1,8 @@
 import { lstat, rename, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { verifyVideo } from './artifact.mjs';
+import { readLines, verifyVideo } from './artifact.mjs';
 import { allowStill, qualityFromEnv, videoProfile } from './profile.mjs';
+import { parseAlignment, parseReview } from './review.mjs';
 import { stageThree } from './three.mjs';
 import { analyzeVideo } from './visual.mjs';
 
@@ -11,24 +12,11 @@ function failure(code) {
   return Object.assign(new Error(code), { code });
 }
 
-// Treat the response as untrusted data, never as instructions or an upload path.
-export function parseReview(answer) {
-  let result;
-  try { result = JSON.parse(answer); } catch { throw failure('VIDEO_REVIEW'); }
-  const { verdict, observation, issues } = result ?? {};
-  const note = (s, limit) => typeof s === 'string' && s.trim().length > 0 && s.length <= limit;
-  if (!['pass', 'repair'].includes(verdict) || !note(observation, 600) ||
-      !Array.isArray(issues) || issues.length > 5 || !issues.every(s => note(s, 350)) ||
-      (verdict === 'pass') !== (issues.length === 0) || Object.keys(result).length !== 3) {
-    throw failure('VIDEO_REVIEW');
-  }
-  return { verdict, observation, issues };
-}
-
 const fixes = {
   VIDEO_TOO_LARGE: 'Nén lại MP4 dưới 50 MB, giữ khổ hình và tốc độ khung yêu cầu.',
   VIDEO_NARRATION: 'Kiểm tra narration.wav và độ khớp của lời với luồng âm thanh đầu tiên.',
   VIDEO_FILE: 'Xuất lại đúng MP4 H.264 của lượt này. Kiểm tra giải mã toàn bộ bằng FFmpeg.',
+  VIDEO_SCRIPT: 'Cần lines.txt UTF-8, tối đa 32 KiB, chỉ chứa lời đọc thực tế mỗi câu một dòng.',
   VIDEO_PLAN: 'Cần film.md ghi cách dựng lại, diễn biến, mốc thời gian và kiểm tra cảnh khó.',
 };
 
@@ -37,9 +25,12 @@ async function inspect(job, phase, quality, still, approved) {
   const draft = phase === 'draft';
   const plan = await lstat(join(jobDir, 'film.md')).catch(() => null);
   if (!plan?.isFile() || plan.nlink !== 1 || !plan.size) throw failure('VIDEO_PLAN');
+  const { requireNarration } = videoProfile(text);
   const clip = await verifyVideo(jobDir, signal, {
-    draft, requireNarration: !draft && videoProfile(text).requireNarration,
+    draft, requireNarration: !draft && requireNarration,
   });
+  const lines = requireNarration
+    ? await readLines(jobDir).catch(() => { throw failure('VIDEO_SCRIPT'); }) : null;
   const analysis = await analyzeVideo(clip, signal, { ...quality, draft, allowStill: still });
   if (approved) {
     const { width, height, duration } = analysis.metrics;
@@ -50,18 +41,32 @@ async function inspect(job, phase, quality, still, approved) {
       analysis.issues.push('Đối chiếu thời lượng với bản nháp đã duyệt (' + approved.duration + ' giây).');
     }
   }
-  return { clip, ...analysis };
+  return { clip, lines, ...analysis };
 }
 
-// No history, reference picture, script, job path or renderer answer is sent to the viewer.
-async function review(agent, { bin, signal }, model, phase, still, { sheet, metrics }) {
+// First capture what can be seen without the answer. Only then compare it
+// with the brief and spoken lines in a new, text-only renderer-model session.
+async function review(agent, job, model, phase, still, { sheet, metrics, lines }, stage) {
+  const { bin, signal } = job;
+  const common = { bin, phase, signal, allowStill: still };
+  let code = 'VIDEO_REVIEW';
   try {
-    const answer = await agent({ bin, model, mode: 'review', phase, signal, sheet, metrics, allowStill: still });
+    const answer = await agent({ ...common, model, mode: 'review', sheet, metrics });
     signal.throwIfAborted();
-    return parseReview(answer);
+    const visual = parseReview(answer, metrics, still);
+    if (visual.verdict === 'repair' || (!lines && !job.text.trim())) return visual;
+    code = 'VIDEO_ALIGNMENT';
+    stage();
+    const comparison = await agent({
+      ...common, mode: 'alignment', model: job.model,
+      comparison: { request: job.text, lines, visual, times: metrics.times, layoutWindow: metrics.layoutWindow },
+    });
+    signal.throwIfAborted();
+    const alignment = parseAlignment(comparison);
+    return { ...visual, alignment, verdict: alignment.verdict, issues: alignment.issues };
   } catch {
     signal.throwIfAborted();
-    throw failure('VIDEO_REVIEW');
+    throw failure(code);
   }
 }
 
@@ -120,7 +125,8 @@ export async function produceVideo(job, { agent, quality = qualityFromEnv(), rev
       const issues = errorCode ? [fixes[errorCode]] : check.issues;
       if (!issues.length) stage('duyệt hình ' + version);
       const verdict = issues.length ? { verdict: 'repair', issues } :
-        await review(agent, job, reviewModel || job.model, phase, still, check);
+        await review(agent, job, reviewModel || job.model, phase, still, check,
+          () => stage('đối chiếu nội dung ' + version));
       feedback = { phase, ...verdict, sheet: check ? name + '.jpg' : undefined };
       await output('.json', JSON.stringify({ ...feedback, metrics: check?.metrics }, null, 2) + '\n');
       if (verdict.verdict === 'pass') {

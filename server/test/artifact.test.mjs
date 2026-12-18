@@ -4,7 +4,7 @@ import { link, mkdir, mkdtemp, readFile, realpath, rm, symlink, truncate, writeF
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { verifyVideo } from '../artifact.mjs';
+import { readLines, verifyVideo } from '../artifact.mjs';
 
 async function fixture(t) {
   const root = await mkdtemp(join(await realpath(tmpdir()), 'bot-video-'));
@@ -13,6 +13,25 @@ async function fixture(t) {
   await mkdir(dir);
   return { dir, file: join(dir, 'final.mp4'), other: join(root, 'other.mp4') };
 }
+
+test('script comparison only reads bounded UTF-8 from a regular lines.txt', async t => {
+  const { dir, other } = await fixture(t);
+  const lines = join(dir, 'lines.txt');
+  await assert.rejects(readLines(dir));
+  for (const text of ['', ' \n', 'A\0B', Buffer.from([0xff]), 'a'.repeat(32769)]) {
+    await writeFile(lines, text);
+    await assert.rejects(readLines(dir));
+  }
+  await writeFile(lines, '\ufeffMột câu.\nCâu sau.\n');
+  assert.equal(await readLines(dir), 'Một câu.\nCâu sau.');
+  await link(lines, other);
+  await assert.rejects(readLines(dir));
+  await rm(lines);
+  if (process.platform !== 'win32') {
+    await symlink(other, lines);
+    await assert.rejects(readLines(dir));
+  }
+});
 
 test('only a regular, single-link final.mp4 can be considered', async t => {
   const { dir, file, other } = await fixture(t);

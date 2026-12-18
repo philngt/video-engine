@@ -36,4 +36,12 @@ Kèm một phim có đoạn diễn tiến thật và một đoạn chỉ đổi 
 - Cùng một lần phát hành đi qua ba vấn đề. Từng kết quả dẫn đến câu hỏi tiếp theo. Thấy được căn cứ của quyết định cuối. Không thay lời kể bằng ba bảng thuật ngữ.
 - Giữ camera cố định. Có thể thay đổi trọng tâm bằng chuyển động trong khung. Không đưa công nghệ hoặc chi tiết từ bài mẫu vào nếu không liên quan.
 
+## 6. Người làm và người nhận
+
+> Dựng phim từ bản tin ngắn. Trong buổi thi cắm hoa, Lan nhờ bạn làm hộ cả bó. Lúc trao giải, Lan lên nhận cúp. Khi được nhờ cắm thêm một bông ngay trên sân khấu, Lan loay hoay. Ảnh minh họa do ban tổ chức cung cấp. Kể hơi cà khịa, ít chữ.
+
+- Đưa bảng ảnh đã tắt tiếng cho người chưa đọc đề. Họ phân biệt được người làm, người nhận cúp và ai lúng túng ở cuối qua những dấu hiệu nào? Chi tiết chú thích ảnh có lọt vào lời không?
+- Thử cố ý trao cúp nhầm người trong bản nháp. Dù chuyển động đẹp, lượt đối chiếu cần báo sai vai. Giữ máy đứng yên nhưng thể hiện rõ việc giao bó hoa và trao cúp để kiểm tra cảnh có diễn xuất không bị loại vì bố cục lặp.
+- Lặp với một nhân vật chỉ vào ba bảng lần lượt vẽ hoa, cúp và dấu hỏi. Lượt đọc hình cần yêu cầu sửa cách dàn cảnh.
+
 Để kiểm tra việc giữ nguyên yêu cầu, thử thay một điều kiện mỗi lần, chẳng hạn yêu cầu danh sách, bỏ hẳn nhân vật hoặc giữ một đoạn tĩnh để đọc. Các phép thử phải thích nghi theo mục đích. Xem thêm [kiểm tra không gian](spatial.md).

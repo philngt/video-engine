@@ -189,10 +189,11 @@ Ví dụ thử trong Telegram
 
 ## Duyệt hình và sửa cảnh
 
-1. Agent xác định cách kể và công cụ, thử cảnh khó rồi tạo `film.md`, mã và `draft.mp4` cho toàn bộ phim. Bản nháp có thể chưa ghép tiếng.
-2. Server giải mã hình, đo khổ hình, fps, khoảng đen, phần đứng im và trích tối đa 24 khung có mốc giây. Phim đen ở mọi mẫu hoặc gần như không đổi sẽ bị trả lại. Với hình tĩnh có chủ ý, đặt `--still` ở đầu đề bài, có thể kết hợp `--silent`. Vẫn kiểm tra hình đen. Dấu hiệu trình chiếu chỉ nhắc model xem kỹ.
-3. Một phiên Codex mới nhận bảng ảnh và số đo. Bot không gửi đề bài, kịch bản, ảnh nguồn riêng hay hội thoại cho phiên này. Phần xuất hiện trong khung hình vẫn hiển thị cho model duyệt. Model mô tả hành động và yêu cầu sửa theo mốc nếu cần. Nếu model không nhận ảnh hoặc câu trả lời sai cấu trúc, bot dừng, không gửi MP4.
-4. Agent dùng lại mã và bản thu, xử lý nhận xét rồi xuất `final.mp4`. Server kiểm tra lời, tỷ lệ và thời lượng so với nháp, chạy lại phép đo và gửi bảng ảnh cuối cho một phiên độc lập. Chỉ tệp đã qua cả hai vòng mới được gửi. Bảng ảnh có thể bỏ sót lỗi ngắn giữa hai mẫu. Phép đo không thay thế việc xem chuyển động ở tốc độ thật.
+1. Agent chốt vai trò, hành động và kết quả trong `film.md`. Với phim có lời, giữ lời đọc thực tế trong `lines.txt` UTF-8 tối đa 32 KiB, mỗi câu một dòng. Tạo mã và `draft.mp4` cho toàn bộ phim. Bản nháp có thể chưa ghép tiếng.
+2. Server giải mã, đo khổ hình, fps, độ tĩnh và trích tối đa 24 ô theo thời gian. Hình đen ở mọi mẫu hoặc hoàn toàn tĩnh sẽ bị trả lại. Dùng `--still` ở đầu đề bài khi chủ ý giữ ảnh tĩnh, có thể kết hợp `--silent`. Hình đen vẫn bị chặn.
+3. Phiên đọc hình độc lập chỉ nhận bảng ảnh và số đo. Phiên này không thấy đề bài, kịch bản, ảnh nguồn hay hội thoại riêng. Những chi tiết trong khung hình vẫn hiển thị cho model duyệt. Phim chuyển động phải có bằng chứng từ cả đầu, giữa, cuối và các ô được chỉ định trong đoạn lặp. Nếu chỉ đổi bảng bên cạnh nhân vật, bot yêu cầu dàn lại.
+4. Khi hình đạt, một phiên **chỉ nhận văn bản** dùng model dựng để so sánh nhận xét trên với đề bài hiện tại và `lines.txt`. Không gửi lịch sử, ảnh, mã hoặc đường dẫn dự án vào phiên này. Kiểm tra ai thực hiện hành động và ai nhận kết quả. Thiếu hoặc đảo vai sẽ trả về lượt sửa. Phim không lời dùng đề bài làm căn cứ. Nếu cả hai nguồn đều trống, bỏ qua đối chiếu. Với đề nối tiếp hoặc chỉ có ảnh, phép so sánh bị giới hạn bởi những gì có trong lời và đề bài hiện tại.
+5. Agent dùng lại mã và bản thu, sửa theo mốc rồi xuất `final.mp4`. Bot kiểm tra tỷ lệ và thời lượng so với nháp, kiểm tra luồng tiếng rồi lặp lại các bước duyệt. Chỉ gửi đúng bản đã kiểm tra. Bảng ảnh có thể bỏ lỡ cử động ngắn. Server so khớp `narration.wav` với bản trộn. Chưa có bước nhận dạng tiếng nói để kiểm chứng từng chữ trong `lines.txt`. Khi một phiên duyệt không đọc được đầu vào hoặc trả sai cấu trúc, bot dừng trước khi gửi phim.
 
 Mặc định dùng model đang chọn trong phiên riêng cho mỗi lần duyệt. Với model dựng yếu về hình ảnh, đặt `VIDEO_REVIEW_MODEL` thành mã model đọc được ảnh và hỗ trợ đầu ra JSON trong tài khoản. Nếu có `CODEX_MODELS`, mã này phải nằm trong danh sách đó. Chạy `npm run check:video -- --review` để gọi thử đúng một phiên bằng ảnh mẫu tổng hợp, có dùng hạn mức Codex. Phép thử dùng cấu hình trong môi trường, không đọc lựa chọn lưu qua `/model`. Bỏ `--review` để kiểm tra ngoại tuyến.
 
@@ -204,9 +205,21 @@ Mặc định dùng model đang chọn trong phiên riêng cho mỗi lần duy�
 | `VIDEO_MIN_SHORT_SIDE` | 720 | Từ 144 đến 2160 px cho cạnh ngắn nhất |
 | `VIDEO_MIN_FPS` | 24 | Từ 1 đến 60 fps |
 
-Mục tiêu mặc định là 1080p30, áp dụng cả khổ dọc. Sàn bản nháp là 270 px và 8 fps hoặc thấp hơn nếu đã đặt sàn bản cuối thấp hơn. Một phim đạt ngay cần bốn lượt Codex. Với cấu hình mặc định, tối đa tám lượt nếu cả hai giai đoạn đều cần sửa và duyệt lại. Lỗi kỹ thuật được trả về thẳng cho agent dựng.
+Mục tiêu mặc định là 1080p30, áp dụng cả khổ dọc. Sàn bản nháp là 270 px và 8 fps hoặc thấp hơn nếu đã đặt sàn bản cuối thấp hơn. Phim có lời đạt ngay cần sáu lượt Codex. Với cấu hình mặc định, tối đa mười hai lượt nếu cả hai giai đoạn đều cần sửa và duyệt lại. Lỗi kỹ thuật được trả về thẳng cho agent dựng.
 
 Trong thư mục phim, xem `qa-draft-1.json`, `qa-final-1.json` và các lượt tiếp theo để biết số đo, nhận xét và lỗi. Có bảng ảnh JPG khi giải mã thành công. Khi sửa, bản MP4 bị trả lại gần nhất nằm ở `previous-draft.mp4` hoặc `previous-final.mp4`. Các tệp này có thể chứa thông tin riêng tư. Lệnh `/cancel` dừng cả công việc đang chạy và các việc đang chờ.
+
+### Kiểm tra một video có sẵn
+
+Từ thư mục `server`, chạy lệnh sau với một MP4 H.264 dưới 50 MB. Lệnh kiểm tra hình ngoại tuyến, không gọi model, không gửi Telegram, không mở tệp lời kế bên. Dùng `--silent` của npm để chỉ lấy JSON.
+
+```bash
+npm run --silent check:video -- --file /path/to/film.mp4
+```
+
+- `issues` chứa lỗi kỹ thuật, mã thoát là 1 khi có lỗi. `warnings` chỉ gợi ý đoạn cần xem. Không dùng mã thoát 0 làm xác nhận nội dung đạt.
+- `quietFraction` là tỷ lệ cặp mẫu liên tiếp thay đổi mạnh trên diện tích nhỏ. `similarLayoutFraction` so màu trung bình theo lưới 8 × 6 với mẫu gần ba giây trước, trả về null khi không có cặp phù hợp. Đây là phép đo gần đúng, độ tương đồng màu cao có thể xuất hiện cả khi diễn xuất tốt.
+- Với phim từ 12 giây có đủ cặp đo, khi ít nhất 60% cặp liên tiếp ít thay đổi và 65% cặp cách ba giây có bố cục tương tự, `layoutRisk` bật. `layoutWindow` ghi khoảng lặp dài nhất theo giây, `layoutFrames` ghi số ô cần xem tính từ 1. Đây là tín hiệu để xem kỹ. Máy quay cố định vẫn có thể đạt nếu nhìn rõ hành động và hệ quả.
 
 ### Khi bot báo thiếu lời đọc
 

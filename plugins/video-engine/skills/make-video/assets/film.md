@@ -12,6 +12,12 @@
 
 Ghi câu hỏi mở đầu, lựa chọn làm thay đổi diễn biến và hình ảnh trả lời ở cuối. Kèm lời đọc và căn cứ của những phát biểu cần kiểm chứng.
 
+Nếu có giao việc, ghi một dòng cho mỗi lần chuyển giao quan trọng theo mẫu dưới đây. Dùng tên vai, tránh đại từ dễ nhầm.
+
+| Nhịp | Ai quyết định | Ai làm phần nào | Ai nhận kết quả | Dấu hiệu nhìn thấy khi tắt tiếng |
+| --- | --- | --- | --- | --- |
+| … | … | … | … | … |
+
 ## Đạo diễn
 
 Ghi phong cách, dấu hiệu nhận diện nhân vật và cảnh khó nhất. Với 2.5D, mô tả lớp nào ở gần, lớp nào ở xa và chi tiết cần thấy rõ khi chúng chồng lên nhau. Mô tả điểm nhìn, hành động, phản ứng, bằng chứng về kết quả và cách nối cảnh. Gắn âm thanh với sự kiện khi có. Với cảnh khó, dùng phiếu cảnh hoặc ghi ngay tại đây.

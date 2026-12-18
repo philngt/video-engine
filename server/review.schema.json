@@ -3,8 +3,21 @@
   "properties": {
     "verdict": { "type": "string", "enum": ["pass", "repair", "unavailable"] },
     "observation": { "type": "string" },
+    "staging": { "type": "string", "enum": ["action", "panels", "still", "unclear"] },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "frame": { "type": "integer" },
+          "visible": { "type": "string" }
+        },
+        "required": ["frame", "visible"],
+        "additionalProperties": false
+      }
+    },
     "issues": { "type": "array", "items": { "type": "string" } }
   },
-  "required": ["verdict", "observation", "issues"],
+  "required": ["verdict", "observation", "staging", "evidence", "issues"],
   "additionalProperties": false
 }

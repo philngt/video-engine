@@ -53,9 +53,59 @@ async function inspect(path, bin, args, signal) {
   }
 }
 
+// Averaging 12x9 pixels in each of 8x6 cells makes the comparison less
+// sensitive to blinks, moving props, compression and small camera shakes.
+function layout(raw, offset) {
+  const cells = new Float32Array(8 * 6 * 3);
+  for (let y = 0; y < 54; y++) {
+    for (let x = 0; x < 96; x++) {
+      const cell = (Math.floor(y / 9) * 8 + Math.floor(x / 12)) * 3;
+      for (let c = 0; c < 3; c++) cells[cell + c] += raw[offset++];
+    }
+  }
+  return cells;
+}
+
+// Compare against the nearest sample three seconds earlier, using PTS
+// rather than assuming CFR. Flag the longest run for a closer look. A
+// locked camera can be effective, so these values alone never veto a film.
+function measureLayout(raw, times, quiet, duration) {
+  const layouts = [];
+  let previous = 0, compared = 0, similar = 0, start, longest;
+  for (let i = 0; i < times.length; i++) {
+    const cells = layout(raw, i * sampleBytes);
+    layouts.push(cells);
+    const target = times[i] - 3;
+    if (target < 0) continue;
+    while (previous + 1 < i && Math.abs(times[previous + 1] - target) <
+        Math.abs(times[previous] - target)) previous++;
+    const distance = Math.abs(times[previous] - target);
+    if (distance > 0.5) {
+      start = undefined;
+      continue;
+    }
+    compared++;
+    let delta = 0;
+    for (let k = 0; k < cells.length; k++) delta += Math.abs(cells[k] - layouts[previous][k]);
+    if (delta > 20 * 108 * cells.length) {
+      start = undefined;
+      continue;
+    }
+    similar++;
+    start ??= times[previous];
+    if (!longest || times[i] - start > longest[1] - longest[0]) longest = [start, times[i]];
+  }
+  const fraction = compared ? similar / compared : 0;
+  const layoutRisk = duration >= 12 && compared >= 9 && quiet >= 0.6 && fraction >= 0.65;
+  return {
+    layoutComparisons: compared, similarLayoutFraction: compared ? round(fraction) : null,
+    layoutRisk, layoutWindow: layoutRisk ? longest.map(round) : null,
+  };
+}
+
 // Compare current vs previous for holds and vs first for slow movements.
 // Ignore a few pixels of compression noise. Long holds are only advisory.
-function measure(raw, times) {
+function measure(raw, times, duration) {
   check(raw.length === sampleBytes * times.length);
   let black = 0, still = 0, quiet = 0, moved = false, lastChange = 0, longest = 0;
   for (let i = 0; i < times.length; i++) {
@@ -86,6 +136,7 @@ function measure(raw, times) {
     samples, blackFraction: round(black / samples), stillFraction: round(stillFraction),
     quietFraction: round(quietFraction), longestHoldSeconds: round(longest),
     slideshowRisk: stillFraction > 0.7 || quietFraction > 0.6, moved,
+    ...measureLayout(raw, times, quietFraction, duration),
   };
 }
 
@@ -128,9 +179,23 @@ async function decode(path, signal) {
     '-map', '[grid]', '-threads', '1', '-c:v', 'mjpeg', '-q:v', '3', '-f', 'image2pipe', 'pipe:1',
   ], signal);
   check(sheet.length > 4 && sheet.readUInt16BE() === 0xffd8 && sheet.readUInt16BE(sheet.length - 2) === 0xffd9);
+  const motion = measure(raw, samples, duration);
+  const times = indices.map(i => round(pts[i] - pts[0]));
+  // One-based tile numbers. Ask for visible evidence at both ends of
+  // the suspect interval, without leaking a script to the first viewer.
+  const layoutFrames = [];
+  if (motion.layoutWindow) {
+    const [start, end] = motion.layoutWindow;
+    const first = times.findIndex(t => t >= start);
+    const last = times.findLastIndex(t => t <= end);
+    if (first >= 0 && last >= first) {
+      layoutFrames.push(first + 1);
+      if (last !== first) layoutFrames.push(last + 1);
+    }
+  }
   return { sheet, metrics: {
     width, height, frames, fps: round(fps), duration: round(duration),
-    columns, times: indices.map(i => round(pts[i] - pts[0])), ...measure(raw, samples),
+    columns, times, ...motion, layoutFrames,
   } };
 }
 
