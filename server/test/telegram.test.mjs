@@ -42,6 +42,24 @@ test('can request a reply when the user selects a command without a brief', asyn
   assert.deepEqual(body.reply_markup, { force_reply: true, input_field_placeholder: 'Nhập đề bài…' });
 });
 
+test('sends transient typing and video upload actions without retries or message text', async () => {
+  const calls = [];
+  const api = bot(async (url, init) => {
+    assert.ok(url.endsWith('/sendChatAction'));
+    assert.equal(init.method, 'POST');
+    calls.push(JSON.parse(init.body));
+    return ok(calls.length <= 2);
+  });
+  assert.equal(await api.sendChatAction(7, 'typing'), true);
+  assert.equal(await api.sendChatAction(7, 'upload_video'), true);
+  assert.deepEqual(calls, [{ chat_id: 7, action: 'typing' }, { chat_id: 7, action: 'upload_video' }]);
+  await assert.rejects(api.sendChatAction(7, 'sendMessage'), { status: 400 });
+  await assert.rejects(api.sendChatAction(7, 'typing', AbortSignal.abort()), { name: 'AbortError' });
+  assert.equal(calls.length, 2);
+  await assert.rejects(api.sendChatAction(7, 'typing'), { status: 502 });
+  assert.equal(calls.length, 3);
+});
+
 test('publishes and reads back commands and menu button for only the requested chat', async () => {
   const chatId = 4_500_000_123;
   const commands = [{ command: 'story', description: 'Viết kịch bản' }];
@@ -106,12 +124,30 @@ test('sends a checked MP4 snapshot as a multipart upload', async () => {
   assert.ok(call.body instanceof FormData);
   assert.equal(call.headers, undefined);
   assert.equal(call.body.get('chat_id'), '17');
+  assert.equal(call.body.has('caption'), false);
   const video = call.body.get('video');
   assert.equal(video.type, 'video/mp4');
   assert.equal(video.name, 'video.mp4');
   assert.equal(await video.text(), 'fake-video');
   await assert.rejects(api.sendVideo(17, new Blob([], { type: 'video/mp4' })), { status: 413 });
   await assert.rejects(api.sendVideo(17, '/tmp/final.mp4'), { status: 0 });
+});
+
+test('video uploads can identify a job using an optional plain text caption', async () => {
+  const file = new Blob(['fake-video'], { type: 'video/mp4' });
+  const uploads = [];
+  const api = bot(async (_url, { body }) => {
+    uploads.push(body);
+    return ok({ message_id: 23 });
+  });
+  await api.sendVideo(17, file, undefined, 'Phim #12');
+  assert.equal(uploads[0].get('caption'), 'Phim #12');
+  assert.equal(uploads[0].has('parse_mode'), false);
+  assert.equal(await uploads[0].get('video').text(), 'fake-video');
+  for (const caption of ['a'.repeat(1025), {}, 42]) {
+    await assert.rejects(api.sendVideo(17, file, undefined, caption), { status: 400 });
+  }
+  assert.equal(uploads.length, 1);
 });
 
 test('downloads the resolved Telegram file in order without exposing the token to redirects', async () => {

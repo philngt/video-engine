@@ -15,6 +15,13 @@ export function validModel(value) {
   return typeof value === 'string' && value !== 'default' && /^[a-zA-Z0-9][\w.-]{0,99}$/.test(value);
 }
 
+function positiveLimit(env, name, fallback, max) {
+  const value = env[name];
+  if (value === undefined || value === '') return fallback;
+  if (typeof value !== 'string' || !/^[1-9]\d*$/.test(value) || Number(value) > max) throw new Error(name);
+  return Number(value);
+}
+
 const localCli = fileURLToPath(new URL('./.codex-cli/', import.meta.url));
 
 // npm scripts and systemd need the same launcher, even with different PATHs.
@@ -51,5 +58,10 @@ export function configFromEnv(env = process.env) {
   const dir = resolve(env.BOT_DATA_DIR || join(homedir(), '.local', 'state', 'video-engine'));
   const dataDir = join(dir, token.split(':')[0] + '-' + owner);
   const voiceDir = video === 'true' ? voicePaths(undefined, env).root : undefined;
-  return { token, owner, bin, model, models, reviewModel, quality, dataDir, video: video === 'true', voiceDir };
+  return {
+    token, owner, bin, model, models, reviewModel, quality, dataDir, video: video === 'true', voiceDir,
+    videoWorkers: positiveLimit(env, 'VIDEO_WORKERS', 1, 4),
+    videoQueueLimit: positiveLimit(env, 'VIDEO_QUEUE_LIMIT', 4, 50),
+    chatQueueLimit: positiveLimit(env, 'CHAT_QUEUE_LIMIT', 4, 50),
+  };
 }

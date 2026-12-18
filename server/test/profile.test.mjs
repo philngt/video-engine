@@ -8,15 +8,16 @@ import { createBot } from '../bot.mjs';
 import { allowStill, qualityFromEnv, videoProfile } from '../profile.mjs';
 import { openState } from '../state.mjs';
 
-test('default voice is independent of chat language and a waiver only applies to a single brief', () => {
+test('2.5D and light teasing stay the defaults across languages and narration opt-outs', () => {
   const expected = {
+    visual: { style: '2.5D' }, tone: 'light-teasing',
     voice: { engine: 'VieNeu-TTS', preset: 'Adam' },
     language: 'follow-chat', requireNarration: true,
   };
   assert.deepEqual(videoProfile(), expected);
   for (const text of ['--silent Một chiếc lá', 'KHÔNG LỜI: Một chiếc lá',
     'Một chiếc lá, không cần giọng đọc.', 'A leaf, no narration']) {
-    assert.equal(videoProfile(text).requireNarration, false);
+    assert.deepEqual(videoProfile(text), { ...expected, requireNarration: false });
   }
   for (const text of ['Tính hỏi “Ủa, không cần giọng đọc?”', 'Make a film about “--silent”',
     'Một bản nhạc không lời, thêm lời kể', 'He said “hello, no narration”', '同じ話でお願い']) {

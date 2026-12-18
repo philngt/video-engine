@@ -48,7 +48,7 @@ Nếu chưa đăng nhập, chạy `./.codex-cli/node_modules/.bin/codex login` k
 
 ## Nạp menu lệnh
 
-Mỗi lần khởi động, server đăng ký tám lệnh và nút **Menu** cho chat riêng của `TELEGRAM_OWNER_ID` rồi đọc lại kết quả qua Telegram. Các nhóm, người dùng khác và menu mặc định trên BotFather giữ nguyên cấu hình. Nếu bot chưa từng được nhắn tin, hãy mở chat riêng và gửi `/start`. Lệnh này cũng nạp lại menu. Bot vẫn nhận lệnh gõ tay nếu Telegram tạm thời từ chối cập nhật.
+Mỗi lần khởi động, server đăng ký mười lệnh và nút **Menu** cho chat riêng của `TELEGRAM_OWNER_ID` rồi đọc lại kết quả qua Telegram. Các nhóm, người dùng khác và menu mặc định trên BotFather giữ nguyên cấu hình. Nếu bot chưa từng được nhắn tin, hãy mở chat riêng và gửi `/start`. Lệnh này cũng nạp lại menu. Bot vẫn nhận lệnh gõ tay nếu Telegram tạm thời từ chối cập nhật.
 
 Có thể đồng bộ riêng trong thư mục `server` khi chưa đăng nhập Codex hoặc đang chạy một tiến trình bot khác dùng cùng cấu hình.
 
@@ -67,12 +67,44 @@ Lệnh trên chỉ gọi API menu, không lấy tin nhắn và không khởi ch�
 | `/video Dựng theo kịch bản trên, người que, giọng Adam` | Khi đã bật, tạo dự án riêng, chạy mã và gửi MP4 |
 | `/model` | Xem và chọn model bằng các nút Telegram |
 | `/model <mã>` hoặc `/model default` | Chọn bằng mã hoặc khôi phục mặc định |
+| `/queue` | Xem từng mã, thứ tự chờ, bước đang thực hiện, model, thời gian chạy và các việc gần đây |
+| `/cancel 12` | Chỉ hủy việc #12, kể cả khi đang chờ |
+| `/retry 12` | Đưa việc #12 đã lỗi, bị hủy hoặc gián đoạn trở lại hàng chờ với mã mới |
 | `/status` | Xem việc hiện tại, model đang chạy, model cho yêu cầu mới, số việc chờ và chế độ dựng |
-| `/cancel` | Dừng việc đang chạy và bỏ hàng chờ, giữ hội thoại |
-| `/new` | Dừng việc, bỏ hàng chờ, xóa lịch sử cục bộ đang dùng |
+| `/cancel` | Hủy mọi việc đang chạy và chờ ở cả hai hàng, giữ hội thoại |
+| `/new` | Hủy hết, xóa lịch sử và danh sách việc có thể thử lại, giữ model đã chọn |
 | `/start` hoặc `/help` | Xem cách dùng. Riêng `/start` còn đồng bộ lại menu |
 
 Bot chỉ xử lý tin trực tiếp từ chủ tài khoản trong đúng cuộc trò chuyện riêng. Bot bỏ qua nhóm, bài chuyển tiếp và bot khác. Lệnh điều khiển được nhận cả khi đang chờ Codex.
+
+## Hàng chờ và tiến độ
+
+Mỗi bot chạy trong một tiến trình. Tin nhắn và `/story` được xử lý lần lượt để giữ mạch trò chuyện. Hàng video độc lập nên bạn có thể nhắn tiếp khi một phim đang dựng. Mỗi việc có mã số riêng. Khi phải chờ, bot báo mã và vị trí lúc tiếp nhận. Nếu có nhiều luồng dựng, phim hoàn thành trước được gửi trước, kèm mã trên video.
+
+- Gửi `/queue` để xem bước hiện tại của mỗi việc, gồm xử lý ảnh, dựng nháp, kiểm tra, duyệt, sửa, dựng bản cuối và gửi. Hiện bước thực tế thay vì đoán phần trăm. Số giây tính từ lúc bắt đầu xử lý.
+- Trong lúc làm việc bot gửi tín hiệu Telegram đang nhập. Khi có một hoặc nhiều phim đang tải lên, bot ưu tiên tín hiệu tải video. Các luồng dùng chung một nhịp báo. Nếu Telegram giới hạn tần suất, tín hiệu có thể tạm ngắt, công việc vẫn tiếp tục.
+- Trong từng hàng, việc sẵn sàng trước được lấy theo thứ tự gửi. Phim dùng lịch sử tại lúc xếp hàng. Với yêu cầu như `/video Dựng theo kịch bản trên` lúc `/story` đang viết, bot chờ kịch bản rồi mới dựng. Phim độc lập có thể chạy trong lúc đó. Nếu kịch bản bị gián đoạn, hoàn thành lại kịch bản trước khi thử lại phim.
+- `/cancel 12` và `/cancel #12` đều hủy riêng việc số 12. Chỉ dùng `/cancel` khi cần dừng tất cả. Hủy không thu hồi video đã gửi.
+- `/retry 12` tạo lượt mới ở cuối hàng, dùng lại đề bài, model và mã ảnh nếu còn. Với việc đã khởi chạy, bot dùng lại ngữ cảnh ban đầu. Mỗi mã chỉ được chạy lại một lần. Nếu tiếp tục lỗi, dùng mã mới. Không chạy lại việc đang chờ, đang chạy hoặc đã gửi phim thành công. Nếu model bị gỡ hoặc ảnh không còn tải được, hãy gửi yêu cầu mới.
+- Khi khởi động lại, bot tiếp tục việc đang chờ. Việc chạy dở chuyển sang trạng thái gián đoạn để bạn chủ động thử lại. Hãy xem phim đã đến hay chưa trước khi thử lại nếu mất kết nối lúc gửi. Danh sách gần đây giữ tối đa 20 việc kết thúc. Bản 0.5 chuyển hàng cũ sang hai hàng khi đọc `session.json`. Việc đang chạy từ bản 0.4 chỉ có tên loại trong dữ liệu cũ nên cần gửi lại đề bài.
+
+Tuỳ chọn trong `.env` dùng sau khi khởi động lại tiến trình
+
+| Biến | Mặc định | Giới hạn |
+| --- | --- | --- |
+| `VIDEO_WORKERS` | 1 | 1–4 video chạy đồng thời |
+| `VIDEO_QUEUE_LIMIT` | 4 | 1–50 video chờ, không tính việc đang chạy |
+| `CHAT_QUEUE_LIMIT` | 4 | 1–50 việc chat hoặc viết kịch bản chờ, ngoài một việc đang chạy |
+
+Ví dụ cấu hình hai phim đồng thời và tám phim chờ khi máy có đủ tài nguyên
+
+```dotenv
+VIDEO_WORKERS=2
+VIDEO_QUEUE_LIMIT=8
+CHAT_QUEUE_LIMIT=4
+```
+
+Tăng số luồng dựng sẽ dùng thêm RAM, CPU, ổ đĩa và hạn mức Codex cùng lúc. Nên theo dõi tài nguyên của VPS khi tăng dần. Giữ một tiến trình đọc Telegram cho mỗi token.
 
 ## Dựng phim từ ảnh
 
@@ -88,7 +120,11 @@ Mỗi yêu cầu nhận một ảnh hoặc một tệp ảnh JPEG, PNG hay WebP 
 
 Khi đến lượt, bot dùng [getFile](https://core.telegram.org/bots/api#getfile) tải ảnh rồi dùng FFmpeg chuyển thành PNG, cạnh dài tối đa 2400 px. Ảnh được đưa cho model qua `codex exec --image`. Chỉ gửi nội dung mà bạn đồng ý cho model xử lý. Chữ trong ảnh là tư liệu. Agent được hướng dẫn bỏ thông tin riêng tư thừa và báo khi không đọc được ảnh. Tên tệp, đường dẫn tải, token và mã ảnh Telegram không được đưa cho agent.
 
-Hàng chờ lưu tạm `file_id` cho tác vụ. Bot xóa `reference.png` khi kết thúc, kể cả khi hủy hoặc gặp lỗi trong quá trình xử lý. Khi máy bị tắt đột ngột, cần kiểm tra lại thư mục phim. Lịch sử vẫn giữ đề bài và lời trả lời. Các chi tiết từ ảnh có thể xuất hiện trong hồ sơ, mã, phim hoặc câu trả lời. Xóa tệp tham chiếu không xóa những dữ liệu này hay ảnh trên Telegram.
+Bot giữ `file_id` trong hàng chờ, việc đang chạy và bản ghi còn có thể thử lại. Bot bỏ mã ảnh khỏi bản ghi cũ sau khi chuyển sang lượt mới hoặc gửi phim thành công. Bot xóa `reference.png` khi kết thúc, kể cả khi hủy hoặc gặp lỗi trong quá trình xử lý. Khi máy bị tắt đột ngột, cần kiểm tra lại thư mục phim. Lịch sử vẫn giữ đề bài và lời trả lời. Các chi tiết từ ảnh có thể xuất hiện trong hồ sơ, mã, phim hoặc câu trả lời. Xóa tệp tham chiếu không xóa những dữ liệu này hay ảnh trên Telegram.
+
+## Phong cách mặc định
+
+`/story` và `/video` dùng hoạt hình 2.5D với các lớp cảnh gần xa, bóng tiếp xúc, cử động nhân vật và máy quay nhẹ. Có thể thêm một câu chốt cà khịa tình huống nếu phù hợp. Với đề bài nghiêm túc, bỏ phần trêu đùa. Ưu tiên yêu cầu riêng, ví dụ `/video Kể bằng giọng trang trọng` hoặc `/video Dựng cảnh 3D bằng Three.js`.
 
 ## Giọng và ngôn ngữ
 
@@ -122,6 +158,10 @@ npm run setup:voice
 Lệnh tạo môi trường Python riêng, cài các thư viện, tải khoảng 211 MB trọng số, xác minh SHA-256 rồi thử giọng Adam bằng hai câu Việt và Anh ngoại tuyến. Chạy lại sẽ dùng bản đã cài nếu thử giọng thành công. Lúc dựng phim bot không tự tải gói hay trọng số.
 
 3. Chạy `npm run check:video` để thử giải mã và trích khung hình. Đặt `VIDEO_ENABLED=true` trong `.env`, chạy `npm run check` rồi khởi động lại bot. Nếu dùng dịch vụ mẫu, chạy `systemctl --user restart video-engine-bot`. Gửi thử `/video Làm phim 5 giây, một chiếc lá rơi và có lời kể`.
+
+### Nâng cấp từ 0.4.x
+
+Đợi phim đang dựng hoàn tất nếu muốn giữ kết quả. Trong `~/video-engine/server`, chạy `git pull --ff-only`, điều chỉnh các biến hàng chờ nếu cần và khởi động lại bot. Với dịch vụ mẫu, chạy `systemctl --user restart video-engine-bot`. Bot tự đồng bộ menu khi khởi động. Có thể nhắn `/start` để đồng bộ lại. Không cần cài lại Adam hoặc Three.js cho bản này.
 
 ### Nâng cấp từ 0.3.2
 
@@ -190,8 +230,8 @@ Bot chỉ gửi tệp thường `final.mp4` có video H.264, tối đa 50.000.00
 ## Dữ liệu và vận hành
 
 - `CODEX_BIN` có thể là đường dẫn tuyệt đối đến CLI, mặc định dùng [CLI riêng đã xác minh](#sửa-lỗi-khởi-chạy-codex) nếu có, sau đó mới tìm qua PATH. Để tạo câu trả lời, server chạy `codex exec --ephemeral --ignore-user-config`, tắt việc tự đọc AGENTS.md trong thư mục tạm, không bật MCP từ cấu hình cá nhân, chỉ nhận câu trả lời cuối qua `-o`. Token bot không được truyền trong môi trường con.
-- `BOT_DATA_DIR` mặc định là `~/.local/state/video-engine`. Mỗi cặp bot và chủ có thư mục riêng. `session.json` lưu dạng văn bản sáu lượt hoàn tất gần nhất, việc chờ, trạng thái và mốc cập nhật. Dữ liệu phim được giữ tới khi chủ máy dọn thủ công. `/new` không xóa phim hay tin đã gửi trên Telegram.
-- Mỗi lúc chạy một việc, tối đa bốn việc chờ. Hết hạn sau 3 phút cho văn bản hoặc mặc định 90 phút cho video. Sau khi khởi động lại, bot tiếp tục việc đang chờ, báo việc đã chạy bị gián đoạn và tránh tự chạy lại việc đó. Nếu mất mạng đúng lúc gửi, bot có thể không xác nhận được kết quả. Giới hạn câu trả lời là 12.000 ký tự, chia nhỏ khi cần.
+- `BOT_DATA_DIR` mặc định là `~/.local/state/video-engine`. Mỗi cặp bot và chủ có thư mục riêng. `session.json` lưu dạng văn bản sáu lượt hoàn tất gần nhất theo thứ tự yêu cầu, thông tin hàng chờ, ngữ cảnh của tác vụ, dữ liệu cần cho thử lại và mốc cập nhật. Dữ liệu phim được giữ tới khi chủ máy dọn thủ công. `/new` không xóa phim hay tin đã gửi trên Telegram.
+- Mặc định chạy một việc văn bản và một phim đồng thời, mỗi hàng chờ thêm tối đa bốn việc. Hết hạn sau 3 phút cho văn bản hoặc mặc định 90 phút cho video. Sau khi khởi động lại, bot tiếp tục việc đang chờ, báo việc đã chạy bị gián đoạn và tránh tự chạy lại việc đó. Nếu mất mạng đúng lúc gửi, bot có thể không xác nhận được kết quả. Giới hạn câu trả lời là 12.000 ký tự, chia nhỏ khi cần.
 - Để chạy nền bằng systemd của người dùng, đặt repo ở `~/video-engine` hoặc sửa `WorkingDirectory` trong [video-engine-bot.service](video-engine-bot.service). Kiểm tra PATH của Node và Codex, dừng bản đang chạy ở terminal rồi thực hiện các lệnh sau từ thư mục `server`.
 
 ```bash

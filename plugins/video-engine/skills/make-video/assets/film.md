@@ -4,7 +4,7 @@
 
 - Yêu cầu và đầu ra
 - Ngôn ngữ lời kể (BCP 47), lý do chọn, bộ đọc và giọng thực tế, hoặc yêu cầu không lời
-- Người xem và điều cần nhớ
+- Người xem, điều cần nhớ và sắc thái lời kể phù hợp
 - Nguồn đã kiểm tra, chi tiết minh họa và giả định
 - Định dạng cần giao, ràng buộc và điều người xem cần nhận ra khi tắt tiếng
 
@@ -14,7 +14,7 @@ Ghi câu hỏi mở đầu, lựa chọn làm thay đổi diễn biến và hìn
 
 ## Đạo diễn
 
-Ghi phong cách, dấu hiệu nhận diện nhân vật và cảnh khó nhất. Mô tả điểm nhìn, hành động, phản ứng, bằng chứng về kết quả và cách nối cảnh. Gắn âm thanh với sự kiện khi có. Với cảnh khó, dùng phiếu cảnh hoặc ghi ngay tại đây.
+Ghi phong cách, dấu hiệu nhận diện nhân vật và cảnh khó nhất. Với 2.5D, mô tả lớp nào ở gần, lớp nào ở xa và chi tiết cần thấy rõ khi chúng chồng lên nhau. Mô tả điểm nhìn, hành động, phản ứng, bằng chứng về kết quả và cách nối cảnh. Gắn âm thanh với sự kiện khi có. Với cảnh khó, dùng phiếu cảnh hoặc ghi ngay tại đây.
 
 ## Cách dựng
 

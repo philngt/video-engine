@@ -97,7 +97,7 @@ test('polling through a CLI process and back to Telegram, including a real MP4',
   const control = new AbortController();
   const { signal } = control;
   const offsets = [], sent = [], registrations = [];
-  const videos = [];
+  const videos = [], actions = [];
   let keyboard;
   const update = (id, text) => ({ update_id: id, message: {
     chat: { type: 'private', id: 9876 }, from: { id: 9876, is_bot: false }, text,
@@ -120,7 +120,12 @@ test('polling through a CLI process and back to Telegram, including a real MP4',
       if (offsets.length === 2) return result([update(11, '/video theo kịch bản trên')]);
       return new Promise((_, reject) => init.signal.addEventListener('abort', () => reject(new Error())));
     }
+    if (url.endsWith('/sendChatAction')) {
+      actions.push(JSON.parse(init.body).action);
+      return result(true);
+    }
     if (url.endsWith('/sendVideo')) {
+      assert.equal(init.body.get('caption'), 'Video #2');
       const file = init.body.get('video');
       videos.push([init.body.get('chat_id'), file.type, Buffer.from(await file.arrayBuffer()).toString('ascii', 4, 8)]);
     } else if (url.endsWith('/sendMessage')) {
@@ -139,21 +144,25 @@ test('polling through a CLI process and back to Telegram, including a real MP4',
   assert.equal(registrations.length, 1);
   assert.deepEqual(registrations[0].scope, { type: 'chat', chat_id: 9876 });
   assert.deepEqual(registrations[0].commands.map(c => c.command),
-    ['story', 'video', 'model', 'status', 'cancel', 'new', 'help', 'start']);
+    ['story', 'video', 'model', 'queue', 'status', 'cancel', 'retry', 'new', 'help', 'start']);
   assert.deepEqual(keyboard.flat().map(b => b.text), ['/model first', '/model picked', '/model default']);
   assert.ok(sent.every(([id]) => id === 9876));
   assert.doesNotMatch(JSON.stringify(sent), /Bản nháp riêng|Mẫu thử chuyển động/);
   assert.match(sent[1][1], /picked/);
   sent.splice(0, 2);
-  assert.deepEqual(sent[0], [9876, 'Đã viết phim mưa, làm bằng tiếng Anh']);
-  assert.match(sent[1][1], /^Đang dựng film-/);
+  assert.ok(actions.includes('typing') && actions.includes('upload_video'));
+  assert.match(sent[0][1], /Video #2.*kịch bản #1/);
+  assert.deepEqual(sent[1], [9876, 'Đã viết phim mưa, làm bằng tiếng Anh']);
+  assert.match(sent[2][1], /^Đang dựng film-.*#2/);
   assert.deepEqual(sent.at(-1), [9876, 'Đã dựng xong']);
   assert.deepEqual(videos, [['9876', 'video/mp4', 'ftyp']]);
   const state = JSON.parse(await readFile(join(config.dataDir, 'session.json'), 'utf8'));
   assert.equal(state.offset, 12);
   assert.equal(state.history.length, 2);
-  assert.deepEqual(state.history.at(-1), { user: 'theo kịch bản trên', assistant: 'Đã dựng xong' });
-  assert.equal(state.current, null);
+  assert.deepEqual(state.history.at(-1), { id: 2, user: 'theo kịch bản trên', assistant: 'Đã dựng xong' });
+  assert.deepEqual(state.running, []);
+  assert.deepEqual(state.queues, { video: [], chat: [] });
+  assert.deepEqual(state.recent.map(item => item.status), ['done', 'done']);
 });
 
 test('setup identifies only a matching private challenge and never auto-enrolls', async () => {

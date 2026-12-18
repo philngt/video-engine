@@ -42,7 +42,7 @@ export async function preflight(config, api, signal) {
   return me.username;
 }
 
-// Leave polling responsive to /cancel while a separate, serial worker calls Codex.
+// Leave polling responsive to /cancel while chat and video workers call Codex.
 export async function listen({ config, api, username, signal, agent, log = console.warn }) {
   const shutdown = new AbortController();
   const stop = AbortSignal.any([signal, shutdown.signal]);

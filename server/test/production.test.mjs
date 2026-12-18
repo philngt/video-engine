@@ -49,10 +49,46 @@ async function setup(t) {
   return { job, args, output, good, controller };
 }
 
+test('report live stages in order without sending extra progress notices', options, async t => {
+  const { job, args, output } = await setup(t);
+  const stages = [], notices = [];
+  await produceVideo(job, {
+    ...args,
+    onStage: label => stages.push(label),
+    progress: text => notices.push(text),
+    agent: async ({ mode, phase }) => {
+      const action = mode === 'review' ? 'duyệt hình ' : 'dựng ';
+      assert.equal(stages.at(-1), action + (phase === 'draft' ? 'bản nháp' : 'bản cuối'));
+      return mode === 'review' ? pass : output(phase);
+    },
+  });
+  assert.deepEqual(stages, [
+    'chuẩn bị công cụ',
+    'dựng bản nháp', 'kiểm tra kỹ thuật bản nháp', 'duyệt hình bản nháp',
+    'dựng bản cuối', 'kiểm tra kỹ thuật bản cuối', 'duyệt hình bản cuối',
+  ]);
+  assert.deepEqual(notices, ['Bản nháp đã qua kiểm tra. Đang dựng bản cuối.']);
+});
+
+test('a cancellation at the review boundary does not start another agent', options, async t => {
+  const { job, args, output, controller } = await setup(t);
+  const modes = [];
+  await assert.rejects(produceVideo(job, {
+    ...args,
+    onStage(label) { if (label === 'duyệt hình bản nháp') controller.abort(); },
+    agent({ mode, phase }) {
+      modes.push(mode);
+      return mode === 'review' ? pass : output(phase);
+    },
+  }), { name: 'AbortError' });
+  assert.deepEqual(modes, ['video']);
+});
+
 test('technical repair, independent review, final repair and exact upload snapshot', options, async t => {
   const { job, args, output, good } = await setup(t);
   const bad = movie('color=black:s=256x144:r=24:d=1');
-  const sequence = [];
+  const sequence = [], stages = [];
+  args.onStage = label => stages.push(label);
   const result = await produceVideo(job, { ...args, reviewModel: 'viewer', agent: async call => {
     const { mode, phase, model, feedback } = call;
     sequence.push(mode === 'review' ? 'check' : phase);
@@ -78,6 +114,12 @@ test('technical repair, independent review, final repair and exact upload snapsh
     return output(phase);
   } });
   assert.deepEqual(sequence, ['draft', 'draft', 'check', 'final', 'check', 'final', 'check']);
+  assert.deepEqual(stages, [
+    'chuẩn bị công cụ', 'dựng bản nháp', 'kiểm tra kỹ thuật bản nháp',
+    'sửa bản nháp lần 1', 'kiểm tra kỹ thuật bản nháp', 'duyệt hình bản nháp',
+    'dựng bản cuối', 'kiểm tra kỹ thuật bản cuối', 'duyệt hình bản cuối',
+    'sửa bản cuối lần 1', 'kiểm tra kỹ thuật bản cuối', 'duyệt hình bản cuối',
+  ]);
   assert.equal(result.answer, 'final');
   assert.deepEqual(Buffer.from(await result.clip.arrayBuffer()), good);
   const report = JSON.parse(await readFile(join(job.jobDir, 'qa-final-2.json'), 'utf8'));

@@ -5,7 +5,7 @@ description: Create, revise or review animated explainers and walkthroughs from 
 
 # Dựng phim theo đề bài
 
-Chọn đúng phạm vi. Chỉ mở hướng dẫn của bước đang làm và các nhánh liên quan. Đường dẫn bên dưới tính từ tệp này. Yêu cầu cụ thể của người dùng được ưu tiên. Khi dựng qua [Telegram](references/contracts/telegram-render.md), đọc hướng dẫn của lượt hiện tại và dừng đúng bước được giao. Khi sửa hoặc hoàn thiện, mở lại `film.md` và mã của cảnh liên quan.
+Chọn đúng phạm vi. Chỉ mở hướng dẫn của bước đang làm và các nhánh liên quan. Đường dẫn bên dưới tính từ tệp này. Yêu cầu cụ thể của người dùng được ưu tiên. Với đề bài mở, mặc định dựng hoạt hình 2.5D, kể chuyện có chút cà khịa nhẹ nếu hợp ngữ cảnh. Khi dựng qua [Telegram](references/contracts/telegram-render.md), đọc hướng dẫn của lượt hiện tại và dừng đúng bước được giao. Khi sửa hoặc hoàn thiện, mở lại `film.md` và mã của cảnh liên quan.
 
 - **Chỉ góp ý phim** — Xem và nghe phần truy cập được, đọc [góc nhìn khán giả](references/contracts/audience-review.md) và [dấu hiệu trình chiếu](references/contracts/anti-slideshow.md). Nêu bằng chứng và giới hạn, trả nhận xét rồi dừng. Không tạo dự án.
 - **Sửa một phần** — Tìm lại hồ sơ và mã của phim. Xác định điều phải giữ, vào bước liên quan rồi kiểm tra lại các phần chịu ảnh hưởng.

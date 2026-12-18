@@ -1,0 +1,48 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { commands, helpText, menuMatches, syncMenu } from '../commands.mjs';
+import { configFromEnv } from '../config.mjs';
+
+const env = { TELEGRAM_BOT_TOKEN: '123:' + 'x'.repeat(32), TELEGRAM_OWNER_ID: '42' };
+
+test('queue capacities are independent of video worker count', () => {
+  for (const [key, field, fallback, max] of [
+    ['VIDEO_WORKERS', 'videoWorkers', 1, 4],
+    ['VIDEO_QUEUE_LIMIT', 'videoQueueLimit', 4, 50],
+    ['CHAT_QUEUE_LIMIT', 'chatQueueLimit', 4, 50],
+  ]) {
+    for (const value of [undefined, '']) {
+      assert.equal(configFromEnv({ ...env, [key]: value })[field], fallback);
+    }
+    for (const value of [1, max]) {
+      assert.equal(configFromEnv({ ...env, [key]: String(value) })[field], value);
+    }
+    for (const value of [null, '0', '-1', '+1', '1.5', '01', '1e0', ' 2', '2 ', String(max + 1)]) {
+      assert.throws(() => configFromEnv({ ...env, [key]: value }), { message: key });
+    }
+  }
+  const config = configFromEnv({ ...env, VIDEO_WORKERS: '2', VIDEO_QUEUE_LIMIT: '20', CHAT_QUEUE_LIMIT: '8' });
+  assert.deepEqual([config.videoWorkers, config.videoQueueLimit, config.chatQueueLimit], [2, 20, 8]);
+});
+
+test('the owner menu and help include both queue controls with or without rendering', async () => {
+  for (const video of [false, true]) {
+    let registered = commands(video).filter(c => !['queue', 'retry'].includes(c.command));
+    const config = { owner: 42, video };
+    const api = {
+      setMyCommands(owner, items) { assert.equal(owner, 42); registered = items; },
+      setChatMenuButton(owner) { assert.equal(owner, 42); },
+      getMyCommands(owner) { assert.equal(owner, 42); return registered; },
+      getChatMenuButton() { return { type: 'commands' }; },
+    };
+    assert.equal(await menuMatches(api, config), false);
+    await syncMenu(api, config);
+    assert.deepEqual(registered.map(item => item.command),
+      ['story', 'video', 'model', 'queue', 'status', 'cancel', 'retry', 'new', 'help', 'start']);
+    assert.equal(await menuMatches(api, config), true);
+    const help = helpText(video);
+    for (const item of registered) assert.ok(help.includes('/' + item.command));
+    assert.match(help, /\/cancel 12.*hủy tất cả/);
+    assert.match(help, /\/retry 12/);
+  }
+});
