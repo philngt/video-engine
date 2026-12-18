@@ -74,7 +74,8 @@ test('jobs run in order and only six completed turns survive a restart', async t
   await next.send('duplicate', {}, 7);
   await next.send('8');
   await next.idle();
-  assert.deepEqual(messages, Array.from({ length: 8 }, (_, i) => 'OK ' + (i + 1)));
+  assert.match(messages.join(' '), /Chat #2.*vị trí 1.*Chat #3.*vị trí 2/);
+  assert.deepEqual(messages.filter(text => text.startsWith('OK ')), Array.from({ length: 8 }, (_, i) => 'OK ' + (i + 1)));
   assert.deepEqual(calls[1].history, [{ user: '1', assistant: 'OK 1' }]);
   assert.deepEqual(calls.at(-1).history.map(turn => turn.user), ['2', '3', '4', '5', '6', '7']);
 });
@@ -333,10 +334,12 @@ test('queued images hold only an id; cancellation interrupts downloads and faile
     started.resolve(signal);
     return new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason)));
   };
-  await bot.send('busy');
+  await bot.send('/video busy');
   await bot.send(undefined, { photo, caption: '/video joke' });
-  assert.deepEqual(bot.state.data.queue, [{ mode: 'video', text: 'joke', fileId: 'full', model: '' }]);
-  gate.resolve('ok');
+  assert.deepEqual(bot.state.data.queues.video, [{
+    id: 2, mode: 'video', text: 'joke', fileId: 'full', model: '', context: [],
+  }]);
+  gate.resolve('VOICE_UNSUPPORTED');
   const pending = await started.promise;
   await bot.send('/cancel');
   await bot.idle();
@@ -350,5 +353,16 @@ test('queued images hold only an id; cancellation interrupts downloads and faile
   await bot.idle();
   assert.match(messages.at(-1), /xử lý được ảnh/);
   assert.equal(calls.length, 1);
-  assert.doesNotMatch([...messages, ...logs, JSON.stringify(bot.state.data)].join(' '), /secret-url|full/);
+  // Only the retry record needs a Telegram file_id. Never expose it or store the download URL.
+  assert.equal(bot.state.data.recent[0].fileId, 'full');
+  assert.doesNotMatch([...messages, ...logs].join(' '), /secret-url|full/);
+  assert.doesNotMatch(JSON.stringify(bot.state.data), /secret-url/);
+  const ids = [];
+  api.downloadImage = id => { ids.push(id); throw new Error('not available'); };
+  await bot.send('/retry 2');
+  await bot.idle();
+  assert.deepEqual(ids, ['full']);
+  assert.equal(bot.state.data.recent.find(job => job.id === 2).fileId, undefined);
+  await bot.send('/new');
+  assert.doesNotMatch(JSON.stringify(bot.state.data), /full/);
 });

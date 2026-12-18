@@ -1,4 +1,6 @@
 {
+  "visual": { "style": "2.5D" },
+  "tone": "light-teasing",
   "voice": { "engine": "VieNeu-TTS", "preset": "Adam" },
   "language": "follow-chat",
   "requireNarration": true

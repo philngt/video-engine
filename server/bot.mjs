@@ -1,6 +1,8 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { chatActivity } from './activity.mjs';
+import { jobId, jobQueues } from './jobs.mjs';
 import { runAgent } from './agent.mjs';
 import { produceVideo } from './production.mjs';
 import { MAX_IMAGE_BYTES, splitMessage, validFileId } from './telegram.mjs';
@@ -89,8 +91,8 @@ export function createBot({ config, api, username, state, signal, agent = runAge
   const albums = new Set();
   let menuReady = false;
   let retryAt = 0;
-  let worker;
-  let current;
+  const activity = chatActivity(api, owner, signal);
+  const jobs = jobQueues({ config, state, signal, perform, activity, fatal, permitted: picker.permitted });
 
   async function registerMenu() {
     if (Date.now() < retryAt) return false;
@@ -108,6 +110,7 @@ export function createBot({ config, api, username, state, signal, agent = runAge
   async function say(text, cancel = signal) {
     for (const part of splitMessage(text)) {
       await send(() => api.sendMessage(owner, part, cancel), cancel);
+      activity.messageSent();
     }
   }
 
@@ -116,23 +119,37 @@ export function createBot({ config, api, username, state, signal, agent = runAge
     catch { if (!cancel.aborted) log('Không gửi được thông báo Telegram.'); }
   }
 
-  async function perform(task, cancel) {
+  async function perform(task, cancel, onStage) {
     const video = task.mode === 'video';
     const hasImage = video && Object.hasOwn(task, 'fileId');
     const model = task.model ?? picker.active();
-    if ((model || config.models?.length) && !picker.permitted(model)) return notice('Model của tác vụ đã bị gỡ. Chọn lại bằng /model.');
-    if (video && !config.video) return notice(unavailable);
+    const tag = '#' + task.id;
+    const failure = message => {
+      if (signal.aborted || cancel.aborted) return;
+      activity.set(task.id, null);
+      const hint = task.delivered ? 'Phim đã gửi.' : 'Dùng /retry ' + task.id + ' để thử lại.';
+      return notice(tag + ' · ' + message + ' ' + hint, AbortSignal.any([signal, cancel]));
+    };
+    if (task.missingStory) return failure('Chưa có kịch bản. Hãy viết lại bằng /story trước.');
+    if ((model || config.models?.length) && !picker.permitted(model)) return failure('Model của tác vụ đã bị gỡ. Chọn lại bằng /model.');
+    if (video && !config.video) return failure(unavailable);
     const quality = config.quality ?? qualityFromEnv();
     const deadline = AbortSignal.timeout(video ? quality.timeoutMinutes * 60_000 : 180_000);
     const request = AbortSignal.any([signal, cancel, deadline]);
-    const dir = await mkdtemp(join(dataDir, video ? 'film-' : 'chat-'));
-    const jobId = dir.slice(dataDir.length + 1);
+    let dir, folder;
     let stage = 'agent';
     try {
-      if (video) await notice('Đang dựng ' + jobId + '. Dùng /status hoặc /cancel.', request);
+      dir = await mkdtemp(join(dataDir, video ? 'film-' : 'chat-'));
+      folder = dir.slice(dataDir.length + 1);
+      request.throwIfAborted();
+      if (video) {
+        task.folder = folder;
+        await notice('Đang dựng ' + folder + ' · ' + tag + '. Xem /queue hoặc hủy bằng /cancel ' + task.id + '.', request);
+      }
       request.throwIfAborted();
       if (hasImage) {
         stage = 'image';
+        onStage('xử lý ảnh');
         const bytes = await api.downloadImage(task.fileId, request);
         request.throwIfAborted();
         await prepareImage(dir, bytes, request);
@@ -141,17 +158,17 @@ export function createBot({ config, api, username, state, signal, agent = runAge
       }
       const job = {
         bin, model, voiceDir: config.voiceDir, jobDir: dir, mode: task.mode, text: task.text,
-        hasImage, history: data.history, signal: request,
+        hasImage, history: task.context, signal: request,
       };
       const { answer, clip } = video ? await produceVideo(job, {
-        agent, quality, reviewModel: config.reviewModel, progress: text => notice(text, request),
+        agent, quality, reviewModel: config.reviewModel, onStage, progress: text => notice(tag + ' · ' + text, request),
       }) : { answer: await agent(job) };
       request.throwIfAborted();
       const reply = answer.length > 12000 ? answer.slice(0, 11990) + '…' : answer;
       if (video) {
         stage = 'video';
         if (hasImage && reply === 'IMAGE_UNSUPPORTED') {
-          return notice('Chưa đọc được nội dung ảnh. Gửi lại ảnh rõ hơn hoặc chọn /model có hỗ trợ hình ảnh.', request);
+          return failure('Chưa đọc được nội dung ảnh. Gửi lại ảnh rõ hơn hoặc chọn /model có hỗ trợ hình ảnh.');
         }
         if (reply === 'VOICE_UNAVAILABLE') {
           // Distinguish a missing installation from a failure inside the agent.
@@ -162,27 +179,31 @@ export function createBot({ config, api, username, state, signal, agent = runAge
             request.throwIfAborted();
             const reason = error.cause ? error.message : 'Không chạy được phép thử ngoại tuyến.';
             log('VieNeu-TTS ' + reason);
-            return notice('Không tạo được lời bằng VieNeu-TTS. ' + reason + ' Trong thư mục server, chạy npm run setup:voice bằng tài khoản chạy bot.', request);
+            return failure('Không tạo được lời bằng VieNeu-TTS. ' + reason + ' Trong thư mục server, chạy npm run setup:voice bằng tài khoản chạy bot.');
           }
-          return notice(videoProfile().voice.preset + ' đọc được trên máy chủ nhưng tác vụ ' + jobId +
-            ' chưa thu được lời. Chạy npm run check:voice -- --sandbox trong thư mục server để kiểm tra quyền của Codex.', request);
+          return failure(videoProfile().voice.preset + ' đọc được trên máy chủ nhưng tác vụ ' + folder +
+            ' chưa thu được lời. Chạy npm run check:voice -- --sandbox trong thư mục server để kiểm tra quyền của Codex.');
         }
         if (reply === 'VOICE_UNSUPPORTED') {
-          return notice('Giọng hoặc ngôn ngữ bạn chọn chưa được hỗ trợ trên máy chủ. Chọn giọng phù hợp hoặc cài thêm bộ đọc cho ngôn ngữ đó.', request);
+          return failure('Giọng hoặc ngôn ngữ bạn chọn chưa được hỗ trợ trên máy chủ. Chọn giọng phù hợp hoặc cài thêm bộ đọc cho ngôn ngữ đó.');
         }
         if (!clip) throw new Error('No reviewed film');
         stage = 'upload';
-        await send(() => api.sendVideo(owner, clip, request), request);
+        onStage('gửi video', 'upload_video');
+        await send(() => api.sendVideo(owner, clip, request, 'Video ' + tag), request);
+        task.delivered = true;
+        request.throwIfAborted();
       }
       stage = 'reply';
+      onStage('gửi phản hồi', null);
       await say(reply, request);
       request.throwIfAborted();
-      data.history = [...data.history, { user: task.text, assistant: reply }].slice(-6);
+      return reply;
     } catch (error) {
       if (signal.aborted || cancel.aborted) return;
       log('Tác vụ gặp lỗi ở bước ' + stage + '.');
-      if (deadline.aborted) return notice('Đã hết thời gian. Hãy thử lại với yêu cầu ngắn hơn.');
-      if (stage === 'image') return notice('Không tải hoặc xử lý được ảnh. ' + imageHint);
+      if (deadline.aborted) return failure('Đã hết thời gian. Hãy thử lại với yêu cầu ngắn hơn.');
+      if (stage === 'image') return failure('Không tải hoặc xử lý được ảnh. ' + imageHint);
       if (stage === 'video' || (video && String(error.code).startsWith('VIDEO_'))) {
         const why = error.code === 'VIDEO_TOO_LARGE' ? 'Video vượt giới hạn 50 MB.' :
           error.code === 'VIDEO_NARRATION' ? 'Chưa xác nhận được lời đọc. Kiểm tra narration.wav, tiếng trong MP4 và FFmpeg.' :
@@ -190,54 +211,25 @@ export function createBot({ config, api, username, state, signal, agent = runAge
           error.code === 'VIDEO_QUALITY' ? 'Hình chưa đạt sau các lượt kiểm tra. Xem qa-*.json và ảnh trích trên máy chủ.' :
           error.code === 'VIDEO_PLAN' ? 'Thiếu hồ sơ film.md để kiểm tra và dựng lại MP4.' :
           'Chưa có MP4 H.264 hợp lệ. Kiểm tra FFprobe và môi trường dựng phim.';
-        return notice(why + ' Thư mục trên máy chủ là ' + jobId + '.');
+        return failure(why + ' Thư mục trên máy chủ là ' + folder + '.');
       }
       if (stage === 'upload' || stage === 'reply') {
-        return notice('Chưa xác nhận gửi đủ kết quả.' + (video ? ' Kiểm tra ' + jobId + '.' : ''));
+        return failure('Chưa xác nhận gửi đủ kết quả.' + (video ? ' Kiểm tra ' + folder + '.' : ''));
       }
-      return notice('Codex chưa trả lời được. Hãy kiểm tra đăng nhập, model và kết nối trên máy chủ.' +
+      return failure('Codex chưa trả lời được. Hãy kiểm tra đăng nhập, model và kết nối trên máy chủ.' +
         (hasImage ? ' Dùng /model để chọn model hỗ trợ hình ảnh.' : ''));
     } finally {
-      if (hasImage) await rm(join(dir, 'reference.png'), { force: true })
-        .catch(() => log('Chưa xóa được ảnh tham chiếu của ' + jobId + '.'));
-      if (!video) await rm(dir, { recursive: true, force: true });
+      if (hasImage && dir) await rm(join(dir, 'reference.png'), { force: true })
+        .catch(() => log('Chưa xóa được ảnh tham chiếu của ' + folder + '.'));
+      if (!video && dir) await rm(dir, { recursive: true, force: true });
     }
-  }
-
-  async function drain() {
-    while (!signal.aborted && data.queue.length) {
-      const task = data.queue.shift();
-      data.current = task.mode;
-      data.currentModel = task.model ?? picker.active();
-      current = new AbortController();
-      save();
-      await perform(task, current.signal);
-      current = null;
-      if (signal.aborted) return;
-      data.current = null;
-      save();
-    }
-  }
-
-  function schedule() {
-    if (worker || signal.aborted || !data.queue.length) return;
-    worker = drain().then(() => {
-      worker = null;
-      schedule();
-    }, error => {
-      worker = null;
-      fatal(error);
-    });
   }
 
   async function start() {
     await registerMenu();
-    if (data.current) {
-      data.current = null;
-      save();
-      await notice('Tác vụ trước bị gián đoạn khi server dừng. Gửi lại nếu vẫn cần.');
-    }
-    schedule();
+    const recovery = jobs.recover();
+    if (recovery) await notice(recovery);
+    jobs.schedule();
   }
 
   async function accept(update) {
@@ -256,13 +248,17 @@ export function createBot({ config, api, username, state, signal, agent = runAge
       if (command === 'start' || (!menuReady && !['cancel', 'new', 'status'].includes(command))) {
         await registerMenu();
       }
-      if (command === 'new' || command === 'cancel') {
-        current?.abort();
-        data.queue = [];
+      if (command === 'queue') {
+        feedback = jobs.listing();
+      } else if (command === 'retry' || (command === 'cancel' && text)) {
+        const target = jobId(text);
+        if (!target) feedback = 'Dùng /' + command + ' <mã>. Xem mã trong /queue.';
+        else if (command === 'retry') feedback = jobs.retry(target);
+        else feedback = jobs.cancel(target) ? 'Đã hủy #' + target + '.' : 'Không tìm thấy việc đang chạy hoặc đang chờ #' + target + '.';
+      } else if (command === 'new' || command === 'cancel') {
+        jobs.cancel(undefined, command === 'new');
         delete data.brief;
         markup = { remove_keyboard: true };
-        data.current = null;
-        if (command === 'new') data.history = [];
         feedback = command === 'new' ? 'Đã mở hội thoại mới.' : 'Đã hủy các tác vụ.';
       } else if (command === 'model') {
         ({ text: feedback, markup } = await picker.choose(text));
@@ -270,13 +266,11 @@ export function createBot({ config, api, username, state, signal, agent = runAge
         feedback = helpText(config.video);
         if (!menuReady) feedback += '\nChưa nạp được menu. Bạn vẫn có thể gõ lệnh trực tiếp.';
       } else if (command === 'status') {
-        const status = data.current ? 'Đang ' + labels[data.current] + '.' : 'Đang rảnh.';
-        feedback = status + ' Đang chờ ' + data.queue.length + ' yêu cầu. Dựng phim ' +
-          (config.video ? 'đã bật.' : 'đang tắt.');
-        if (data.current) feedback += '\nĐang dùng ' + modelLabel(data.currentModel) + '.';
+        feedback = jobs.status();
         feedback += '\nYêu cầu mới dùng ' + modelLabel(picker.active()) + '.';
         if (config.video) {
           feedback += '\nPhim mặc định dùng giọng ' + videoProfile().voice.preset + ' và ngôn ngữ bạn đang chat.';
+          feedback += '\nHoạt hình ' + videoProfile().visual.style + ', cà khịa nhẹ nếu phù hợp.';
           feedback += '\nDuyệt hình bằng ' + (config.reviewModel || 'model dựng phim trong phiên riêng') + '.';
         }
       } else if (command === 'video' && !config.video) {
@@ -290,19 +284,17 @@ export function createBot({ config, api, username, state, signal, agent = runAge
         markup = { force_reply: true, input_field_placeholder: 'Nhập đề bài…' };
       } else if (!Object.hasOwn(labels, command) || (!text && !fileId) || text.length > 4096) {
         feedback = helpText(config.video);
-      } else if (data.queue.length >= 4) {
-        feedback = 'Hàng chờ đã đầy. Dùng /status hoặc /cancel.';
       } else {
         if (command !== 'chat') delete data.brief;
         const task = { mode: command, text, model: picker.active() };
         if (fileId) task.fileId = fileId;
-        data.queue.push(task);
+        feedback = jobs.enqueue(task);
       }
     }
     data.offset = id + 1;
     data.updatedAt = Date.now();
     save();
-    schedule();
+    jobs.schedule();
     if (!feedback) return;
     if (!markup) return notice(feedback);
     let sent;
@@ -312,11 +304,12 @@ export function createBot({ config, api, username, state, signal, agent = runAge
       if (!signal.aborted) log('Không gửi được tùy chọn Telegram.');
       return;
     }
+    activity.messageSent();
     if (askMode && Number.isSafeInteger(sent?.message_id)) {
       data.brief = { mode: askMode, id: sent.message_id };
       save();
     }
   }
 
-  return { start, accept, async idle() { while (worker) await worker; } };
+  return { start, accept, idle: jobs.idle };
 }

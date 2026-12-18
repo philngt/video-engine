@@ -45,7 +45,7 @@ function failure(status = 0, retryAfter, name = 'TelegramError') {
 }
 
 function validResult(method, result) {
-  if (method === 'setMyCommands' || method === 'setChatMenuButton') return result === true;
+  if (method === 'setMyCommands' || method === 'setChatMenuButton' || method === 'sendChatAction') return result === true;
   if (method === 'getUpdates' || method === 'getMyCommands') return Array.isArray(result);
   return result !== null && typeof result === 'object' && !Array.isArray(result);
 }
@@ -148,17 +148,23 @@ export function createTelegram(token, { fetchImpl = globalThis.fetch } = {}) {
     getUpdates: (offset, signal) => request('getUpdates', {
       offset, timeout: 25, allowed_updates: ['message'],
     }, signal, 40_000),
+    async sendChatAction(chatId, action, signal) {
+      if (action !== 'typing' && action !== 'upload_video') throw failure(400);
+      return request('sendChatAction', { chat_id: chatId, action }, signal, 4_000);
+    },
     sendMessage: (chatId, text, signal, replyMarkup) => request('sendMessage', {
       chat_id: chatId, text, link_preview_options: { is_disabled: true },
       reply_markup: replyMarkup,
     }, signal),
-    async sendVideo(chatId, video, signal) {
+    async sendVideo(chatId, video, signal, caption) {
       if (signal?.aborted) throw failure(0, undefined, 'AbortError');
       if (!(video instanceof Blob) || video.type !== 'video/mp4') throw failure();
       if (!video.size || video.size > 50_000_000) throw failure(413);
+      if (caption !== undefined && (typeof caption !== 'string' || caption.length > 1024)) throw failure(400);
       const form = new FormData();
       form.set('chat_id', String(chatId));
       form.set('video', video, 'video.mp4');
+      if (caption) form.set('caption', caption);
       return request('sendVideo', form, signal, 180_000);
     },
   };

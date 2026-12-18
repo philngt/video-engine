@@ -58,6 +58,11 @@ for (const mode of ['chat', 'story', 'video']) {
       assert.ok(!args.join(' ').includes(value));
     }
     assert.ok(!input.includes('test-secret'));
+    if (mode === 'story' || mode === 'video') {
+      assert.ok(input.includes('"visual":{"style":"2.5D"}'));
+      assert.ok(input.includes('"tone":"light-teasing"'));
+      assert.match(input, /cà khịa nhẹ/iu);
+    }
     if (mode === 'video') {
       assert.ok(!args.includes('--sandbox'));
       assert.ok(args.some(arg => arg.startsWith('default_permissions=')));

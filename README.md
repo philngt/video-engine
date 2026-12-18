@@ -33,7 +33,9 @@ Nếu chỉ muốn duyệt ý tưởng trước, hãy nói rõ “Dừng ở sto
 
 Gửi một ảnh có chú thích `/video Dựa vào đoạn chat trong ảnh, dựng một phim hài 30 giây` hoặc trả lời ảnh của bạn bằng `/video` kèm đề bài. Mặc định dùng giọng Adam. Có thể ghi “đọc bằng tiếng Anh” ngay trong chat. Xem [ví dụ với ảnh và lựa chọn ngôn ngữ](server/README.md#dựng-phim-từ-ảnh).
 
-Từ server 0.4, bot dựng bản nháp, đo chuyển động và chuyển bảng ảnh cho một phiên Codex riêng. Agent được sửa theo mốc lỗi. Bot kiểm tra lại bản cuối trước khi gửi. Mỗi phim đạt ngay dùng bốn lượt Codex. Xem [cách chọn model duyệt, chỉnh ngưỡng và giới hạn lượt sửa](server/README.md#duyệt-hình-và-sửa-cảnh).
+Từ server 0.5, bạn có thể tiếp tục trò chuyện và viết kịch bản trong lúc bot dựng phim. Xem [hai hàng chờ](server/README.md#hàng-chờ-và-tiến-độ) bằng `/queue`, hủy riêng bằng `/cancel 12` hoặc chạy lại việc lỗi bằng `/retry 12`. Bot duy trì tín hiệu đang nhập khi xử lý và chuyển sang đang tải video khi gửi phim.
+
+Bot dựng bản nháp, đo chuyển động và chuyển bảng ảnh cho một phiên Codex riêng. Agent được sửa theo mốc lỗi. Bot kiểm tra lại bản cuối trước khi gửi. Mỗi phim đạt ngay dùng bốn lượt Codex. Xem [cách chọn model duyệt, chỉnh ngưỡng và giới hạn lượt sửa](server/README.md#duyệt-hình-và-sửa-cảnh).
 
 Có thể cài [Three.js trên CPU](server/three/README.md) bằng `cd server && npm run setup:three` để dựng phối cảnh và vật thể ít mặt mà không cần GPU. Với đề bài cần biểu cảm 2D, agent vẫn có thể dùng Cairo hoặc công cụ khác. Bản cơ bản chạy trên Node.js nhánh 22 từ 22.22.0 hoặc Node.js từ 24.2.0, không cần gói npm bổ sung hay cổng mạng vào. Xem [cấu hình bot và cách chạy nền](server/README.md) để thiết lập token, ID chủ bot và quyền dựng phim.
 
@@ -91,7 +93,7 @@ Bạn có thể đọc [phiếu cảnh](plugins/video-engine/skills/make-video/a
 
 Mặc định agent tạo `projects/<id>/` trong thư mục làm việc. [Mẫu film.md](plugins/video-engine/skills/make-video/assets/film.md) giữ ngữ cảnh, diễn biến, lựa chọn kỹ thuật, lệnh chạy lại và kết quả kiểm tra. Mã nguồn, phụ thuộc và bản xuất thuộc về phim. Agent chọn cách tổ chức tệp theo độ phức tạp. Sau khi dựng, hãy dùng lệnh đã ghi trong hồ sơ của chính phim đó.
 
-Khi đề bài để mở, mặc định sử dụng hoạt hình người que, ít chữ, [giọng Adam và ngôn ngữ theo cuộc trò chuyện](plugins/video-engine/skills/make-video/assets/default-profile.json) và MP4 ngang Full HD 30 fps. Yêu cầu cụ thể được ưu tiên. Agent có thể thay công cụ, tỷ lệ khung hình, cách vẽ hoặc bỏ lời đọc theo đề bài.
+Khi đề bài để mở, mặc định sử dụng hoạt hình người que 2.5D, ít chữ, [giọng Adam và ngôn ngữ theo cuộc trò chuyện](plugins/video-engine/skills/make-video/assets/default-profile.json) và MP4 ngang Full HD 30 fps. Thêm chút cà khịa tình huống bằng diễn xuất hoặc câu chốt khi phù hợp. Giữ giọng nghiêm túc với chủ đề nhạy cảm. Yêu cầu cụ thể được ưu tiên. Agent có thể thay công cụ, tỷ lệ khung hình, cách vẽ hoặc bỏ lời đọc theo đề bài.
 
 Việc soạn hồ sơ không cần Python. Để dựng phim, cần môi trường có quyền chạy mã và cài các phụ thuộc được chọn. Nên có Python 3.12, FFmpeg và ffprobe. Bộ [tạo giọng VieNeu tùy chọn](plugins/video-engine/skills/make-video/references/vieneu.md) là tiện ích Python duy nhất trong gói. Nó tạo WAV trên CPU, tải khoảng 211 MB mô hình ở lần đầu và có chế độ ngoại tuyến. Mã dựng hình, đồng bộ và phối âm do agent viết theo từng phim.
 

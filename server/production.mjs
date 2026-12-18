@@ -65,18 +65,25 @@ async function review(agent, { bin, signal }, model, phase, still, { sheet, metr
   }
 }
 
-export async function produceVideo(job, { agent, quality = qualityFromEnv(), reviewModel, progress }) {
+export async function produceVideo(job, { agent, quality = qualityFromEnv(), reviewModel, progress, onStage }) {
   const { jobDir, signal } = job;
   const still = allowStill(job.text);
-  signal.throwIfAborted();
+  function stage(label) {
+    signal.throwIfAborted();
+    onStage?.(label);
+    signal.throwIfAborted();
+  }
+  stage('chuẩn bị công cụ');
   const three = await stageThree(jobDir).catch(() => {
     console.warn('Không chuẩn bị được Three.js. Kiểm tra npm run setup:three.');
     return false;
   });
   let approved, feedback;
   for (const phase of ['draft', 'final']) {
+    const version = phase === 'draft' ? 'bản nháp' : 'bản cuối';
     for (let attempt = 0; attempt <= quality.repairs; attempt++) {
-      signal.throwIfAborted();
+      const action = attempt ? 'sửa ' + version + ' lần ' + attempt : 'dựng ' + version;
+      stage(action);
       const resume = phase === 'final' || attempt > 0;
       if (resume) {
         // An earlier attempt (including a premature final) must never count as this render.
@@ -90,14 +97,14 @@ export async function produceVideo(job, { agent, quality = qualityFromEnv(), rev
         } catch (error) {
           if (error.code !== 'ENOENT') throw failure('VIDEO_FILE');
         }
-        await progress(attempt ? 'Đang sửa ' + (phase === 'draft' ? 'bản nháp' : 'bản cuối') +
-          ' lần ' + attempt + '.' : 'Bản nháp đã qua kiểm tra. Đang dựng bản cuối.');
+        await progress(attempt ? 'Đang ' + action + '.' : 'Bản nháp đã qua kiểm tra. Đang dựng bản cuối.');
       }
       signal.throwIfAborted();
       const answer = await agent({ ...job, phase, quality, resume, three, allowStill: still, feedback });
       signal.throwIfAborted();
       if (unavailable.has(answer)) return { answer };
 
+      stage('kiểm tra kỹ thuật ' + version);
       let check, errorCode;
       try {
         check = await inspect(job, phase, quality, still, approved);
@@ -111,6 +118,7 @@ export async function produceVideo(job, { agent, quality = qualityFromEnv(), rev
       if (check) await output('.jpg', check.sheet);
       // Hard failures do not consume a model call and cannot be overruled by the reviewer.
       const issues = errorCode ? [fixes[errorCode]] : check.issues;
+      if (!issues.length) stage('duyệt hình ' + version);
       const verdict = issues.length ? { verdict: 'repair', issues } :
         await review(agent, job, reviewModel || job.model, phase, still, check);
       feedback = { phase, ...verdict, sheet: check ? name + '.jpg' : undefined };
