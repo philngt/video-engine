@@ -64,7 +64,7 @@ Bạn cũng có thể nhấn `/adduser` hoặc `/removeuser` trong menu rồi tr
 
 Từng người có lịch sử, model, mã việc, danh sách tác vụ và tín hiệu đang nhập riêng. `/queue`, `/retry`, `/cancel` và `/new` chỉ tác động lên phiên của người gửi. Mọi người dùng chung tài nguyên VPS và hạn mức của tài khoản Codex chạy bot. Chỉ cấp quyền `video` cho người bạn tin tưởng vì agent có thể chạy mã dựng phim trong sandbox. Thu hồi quyền không xóa tin nhắn đã gửi trên Telegram hay thư mục phim trên máy chủ.
 
-Khi nâng cấp từ 0.6.x hoặc 0.7.x, giữ nguyên cấu hình và thư mục dữ liệu. Chờ tác vụ đang chạy hoàn tất rồi cập nhật một lần bằng tài khoản chạy dịch vụ mẫu.
+Khi nâng cấp từ các bản 0.6.x đến 0.8.x, giữ nguyên cấu hình và thư mục dữ liệu. Chờ tác vụ đang chạy hoàn tất rồi cập nhật một lần bằng tài khoản chạy dịch vụ mẫu.
 
 ```bash
 cd ~/video-engine
@@ -91,7 +91,7 @@ Lệnh trên chỉ gọi API menu, không lấy tin nhắn và không khởi ch�
 | Văn bản thông thường | Hỏi đáp, phát triển ý tưởng, sửa lời kể |
 | `/story Viết chuyện 45 giây về một robot đi câu` | Dùng các contract ngữ cảnh và kịch bản của Video Engine |
 | `/video Dựng theo kịch bản trên, giọng Adam` | Khi đã bật, tạo dự án riêng, chạy mã và gửi MP4 |
-| `/profile` | Xem phong cách hiện tại và chọn một trong năm phong cách bằng nút |
+| `/profile` | Xem chế độ hiện tại, chọn tự động hoặc một trong năm phong cách |
 | `/profile <mã>` hoặc `/profile default` | Đổi phong cách cho các yêu cầu mới hoặc khôi phục mặc định |
 | `/model` | Xem và chọn model bằng các nút Telegram |
 | `/model <mã>` hoặc `/model default` | Chọn bằng mã hoặc khôi phục mặc định |
@@ -152,18 +152,23 @@ Bot giữ `file_id` trong hàng chờ, việc đang chạy và bản ghi còn c�
 
 ## Chọn phong cách
 
+Từ bản 0.9, cứ gửi `/story` hoặc `/video` kèm đề bài. Khi chưa có lựa chọn cố định, agent [tự chọn phong cách](../plugins/video-engine/skills/make-video/references/contracts/profile-selection.md) từ nội dung, mục đích kể chuyện, ngữ cảnh liên quan và ảnh gửi kèm. Ví dụ, cùng chủ đề AI, một bản tin phân tích có thể hợp `editorial`, còn một giai thoại hài có thể hợp `storytime`.
+
 Nhắn `/profile` trong chat riêng rồi chạm vào một nút. Bot lưu lựa chọn theo từng người, độc lập với `/model`. Mọi thành viên được viết kịch bản đều có thể chọn phong cách. Quyền dựng phim vẫn do chủ bot quản lý.
 
 | Chọn bằng lệnh | Gợi ý sử dụng |
 | --- | --- |
-| `/profile slice-of-life` | **Mặc định.** Hoạt hình đời thường, nhân vật đúng tuổi, diễn xuất tự nhiên, hợp chuyện công sở và hài tỉnh bơ. |
+| `/profile auto` | **Mặc định.** Agent chọn lại cho mỗi đề bài. `/profile default` cũng khôi phục chế độ này. |
+| `/profile slice-of-life` | Hoạt hình đời thường, nhân vật đúng tuổi, diễn xuất tự nhiên, hợp chuyện công sở và hài tỉnh bơ. |
 | `/profile editorial` | Minh họa báo chí, mảng hình và màu nhấn để kể chuyện công nghệ, kinh tế, tin tức. |
 | `/profile storytime` | Nét vẽ tay, biểu cảm rõ, kể chuyện cá nhân và giấu cú chốt đến đúng nhịp. |
 | `/profile paper-cutout` | Giấy cắt nhiều lớp, khớp xoay và bóng đổ. Hợp giải thích quy trình, nhất là khi model khó dàn chuyển động phức tạp. |
 | `/profile cinematic` | Ánh sáng điện ảnh, dàn lớp có chiều sâu, nhịp chậm cho câu chuyện cảm xúc hoặc lịch sử. |
 
-- `/status` và `/help` hiển thị phong cách cho yêu cầu mới. Lựa chọn được giữ qua `/new` và khi khởi động lại. `/profile default` trả về mặc định. Thu hồi quyền xóa lựa chọn của thành viên đó.
-- `/story` và `/video` lấy phong cách khi vào hàng chờ. Xem mã phong cách của từng tác vụ trong `/queue`. Trên máy chủ, trường `profile` trong `qa-*.json` ghi mã đã dùng cho từng lượt duyệt. Đổi lựa chọn không ảnh hưởng việc đã nhận. `/retry` giữ mã phong cách của lần đầu. Tác vụ cũ từ trước phiên bản 0.8 chưa có mã sẽ dùng mặc định.
+- `/status` và `/help` hiển thị chế độ hiện tại. Lựa chọn cố định từ bản 0.8 được giữ nguyên, kể cả `/profile slice-of-life`. Để chuyển sang tự động, nhắn `/profile auto`. Bot giữ tùy chọn qua `/new` và khi khởi động lại. Thu hồi quyền xóa tùy chọn của thành viên đó.
+- Chế độ được lưu lúc xếp hàng. `--profile` riêng cho tác vụ ưu tiên hơn lựa chọn của phiên. Ví dụ, khi đã cố định `cinematic`, gửi `/video --profile auto Chuyện Tính nhờ AI đoán vé số` để agent chọn riêng cho phim đó. Các phong cách cố định bỏ qua lượt tự chọn.
+- Trong `auto`, model của tác vụ dùng một lượt Codex riêng ở chế độ chỉ đọc sau khi ảnh và kịch bản cần thiết đã sẵn sàng. Khi nối tiếp kịch bản, agent nhận cả mã phong cách của kịch bản nếu có và ưu tiên giữ mã ấy khi đề bài không yêu cầu đổi. Nếu lượt chọn lỗi, quá 45 giây hoặc trả mã không hợp lệ, bot dùng phong cách kịch bản đã liên kết hoặc `slice-of-life`. Nhắn tin thường không tốn lượt chọn.
+- Khi chưa quyết định, `/queue` hiển thị `auto`. Sau đó bot lưu mã cụ thể cho tác vụ, hiển thị trong `/queue` và thông báo bắt đầu dựng phim. Các lượt sửa, duyệt và `/retry` giữ nguyên mã đã chốt. Nếu tác vụ bị hủy trước khi có kết quả chọn, khi thử lại bot sẽ chọn lại. Trường `profile` trong `qa-*.json` ghi mã của lượt duyệt.
 - Để đổi riêng một lần, thêm `--profile <mã>` ở đầu đề bài hoặc trong chú thích ảnh. Dùng được cùng `--silent` và `--still` của `/video`. Nếu gửi riêng `/video --profile cinematic`, hãy trả lời câu hỏi của bot bằng đề bài hoặc một ảnh. Đề bài mới vẫn ưu tiên chỉ dẫn cụ thể của người gửi.
 - Các phong cách cùng dùng 2.5D, ít chữ, cà khịa nhẹ khi phù hợp, giọng Adam và ngôn ngữ đang chat. File [visual-profiles.json](../plugins/video-engine/skills/make-video/assets/visual-profiles.json) định nghĩa tạo hình, mỹ thuật, diễn xuất, góc máy và cách kiểm tra. Agent tự viết mã theo từng đề bài.
 
@@ -254,7 +259,7 @@ Mặc định dùng model đang chọn trong phiên riêng cho mỗi lần duy�
 | `VIDEO_MIN_SHORT_SIDE` | 720 | Từ 144 đến 2160 px cho cạnh ngắn nhất |
 | `VIDEO_MIN_FPS` | 24 | Từ 1 đến 60 fps |
 
-Mục tiêu mặc định là 1080p30, áp dụng cả khổ dọc. Sàn bản nháp là 270 px và 8 fps hoặc thấp hơn nếu đã đặt sàn bản cuối thấp hơn. Phim có lời đạt ngay cần sáu lượt Codex. Với cấu hình mặc định, tối đa mười hai lượt nếu cả hai giai đoạn đều cần sửa và duyệt lại. Lỗi kỹ thuật được trả về thẳng cho agent dựng.
+Mục tiêu mặc định là 1080p30, áp dụng cả khổ dọc. Sàn bản nháp là 270 px và 8 fps hoặc thấp hơn nếu đã đặt sàn bản cuối thấp hơn. Dựng và duyệt phim có lời cần sáu lượt Codex nếu đạt ngay, tối đa mười hai lượt với mức sửa mặc định. Tính thêm một lượt khi tự chọn phong cách, tổng cộng là bảy đến mười ba lượt cho phim có lời qua cả hai giai đoạn. Lỗi kỹ thuật được trả về thẳng cho agent dựng.
 
 Trong thư mục phim, xem `qa-draft-1.json`, `qa-final-1.json` và các lượt tiếp theo để biết số đo, nhận xét và lỗi. Có bảng ảnh JPG khi giải mã thành công. Khi sửa, bản MP4 bị trả lại gần nhất nằm ở `previous-draft.mp4` hoặc `previous-final.mp4`. Các tệp này có thể chứa thông tin riêng tư. Lệnh `/cancel` dừng cả công việc đang chạy và các việc đang chờ.
 

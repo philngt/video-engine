@@ -3,7 +3,7 @@ import { cp, lstat, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { videoProfile } from './profile.mjs';
+import { selectionInput, selectionSchema, videoProfile } from './profile.mjs';
 import { videoPermissions, voicePaths } from './voice.mjs';
 
 const skill = fileURLToPath(new URL('../plugins/video-engine/skills/make-video/', import.meta.url));
@@ -92,6 +92,9 @@ export async function checkLogin(bin, signal) {
 async function productionPrompt({ mode, text, history, hasImage, three, resume, phase, feedback, quality, allowStill, profile }) {
   if (hasImage && mode !== 'video') throw new Error('Only video jobs accept images');
   const settings = videoProfile(mode === 'video' ? text : '', profile);
+  if (mode === 'chat' && profile === 'auto') {
+    settings.visual = { style: settings.visual.style, characterStyle: 'auto' };
+  }
   return [
     'Bạn là trợ lý cá nhân. Trả lời bằng ngôn ngữ người dùng đang trò chuyện trừ khi họ yêu cầu khác.',
     'Chỉ gửi câu trả lời cuối ở dạng văn bản thuần, ưu tiên ngắn gọn.',
@@ -113,21 +116,29 @@ async function productionPrompt({ mode, text, history, hasImage, three, resume, 
   ].join('\n\n');
 }
 
-// Both checks run in separate read-only sessions. The viewer receives
-// pixels and measurements only. The comparison has no access to files.
+// Selection and both checks run in separate read-only sessions. The blind
+// viewer receives pixels and measurements only, never the chosen profile.
 export async function runAgent(options) {
   const { voiceDir, bin = 'codex', model, mode, jobDir, hasImage, signal, resume } = options;
   const review = mode === 'review';
   const checking = review || mode === 'alignment';
-  const prompt = checking
-    ? (await readFile(join(skill, 'references/contracts/telegram-' + mode + '.md'), 'utf8')) +
-      '\n' + JSON.stringify({ phase: options.phase, allowStill: options.allowStill,
-        ...(review ? { metrics: options.metrics } : { comparison: options.comparison }) })
-    : await productionPrompt(options);
+  const selecting = mode === 'profile';
+  let prompt;
+  if (selecting || checking) {
+    const contract = selecting ? 'profile-selection' : 'telegram-' + mode;
+    const input = selecting ? selectionInput(options) : {
+      phase: options.phase, allowStill: options.allowStill,
+      ...(review ? { metrics: options.metrics } : { comparison: options.comparison }),
+    };
+    prompt = (await readFile(join(skill, 'references/contracts', contract + '.md'), 'utf8')) +
+      '\n' + JSON.stringify(input);
+  } else {
+    prompt = await productionPrompt(options);
+  }
   const output = await mkdtemp(join(tmpdir(), 'video-engine-reply-'));
   try {
     const file = join(output, 'answer.txt');
-    const cwd = checking ? output : jobDir;
+    const cwd = checking || selecting ? output : jobDir;
     const args = ['exec', '--ephemeral', '--ignore-user-config', '--strict-config',
       '--skip-git-repo-check', '--color', 'never', '-C', cwd, '-o', file,
       '-c', 'project_doc_max_bytes=0', '--disable', 'multi_agent',
@@ -154,7 +165,12 @@ export async function runAgent(options) {
       await writeFile(sheet, options.sheet, { flag: 'wx', mode: 0o600 });
       args.push('--image', sheet);
     }
-    if (checking) {
+    if (selecting) {
+      const schema = join(output, 'profile.schema.json');
+      await writeFile(schema, JSON.stringify(selectionSchema), { flag: 'wx', mode: 0o600 });
+      args.push('--output-schema', schema);
+      if (hasImage) args.push('--image', join(jobDir, 'reference.png'));
+    } else if (checking) {
       args.push('--output-schema', fileURLToPath(new URL('./' + mode + '.schema.json', import.meta.url)));
     }
     if (model) args.push('--model', model);

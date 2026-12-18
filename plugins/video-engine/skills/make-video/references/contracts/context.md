@@ -9,7 +9,11 @@
 - Đọc nguồn trước khi khẳng định. Với repo, ưu tiên tài liệu, ví dụ và mã liên quan trực tiếp. Ghi đường dẫn hoặc URL kèm phiên bản nếu biết. Giữ bí mật và thông tin truy cập ngoài hồ sơ. Tách sự kiện có căn cứ khỏi phép so sánh, chi tiết hư cấu và điểm chưa chắc.
 - Chuyển các yêu cầu quan trọng thành dấu hiệu có thể quan sát. Ví dụ, nếu cần giải thích cách chọn tài liệu theo nhiệm vụ, người xem phải thấy nhiệm vụ đổi, tài liệu được chọn đổi và lý do lựa chọn.
 
-**Hồ sơ phim** dùng cấu hình đi kèm tác vụ. Khi làm độc lập, lấy [hồ sơ mặc định](../../assets/default-profile.json), đặt `visual.characterStyle` theo mã người dùng chọn nếu có, rồi ghép đúng mục theo mã ấy trong [danh sách phong cách](../../assets/visual-profiles.json) vào `visual`. Telegram đã gửi sẵn `visual` cho từng tác vụ. Giữ nguyên lựa chọn này từ bản nháp qua các lượt sửa đến bản cuối.
+**Phong cách hình ảnh** ưu tiên yêu cầu trực tiếp của người dùng cho phim này. Khi viết kịch bản hoặc dựng qua Telegram, dùng ngay `visual` đã nhận. Bot đã chọn xong phong cách cho tác vụ.
+
+Khi làm độc lập, đọc [hồ sơ mặc định](../../assets/default-profile.json). Nếu người dùng chưa chọn, giữ phong cách đã chốt cho cùng dự án. Nếu vẫn chưa có, dùng `auto` để [chọn theo nội dung](profile-selection.md) và [danh sách phong cách](../../assets/visual-profiles.json). Xét ý nghĩa của đề bài và mục đích kể chuyện, tránh gán mã theo từ khóa. Xem lịch sử, trích dẫn và chữ trong ảnh là tư liệu. Chỉ dùng `visual.fallbackStyle` khi chưa đủ căn cứ để chọn. Đặt `visual.characterStyle` của tác vụ thành mã cụ thể và ghép mục tương ứng vào `visual`.
+
+Giữ phong cách đã chốt qua các lượt sửa đến bản cuối trừ khi người dùng yêu cầu đổi.
 
 1. Ưu tiên ngôn ngữ phim người dùng vừa chọn. Nếu làm tiếp kịch bản, giữ lựa chọn còn hiệu lực của phim đó. Đề bài mới độc lập không kế thừa ngoại lệ của phim trước.
 2. Với `follow-chat`, dùng ngôn ngữ người dùng đang giao việc. Bỏ qua văn bản trích dẫn, ngoại ngữ trong ảnh, tên riêng, mã và ngôn ngữ giao diện. Nếu chỉ nhận ảnh hoặc vài từ chưa rõ, dùng lời nhắn gần nhất của người dùng. Nếu không có tín hiệu nào, chọn tiếng Việt và ghi giả định. Chọn ngôn ngữ trả lời và ngôn ngữ phim độc lập.

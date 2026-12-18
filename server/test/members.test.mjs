@@ -19,6 +19,7 @@ async function harness(t, { video = true, hold, render, holdId = false, menuErro
   const config = { owner, dataDir, models: ['first', 'second'], video,
     quality: { minShortSide: 180, minFps: 24, repairs: 0, timeoutMinutes: 5 } };
   const menus = new Map(), messages = [], actions = [], downloads = [], uploads = [], calls = [], unexpected = [];
+  const selections = [];
   const gate = Promise.withResolvers();
   const api = createTelegram('123:test', { fetchImpl: async (url, init) => {
     const method = url.split('/').at(-1);
@@ -46,6 +47,10 @@ async function harness(t, { video = true, hold, render, holdId = false, menuErro
     }
   } });
   async function agent(job) {
+    if (job.mode === 'profile') {
+      selections.push(job.text);
+      return JSON.stringify({ profile: 'slice-of-life' });
+    }
     calls.push(job);
     if (hold && job.text === hold) await gate.promise;
     if (job.mode === 'chat' || job.mode === 'story') return 'Answer ' + job.text;
@@ -71,7 +76,7 @@ async function harness(t, { video = true, hold, render, holdId = false, menuErro
   });
   await boot();
   return {
-    calls, actions, downloads, uploads, messages, boot, release: gate.resolve,
+    calls, selections, actions, downloads, uploads, messages, boot, release: gate.resolve,
     idle: () => bot.idle(),
     menu: id => (menus.get(id) ?? []).map(item => item.command),
     texts: id => messages.filter(item => item.chat_id === id).map(item => item.text),
@@ -103,6 +108,7 @@ test('unknown users can learn their ID privately, but cannot start work or spoof
   await h.send(guest, '/id', { forward_origin: {} });
   await h.send(guest, '/users');
   await h.send(guest, 'unknown message');
+  await h.send(guest, '/story blocked');
   await h.send(guest, undefined, { ...photo('unknown'), caption: '/video secret' });
   await h.idle();
   assert.equal(h.messages.length, count);
@@ -117,6 +123,7 @@ test('unknown users can learn their ID privately, but cannot start work or spoof
   await h.send(guest, 'still blocked');
   await h.idle();
   assert.deepEqual(h.calls, []);
+  assert.deepEqual(h.selections, []);
   assert.deepEqual(h.downloads, []);
 });
 
@@ -265,6 +272,7 @@ test('video permission controls downloads, renders, retries and activity in the 
   await h.send(guest, undefined, { ...photo('denied'), caption: '/video denied' });
   await h.idle();
   assert.deepEqual(h.calls, []);
+  assert.deepEqual(h.selections, []);
   assert.deepEqual(h.downloads, []);
   await h.send(owner, '/adduser ' + guest + ' video');
   await h.send(guest, '/start');

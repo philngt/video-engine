@@ -1,6 +1,6 @@
 import { linkStory } from './state.mjs';
 import { modelLabel } from './picker.mjs';
-import { profileId } from './profile.mjs';
+import { profileId, profileMode } from './profile.mjs';
 
 const lanes = ['chat', 'video'];
 const laneOf = job => job.mode === 'video' ? 'video' : 'chat';
@@ -22,7 +22,7 @@ function title(job) {
   const text = !job.status && job.text?.replace(/\s+/gu, ' ').trim();
   const brief = text ? Array.from(text).slice(0, 48).join('') + (Array.from(text).length > 48 ? '…' : '')
     : job.fileId ? 'Ảnh' : '';
-  const style = job.mode === 'chat' ? '' : ' · ' + profileId(job.profile);
+  const style = job.mode === 'chat' ? '' : ' · ' + profileMode(job.profile) + (job.profileFallback ? ' (dự phòng)' : '');
   return '#' + job.id + ' ' + titles[job.mode] + (brief ? ' · ' + brief : '') + style;
 }
 
@@ -103,12 +103,14 @@ export function jobQueues({ state, config, signal, perform, activity, fatal, per
     if (full(lane)) return 'Hàng chờ ' + lane + ' đã đầy. ' +
       (queue.length ? 'Xem /queue để chọn việc cần hủy.' : 'Hãy thử lại sau.');
     const task = { id: data.nextId++, mode: input.mode, text: input.text, model: input.model,
-      profile: profileId(input.profile) };
+      profile: profileMode(input.profile) };
     if (input.fileId) task.fileId = input.fileId;
     if (original) {
       task.retryOf = original.id;
       original.retriedAs = task.id;
       task.context = original.context;
+      if (original.profileFallback) task.profileFallback = true;
+      if (original.storyProfile) task.storyProfile = original.storyProfile;
       delete original.context;
       delete original.fileId;
     }
@@ -131,15 +133,18 @@ export function jobQueues({ state, config, signal, perform, activity, fatal, per
   function archive(task, status, answer) {
     if (status === 'done' && answer !== undefined) {
       // Keep conversation order independent of which renderer finished first.
-      data.history = [...data.history, { id: task.id, user: task.text, assistant: answer }]
-        .sort(order).slice(-6);
+      const turn = { id: task.id, user: task.text, assistant: answer };
+      if (task.mode === 'story') turn.profile = profileId(task.profile);
+      data.history = [...data.history, turn].sort(order).slice(-6);
     }
     if (task.mode === 'story') {
       if (status === 'done') data.lastStory = task.id;
       for (const waiting of data.queues.video.filter(j => j.waitFor === task.id)) {
         delete waiting.waitFor;
-        if (status === 'done') waiting.context = [...task.context, { user: task.text, assistant: answer }].slice(-6);
-        else waiting.missingStory = task.id;
+        if (status === 'done') {
+          waiting.context = [...task.context, { user: task.text, assistant: answer }].slice(-6);
+          if (waiting.profile === 'auto') waiting.storyProfile = profileId(task.profile);
+        } else waiting.missingStory = task.id;
       }
     }
     task.status = status;

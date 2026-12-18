@@ -28,6 +28,10 @@ export function linkStory(data, video, lostStory = false) {
   const story = [...data.running, ...data.queues.chat].findLast(job => job.mode === 'story');
   if (story) video.waitFor = story.id;
   else if (lostStory) video.missingStory = true;
+  else if (video.profile === 'auto' && data.lastStory) {
+    const previous = data.history.find(turn => turn.id === data.lastStory);
+    if (previous?.profile) video.storyProfile = previous.profile;
+  }
 }
 
 // v1 persisted only the mode of the running task. Its input cannot be replayed.

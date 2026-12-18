@@ -1,7 +1,8 @@
 {
   "visual": {
     "style": "2.5D",
-    "characterStyle": "slice-of-life"
+    "characterStyle": "auto",
+    "fallbackStyle": "slice-of-life"
   },
   "tone": "light-teasing",
   "voice": { "engine": "VieNeu-TTS", "preset": "Adam" },
