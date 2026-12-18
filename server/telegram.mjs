@@ -1,5 +1,10 @@
 const TEXT_LIMIT = 3800;
+export const MAX_IMAGE_BYTES = 10_000_000;
 const graphemes = new Intl.Segmenter('vi', { granularity: 'grapheme' });
+
+export function validFileId(fileId) {
+  return typeof fileId === 'string' && /^[A-Za-z0-9_-]{1,1024}={0,2}$/.test(fileId);
+}
 
 export function splitMessage(text) {
   if (!text) return [];
@@ -80,7 +85,54 @@ export function createTelegram(token, { fetchImpl = globalThis.fetch } = {}) {
     throw failure(status, retryAfter);
   }
 
+  // Resolve the temporary Telegram path only when the job starts. Never hand
+  // the agent a URL, user filename, token, or an unbounded response body.
+  async function downloadImage(fileId, signal) {
+    if (!validFileId(fileId)) throw failure(400);
+    const { file_path: path, file_size: size } = await request('getFile', { file_id: fileId }, signal);
+    if (typeof path !== 'string' || path.length > 1024 ||
+        !/^(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*$/.test(path)) throw failure(502);
+    if (size !== undefined && (!Number.isSafeInteger(size) || size < 1)) throw failure(502);
+    if (size > MAX_IMAGE_BYTES) throw failure(413);
+
+    const deadline = AbortSignal.timeout(30_000);
+    const cancel = signal ? AbortSignal.any([signal, deadline]) : deadline;
+    let status = 0;
+    let response;
+    try {
+      cancel.throwIfAborted();
+      response = await fetchImpl(`https://api.telegram.org/file/bot${token}/${path}`, {
+        method: 'GET', redirect: 'error', signal: cancel,
+      });
+      status = response.ok ? 502 : response.status;
+      if (response.status !== 200 || !response.body) throw failure();
+      const length = response.headers.get('content-length');
+      if (length !== null && !/^\d+$/.test(length)) throw failure();
+      if (Number(length) > MAX_IMAGE_BYTES) throw failure(413);
+      const bytes = Buffer.alloc(size ?? MAX_IMAGE_BYTES);
+      let count = 0;
+      for await (const chunk of response.body) {
+        cancel.throwIfAborted();
+        if (count + chunk.length > bytes.length) throw failure(413);
+        bytes.set(chunk, count);
+        count += chunk.length;
+      }
+      cancel.throwIfAborted();
+      if (!count || (size !== undefined && count !== size) ||
+          (length !== null && !response.headers.has('content-encoding') && count !== Number(length))) {
+        throw failure();
+      }
+      return bytes.subarray(0, count);
+    } catch (error) {
+      response?.body?.cancel?.().catch(() => {});
+      if (signal?.aborted) throw failure(0, undefined, 'AbortError');
+      if (deadline.aborted) throw failure(0, undefined, 'TimeoutError');
+      throw failure(error?.status === 413 ? 413 : status);
+    }
+  }
+
   return {
+    downloadImage,
     getMe: signal => request('getMe', {}, signal),
     getWebhookInfo: signal => request('getWebhookInfo', {}, signal),
     setMyCommands: (chatId, commands, signal) => request('setMyCommands', {

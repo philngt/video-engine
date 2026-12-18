@@ -1,0 +1,5 @@
+{
+  "voice": { "engine": "VieNeu-TTS", "preset": "Adam" },
+  "language": "follow-chat",
+  "requireNarration": true
+}

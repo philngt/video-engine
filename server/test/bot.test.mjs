@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { spawnSync } from 'node:child_process';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -231,4 +232,123 @@ test('discovery failure does not grant unknown models or stop ordinary chat', as
   await bot.send('Hi');
   await bot.idle();
   assert.equal(calls[0].model, '');
+});
+
+const photo = [
+  { file_id: 'full', width: 1280, height: 720 },
+  { file_id: 'small', width: 90, height: 50 },
+];
+const original = { photo, from: { id: 42, is_bot: false }, chat: { type: 'private', id: 42 },
+  caption: '/cancel never-copy-me', message_id: 23 };
+
+test('only an explicit video request can use a single owner image', async t => {
+  const { boot, api, messages, calls, config } = await fixture(t);
+  const bot = boot();
+  let attempts = 0;
+  api.downloadImage = () => { attempts++; throw new Error('private'); };
+  await bot.send(undefined, { photo, caption: '/video joke' });
+  assert.match(messages.at(-1), /đang tắt/);
+  config.video = true;
+  for (const fields of [{ from: { id: 9, is_bot: false } }, { from: { id: 42, is_bot: true } },
+    { chat: { type: 'group', id: 42 } }, { via_bot: {} }, { forward_origin: {} },
+    { business_connection_id: 'x' }]) {
+    await bot.send(undefined, { photo, caption: '/video joke', ...fields });
+    await bot.send('/video joke', { reply_to_message: { ...original, ...fields } });
+  }
+  await bot.send(undefined, { photo });
+  assert.match(messages.at(-1), /trả lời ảnh.*\/video/);
+  await bot.send(undefined, { photo, caption: '/video@other_bot demo' });
+  for (const fields of [
+    { photo: [{ file_id: 'a', file_size: 10_000_001 }] },
+    { document: { file_id: 'b', mime_type: 'text/html' } },
+    { photo: [{ file_id: '../x' }] }, { photo: [] },
+  ]) {
+    await bot.send(undefined, { caption: '/video demo', ...fields });
+    assert.match(messages.at(-1), /JPEG.*10 MB/);
+  }
+  const count = messages.length;
+  await bot.send(undefined, { photo, media_group_id: 'album', caption: '/video demo' });
+  await bot.send(undefined, { photo, media_group_id: 'album' });
+  assert.equal(messages.length, count + 1);
+  assert.match(messages.at(-1), /album/);
+  await bot.send('/video');
+  const reply_to_message = { message_id: bot.state.data.brief.id };
+  await bot.send(undefined, { photo, reply_to_message, caption: '/cancel' });
+  assert.ok(bot.state.data.brief);
+  await bot.send('/cancel');
+  await bot.send(undefined, { photo, reply_to_message, caption: 'stale' });
+  await bot.idle();
+  assert.equal(attempts, 0);
+  assert.deepEqual(calls, []);
+});
+
+test('photo caption, reply to a photo, document and forced replies use an isolated reference', async t => {
+  const png = spawnSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=s=64x64',
+    '-frames:v', '1', '-threads', '1', '-c:v', 'png', '-f', 'image2pipe', '-']);
+  if (png.status !== 0) return t.skip('requires FFmpeg with PNG');
+  const refs = [], ids = [];
+  const { boot, config, api, calls, messages, videos } = await fixture(t, async job => {
+    if (!job.hasImage) return 'OK';
+    refs.push(await readFile(join(job.jobDir, 'reference.png')));
+    return 'IMAGE_UNSUPPORTED';
+  });
+  api.downloadImage = (id, signal) => { ids.push(id); signal.throwIfAborted(); return png.stdout; };
+  config.video = true;
+  const bot = boot();
+  await bot.send(undefined, { photo, caption: '/video@film_bot Dựng theo ảnh' });
+  await bot.send('/video funny', { reply_to_message: original });
+  await bot.send('/video', { reply_to_message: original });
+  await bot.send(undefined, { caption: '/video', document: { file_id: 'doc', file_name: '../nefarious',
+    mime_type: 'image/png' } });
+  await bot.idle();
+  for (const caption of ['brief', undefined]) {
+    await bot.send('/video');
+    const reply_to_message = { message_id: bot.state.data.brief.id };
+    await bot.send(undefined, { photo, reply_to_message, caption });
+    await bot.send(undefined, { photo, reply_to_message, caption: 'stale' });
+    await bot.idle();
+  }
+  assert.deepEqual(ids, ['full', 'full', 'full', 'doc', 'full', 'full']);
+  assert.deepEqual(calls.map(c => c.text), ['Dựng theo ảnh', 'funny', '', '', 'brief', '']);
+  assert.equal(refs.length, 6);
+  assert.ok(refs.every(bytes => bytes.subarray(0, 8).equals(png.stdout.subarray(0, 8))));
+  for (const job of calls) {
+    assert.ok(job.hasImage && job.mode === 'video' && !Object.hasOwn(job, 'fileId'));
+    await assert.rejects(readFile(join(job.jobDir, 'reference.png')), { code: 'ENOENT' });
+  }
+  assert.deepEqual(videos, []);
+  assert.deepEqual(bot.state.data.history, []);
+  assert.match(messages.join(' '), /chọn \/model.*hình ảnh/);
+  await bot.send('/video fresh');
+  await bot.idle();
+  assert.equal(calls.at(-1).hasImage, false);
+});
+
+test('queued images hold only an id; cancellation interrupts downloads and failed input never renders', async t => {
+  const gate = Promise.withResolvers(), started = Promise.withResolvers();
+  const { boot, config, api, messages, logs, calls } = await fixture(t, () => gate.promise);
+  config.video = true;
+  const bot = boot();
+  api.downloadImage = (_id, signal) => {
+    started.resolve(signal);
+    return new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason)));
+  };
+  await bot.send('busy');
+  await bot.send(undefined, { photo, caption: '/video joke' });
+  assert.deepEqual(bot.state.data.queue, [{ mode: 'video', text: 'joke', fileId: 'full', model: '' }]);
+  gate.resolve('ok');
+  const pending = await started.promise;
+  await bot.send('/cancel');
+  await bot.idle();
+  assert.ok(pending.aborted);
+  api.downloadImage = () => { throw new Error('secret-url'); };
+  await bot.send(undefined, { photo, caption: '/video retry' });
+  await bot.idle();
+  assert.match(messages.at(-1), /Không tải/);
+  api.downloadImage = () => Buffer.from('not an image');
+  await bot.send(undefined, { photo, caption: '/video retry' });
+  await bot.idle();
+  assert.match(messages.at(-1), /xử lý được ảnh/);
+  assert.equal(calls.length, 1);
+  assert.doesNotMatch([...messages, ...logs, JSON.stringify(bot.state.data)].join(' '), /secret-url|full/);
 });

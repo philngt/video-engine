@@ -13,7 +13,7 @@ Chọn đúng phạm vi. Chỉ mở hướng dẫn của bước đang làm và 
 
 ## Quy trình
 
-1. Đọc [ngữ cảnh](references/contracts/context.md). Chốt ý chính, nguồn và yêu cầu. Với dự án phim, ghi ngắn gọn trong [hồ sơ phim](assets/film.md) hoặc tài liệu tương đương ở thư mục làm việc, mặc định `projects/<id>/`. Chỉ hỏi khi thiếu dữ kiện thiết yếu.
+1. Đọc [ngữ cảnh](references/contracts/context.md) và [hồ sơ mặc định](assets/default-profile.json). Chốt ý chính, nguồn và yêu cầu. Với dự án phim, ghi ngắn gọn trong [hồ sơ phim](assets/film.md) hoặc tài liệu tương đương ở thư mục làm việc, mặc định `projects/<id>/`. Chỉ hỏi khi thiếu dữ kiện thiết yếu.
 2. Theo [kịch bản](references/contracts/story.md) và [cách kể](references/contracts/storytelling.md), tìm câu hỏi mở đầu, bước ngoặt và kết quả. Viết diễn biến và lời. Nếu chỉ cần kịch bản, dừng tại đây.
 3. Theo [đạo diễn](references/contracts/direction.md), mô tả hành động và cách khán giả nhận ra thay đổi. Tự bật [hỗ trợ không gian](references/contracts/spatial.md) khi có tiếp xúc, chuyển giao, che khuất, đổi góc, khó hình dung vị trí, không xem được ảnh hoặc khi được yêu cầu. Rà [dấu hiệu trình chiếu](references/contracts/anti-slideshow.md). Nếu chỉ cần storyboard hoặc kế hoạch, dừng trước khi viết mã.
 4. Đọc [triển khai](references/contracts/implementation.md). Tự chọn cách dựng, viết và chạy Python trong dự án. Thử cảnh khó trước, dùng [phép đo theo khung hình](references/spatial-checks.md) nếu cần hỗ trợ không gian. Khi dùng VieNeu-TTS, đọc [hướng dẫn giọng đọc](references/vieneu.md).

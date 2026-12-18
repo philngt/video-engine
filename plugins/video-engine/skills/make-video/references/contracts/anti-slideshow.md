@@ -6,6 +6,7 @@ Khi chỉ góp ý, dùng các cách sửa dưới đây làm đề xuất. Khôn
 
 | Dấu hiệu | Thử sửa từ nguyên nhân |
 | --- | --- |
+| Bỏ bong bóng thoại và thẻ tên thì hai người chỉ nhìn thẳng, miệng đóng mở | Chuyển lời sang tiếng. Chọn đạo cụ tác động vào câu chuyện, cho thấy người tác động và người phản ứng. Kiểm tra kết quả khi tắt tiếng. |
 | Đổi tiêu đề rồi mới hiểu đang nói chuyện khác | Để kết quả của cảnh trước trở thành vật hoặc câu hỏi mở cảnh sau. |
 | Camera trượt qua các cụm hình, nhân vật chỉ tới rồi đứng nhìn | Đi theo một vật qua các công đoạn, cho thấy trạng thái của nó đổi ở từng nơi. |
 | Vẫn một bố cục xa trong khi lời nhắc tới chi tiết nhỏ | Giữ cùng không gian, đưa hành động quan trọng lại gần đúng lúc. |

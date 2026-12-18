@@ -3,6 +3,7 @@
 ## Ngữ cảnh
 
 - Yêu cầu và đầu ra
+- Ngôn ngữ lời kể (BCP 47), lý do chọn, bộ đọc và giọng thực tế, hoặc yêu cầu không lời
 - Người xem và điều cần nhớ
 - Nguồn đã kiểm tra, chi tiết minh họa và giả định
 - Ràng buộc cùng tiêu chí duyệt

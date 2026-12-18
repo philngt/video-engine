@@ -4,7 +4,7 @@ import { createTelegram } from './telegram.mjs';
 export function commands(video) {
   return [
     { command: 'story', description: 'Viết kịch bản từ đề bài' },
-    { command: 'video', description: video ? 'Dựng và gửi phim MP4' : 'Dựng phim MP4 (đang tắt)' },
+    { command: 'video', description: video ? 'Dựng MP4 từ đề bài hoặc ảnh' : 'Dựng phim MP4 (đang tắt)' },
     { command: 'model', description: 'Xem và chọn model cho yêu cầu tiếp theo' },
     { command: 'status', description: 'Xem việc đang chạy và hàng chờ' },
     { command: 'cancel', description: 'Dừng việc và bỏ hàng chờ' },
@@ -19,6 +19,8 @@ export function helpText(video) {
     'Nhắn trực tiếp để trò chuyện với Codex.',
     ...commands(video).map(({ command, description }) => '/' + command + ' — ' + description),
     'Chọn lệnh rồi trả lời câu hỏi của bot, hoặc gửi ngay /story Một chú cá đi câu.',
+    ...(video ? ['Gửi ảnh có chú thích /video kèm đề bài, hoặc trả lời một ảnh của bạn bằng /video.',
+      'Lời đọc theo ngôn ngữ bạn đang chat. Có thể ghi “đọc bằng tiếng Anh” hoặc dùng /video --silent để bỏ lời.'] : []),
   ].join('\n');
 }
 
