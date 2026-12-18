@@ -2,7 +2,7 @@ import { lstat, rename, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { readLines, verifyVideo } from './artifact.mjs';
 import { allowStill, qualityFromEnv, videoProfile } from './profile.mjs';
-import { parseAlignment, parseReview } from './review.mjs';
+import { checkCharacterStyle, parseAlignment, parseReview } from './review.mjs';
 import { stageThree } from './three.mjs';
 import { analyzeVideo } from './visual.mjs';
 
@@ -54,15 +54,17 @@ async function review(agent, job, model, phase, still, { sheet, metrics, lines }
     const answer = await agent({ ...common, model, mode: 'review', sheet, metrics });
     signal.throwIfAborted();
     const visual = parseReview(answer, metrics, still);
-    if (visual.verdict === 'repair' || (!lines && !job.text.trim())) return visual;
+    if (visual.verdict === 'repair') return visual;
+    const comparison = {
+      request: job.text, lines, visual, profile: videoProfile(job.text).visual,
+      times: metrics.times, layoutWindow: metrics.layoutWindow,
+    };
+    if (!lines && !job.text.trim()) return checkCharacterStyle(visual, comparison);
     code = 'VIDEO_ALIGNMENT';
     stage();
-    const comparison = await agent({
-      ...common, mode: 'alignment', model: job.model,
-      comparison: { request: job.text, lines, visual, times: metrics.times, layoutWindow: metrics.layoutWindow },
-    });
+    const answerText = await agent({ ...common, mode: 'alignment', model: job.model, comparison });
     signal.throwIfAborted();
-    const alignment = parseAlignment(comparison);
+    const alignment = parseAlignment(answerText, comparison);
     return { ...visual, alignment, verdict: alignment.verdict, issues: alignment.issues };
   } catch {
     signal.throwIfAborted();

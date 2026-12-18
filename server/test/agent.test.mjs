@@ -59,7 +59,10 @@ for (const mode of ['chat', 'story', 'video']) {
     }
     assert.ok(!input.includes('test-secret'));
     if (mode === 'story' || mode === 'video') {
-      assert.ok(input.includes('"visual":{"style":"2.5D"}'));
+      assert.ok(input.includes('"style":"2.5D"'));
+      assert.ok(input.includes('"characterStyle":"editorial-cartoon"'));
+      assert.match(input, /tay chân đầy đặn/u);
+      assert.match(input, /Không dùng người que/u);
       assert.ok(input.includes('"tone":"light-teasing"'));
       assert.match(input, /cà khịa nhẹ/iu);
     }

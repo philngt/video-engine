@@ -4,6 +4,7 @@
     "verdict": { "type": "string", "enum": ["pass", "repair", "unavailable"] },
     "observation": { "type": "string" },
     "staging": { "type": "string", "enum": ["action", "panels", "still", "unclear"] },
+    "characterForm": { "type": "string", "enum": ["solid", "stick", "no-human", "unclear"] },
     "evidence": {
       "type": "array",
       "items": {
@@ -18,6 +19,6 @@
     },
     "issues": { "type": "array", "items": { "type": "string" } }
   },
-  "required": ["verdict", "observation", "staging", "evidence", "issues"],
+  "required": ["verdict", "observation", "staging", "characterForm", "evidence", "issues"],
   "additionalProperties": false
 }

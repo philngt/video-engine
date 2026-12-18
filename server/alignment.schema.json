@@ -4,9 +4,10 @@
     "verdict": { "type": "string", "enum": ["pass", "repair", "unavailable"] },
     "action": { "type": "string", "enum": ["supported", "missing", "contradicted", "unclear"] },
     "outcome": { "type": "string", "enum": ["supported", "missing", "contradicted", "unclear"] },
+    "style": { "type": "string", "enum": ["match", "mismatch", "requested-stick"] },
     "observation": { "type": "string" },
     "issues": { "type": "array", "items": { "type": "string" } }
   },
-  "required": ["verdict", "action", "outcome", "observation", "issues"],
+  "required": ["verdict", "action", "outcome", "style", "observation", "issues"],
   "additionalProperties": false
 }

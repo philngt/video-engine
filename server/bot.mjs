@@ -9,7 +9,7 @@ import { MAX_IMAGE_BYTES, splitMessage, validFileId } from './telegram.mjs';
 import { prepareImage } from './image.mjs';
 import { helpText, syncMenu } from './commands.mjs';
 import { modelLabel, modelPicker } from './picker.mjs';
-import { qualityFromEnv, videoProfile } from './profile.mjs';
+import { qualityFromEnv, videoProfile, visualSummary } from './profile.mjs';
 import { checkVoice, voicePaths } from './voice.mjs';
 
 const imageHint = 'Gửi 1 ảnh JPEG, PNG hoặc WebP tối đa 10 MB kèm chú thích /video và đề bài.';
@@ -272,7 +272,7 @@ export function createBot({ config, api, username, state, signal, agent = runAge
         feedback += '\nYêu cầu mới dùng ' + modelLabel(picker.active()) + '.';
         if (config.video) {
           feedback += '\nPhim mặc định dùng giọng ' + videoProfile().voice.preset + ' và ngôn ngữ bạn đang chat.';
-          feedback += '\nHoạt hình ' + videoProfile().visual.style + ', cà khịa nhẹ nếu phù hợp.';
+          feedback += '\n' + visualSummary();
           feedback += '\nDuyệt hình bằng ' + (config.reviewModel || 'model dựng phim trong phiên riêng') + '.';
         }
       } else if (command === 'video' && !config.video) {

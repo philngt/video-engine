@@ -1,6 +1,11 @@
 import defaults from '../plugins/video-engine/skills/make-video/assets/default-profile.json' with { type: 'json' };
 import quality from '../plugins/video-engine/skills/make-video/assets/quality.json' with { type: 'json' };
 
+export function visualSummary() {
+  const { style, characterDesign } = defaults.visual;
+  return 'Hoạt hình ' + style + ', ' + characterDesign + ', ít chữ, cà khịa nhẹ khi phù hợp.';
+}
+
 export function qualityFromEnv(env = {}) {
   function integer(name, fallback, lo, hi) {
     const value = env[name];

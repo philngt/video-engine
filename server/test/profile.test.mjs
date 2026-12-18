@@ -9,9 +9,13 @@ import { createBot } from '../bot.mjs';
 import { allowStill, qualityFromEnv, videoProfile } from '../profile.mjs';
 import { openState } from '../state.mjs';
 
-test('2.5D and light teasing stay the defaults across languages and narration opt-outs', () => {
+test('2.5D illustrated characters and light teasing stay the defaults across languages and narration opt-outs', () => {
   const expected = {
-    visual: { style: '2.5D' }, tone: 'light-teasing',
+    visual: {
+      style: '2.5D', characterStyle: 'editorial-cartoon',
+      characterDesign: 'nhân vật có hình khối, tay chân đầy đặn, nét mặt và trang phục riêng',
+    },
+    tone: 'light-teasing',
     voice: { engine: 'VieNeu-TTS', preset: 'Adam' },
     language: 'follow-chat', requireNarration: true,
   };
@@ -87,7 +91,11 @@ async function fixture(t, agent) {
 test('voice setup failures get actionable replies and never become successful turns', async t => {
   const results = ['VOICE_UNAVAILABLE', 'VOICE_UNSUPPORTED'];
   const { send, state, videos } = await fixture(t, () => results.shift());
-  assert.match(await send('/status'), /Adam.*ngôn ngữ/);
+  const status = await send('/status');
+  assert.match(status, /Adam.*ngôn ngữ/);
+  for (const reply of [status, await send('/help')]) {
+    assert.ok(reply.includes(videoProfile().visual.characterDesign));
+  }
   assert.match(await send('/video Một chiếc lá'), /VieNeu-TTS.*Python.*setup:voice/);
   assert.match(await send('/video Một chiếc lá, đọc bằng tiếng Nhật'), /ngôn ngữ.*chưa được hỗ trợ/);
   assert.deepEqual(videos, []);
