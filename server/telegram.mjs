@@ -45,7 +45,7 @@ function failure(status = 0, retryAfter, name = 'TelegramError') {
 }
 
 function validResult(method, result) {
-  if (method === 'setMyCommands' || method === 'setChatMenuButton' || method === 'sendChatAction') return result === true;
+  if (['setMyCommands', 'deleteMyCommands', 'setChatMenuButton', 'sendChatAction'].includes(method)) return result === true;
   if (method === 'getUpdates' || method === 'getMyCommands') return Array.isArray(result);
   return result !== null && typeof result === 'object' && !Array.isArray(result);
 }
@@ -137,6 +137,9 @@ export function createTelegram(token, { fetchImpl = globalThis.fetch } = {}) {
     getWebhookInfo: signal => request('getWebhookInfo', {}, signal),
     setMyCommands: (chatId, commands, signal) => request('setMyCommands', {
       scope: { type: 'chat', chat_id: chatId }, commands,
+    }, signal),
+    deleteMyCommands: (chatId, signal) => request('deleteMyCommands', {
+      scope: { type: 'chat', chat_id: chatId },
     }, signal),
     getMyCommands: (chatId, signal) => request('getMyCommands', {
       scope: { type: 'chat', chat_id: chatId },

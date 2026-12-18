@@ -2,10 +2,10 @@ import { configFromEnv } from './config.mjs';
 import { visualSummary } from './profile.mjs';
 import { createTelegram } from './telegram.mjs';
 
-export function commands(video) {
+export function commands(video, admin = true) {
   return [
     { command: 'story', description: 'Viết kịch bản từ đề bài' },
-    { command: 'video', description: video ? 'Dựng MP4 từ đề bài hoặc ảnh' : 'Dựng phim MP4 (đang tắt)' },
+    ...(admin || video ? [{ command: 'video', description: video ? 'Dựng MP4 từ đề bài hoặc ảnh' : 'Dựng phim MP4 (đang tắt)' }] : []),
     { command: 'model', description: 'Xem và chọn model cho yêu cầu tiếp theo' },
     { command: 'queue', description: 'Xem mã, thứ tự và tiến độ từng việc' },
     { command: 'status', description: 'Xem tình trạng bot và hai hàng chờ' },
@@ -14,13 +14,21 @@ export function commands(video) {
     { command: 'new', description: 'Hủy tất cả, xóa lịch sử và mở hội thoại mới' },
     { command: 'help', description: 'Xem cách dùng bot' },
     { command: 'start', description: 'Đồng bộ lại menu và xem hướng dẫn' },
+    { command: 'id', description: 'Xem ID Telegram của bạn' },
+    ...(admin ? [
+      { command: 'adduser', description: 'Thêm hoặc đổi quyền bằng ID Telegram' },
+      { command: 'users', description: 'Xem thành viên và quyền sử dụng' },
+      { command: 'removeuser', description: 'Thu hồi quyền theo ID Telegram' },
+    ] : []),
   ];
 }
 
-export function helpText(video) {
+export function helpText(video, admin = true) {
   return [
     'Nhắn trực tiếp để trò chuyện với Codex.',
-    ...commands(video).map(({ command, description }) => '/' + command + ' — ' + description),
+    ...commands(video, admin).map(({ command, description }) => '/' + command + ' — ' + description),
+    ...(admin ? ['Người được mời nhắn /id cho bot. Dùng /adduser <ID> để cấp quyền chat và viết kịch bản. ' +
+      'Dùng /adduser <ID> video để cho phép cả dựng phim, /adduser <ID> chat để tắt quyền dựng, /removeuser <ID> để thu hồi.'] : []),
     'Chọn lệnh rồi trả lời câu hỏi của bot, hoặc gửi ngay /story Một chú cá đi câu.',
     'Xem mã bằng /queue. Ví dụ, /cancel 12 chỉ hủy việc số 12. Gõ /cancel không kèm mã sẽ hủy tất cả.',
     'Dùng /retry 12 để chạy lại việc số 12 nếu việc đó lỗi, đã hủy hoặc bị gián đoạn.',
@@ -32,19 +40,19 @@ export function helpText(video) {
   ].join('\n');
 }
 
-export async function menuMatches(api, { owner, video }, signal) {
-  const actual = await api.getMyCommands(owner, signal);
-  const expected = commands(video);
+export async function menuMatches(api, { owner, video }, signal, chatId = owner) {
+  const actual = await api.getMyCommands(chatId, signal);
+  const expected = commands(video, chatId === owner);
   return actual.length === expected.length && expected.every(({ command, description }, i) =>
     actual[i]?.command === command && actual[i].description === description) &&
-    (await api.getChatMenuButton(owner, signal)).type === 'commands';
+    (await api.getChatMenuButton(chatId, signal)).type === 'commands';
 }
 
-// Only modify the private owner's scope. Other chats keep their original settings.
-export async function syncMenu(api, config, signal) {
-  await api.setMyCommands(config.owner, commands(config.video), signal);
-  await api.setChatMenuButton(config.owner, signal);
-  if (!await menuMatches(api, config, signal)) throw new Error('Menu mismatch');
+// Keep administrator commands out of individual member scopes.
+export async function syncMenu(api, config, signal, chatId = config.owner) {
+  await api.setMyCommands(chatId, commands(config.video, chatId === config.owner), signal);
+  await api.setChatMenuButton(chatId, signal);
+  if (!await menuMatches(api, config, signal, chatId)) throw new Error('Menu mismatch');
 }
 
 // The menu can be repaired without starting another poller or signing in to Codex.

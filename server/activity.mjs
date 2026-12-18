@@ -1,6 +1,6 @@
 // Telegram clears an action after a message and expires it within five seconds.
 // One best-effort heartbeat per chat, even when multiple workers are rendering.
-export function chatActivity(api, owner, signal) {
+export function chatActivity(api, chatId, signal) {
   const active = new Map();
   let timer, inflight, lastAction, refreshAt = 0, blockedUntil = 0;
 
@@ -30,7 +30,7 @@ export function chatActivity(api, owner, signal) {
 
   async function pulse(action, controller) {
     try {
-      await api.sendChatAction(owner, action, controller.signal);
+      await api.sendChatAction(chatId, action, controller.signal);
     } catch (error) {
       // An unavailable indicator must never delay a reply, upload or cancellation.
       if (error?.retryAfter > 0) blockedUntil = Date.now() + error.retryAfter * 1000;

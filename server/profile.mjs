@@ -29,7 +29,7 @@ export function allowStill(text) {
   return /^(?:--silent\s+)?--still(?:\s|$)/iu.test(text.trim());
 }
 
-// Language needs context. Let the agent distinguish the owner's directions
+// Language needs context. Let the agent distinguish the sender's directions
 // from a pasted story. A waiver of the audio check is narrower and per job.
 export function videoProfile(text = '') {
   const brief = text.trim().normalize('NFC');

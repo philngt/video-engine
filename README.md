@@ -33,6 +33,8 @@ Nếu chỉ muốn duyệt ý tưởng trước, hãy nói rõ “Dừng ở sto
 
 Gửi một ảnh có chú thích `/video Dựa vào đoạn chat trong ảnh, dựng một phim hài 30 giây` hoặc trả lời ảnh của bạn bằng `/video` kèm đề bài. Mặc định dùng giọng Adam. Có thể ghi “đọc bằng tiếng Anh” ngay trong chat. Xem [ví dụ với ảnh và lựa chọn ngôn ngữ](server/README.md#dựng-phim-từ-ảnh).
 
+Từ server 0.7, chủ bot có thể [thêm thành viên](server/README.md#quản-lý-thành-viên). Người được mời nhắn riêng `/id` cho bot. Chủ bot dùng `/adduser 123456789` để cấp quyền chat và viết kịch bản hoặc `/adduser 123456789 video` để cho phép cả dựng phim. Dùng `/users` để xem quyền, `/removeuser 123456789` để thu hồi. Thay số ví dụ bằng ID người được mời.
+
 Từ server 0.5, bạn có thể tiếp tục trò chuyện và viết kịch bản trong lúc bot dựng phim. Xem [hai hàng chờ](server/README.md#hàng-chờ-và-tiến-độ) bằng `/queue`, hủy riêng bằng `/cancel 12` hoặc chạy lại việc lỗi bằng `/retry 12`. Bot duy trì tín hiệu đang nhập khi xử lý và chuyển sang đang tải video khi gửi phim.
 
 Từ server 0.6, bot đo cả bố cục lặp và yêu cầu một phiên độc lập chỉ ra ai làm gì, ai nhận kết quả ở từng mốc. Một phiên khác đối chiếu nhận xét với đề bài và lời đọc. Bot áp dụng cả hai bước cho bản nháp và bản cuối. Phim có lời đạt ngay dùng sáu lượt Codex. Có thể kiểm tra riêng một MP4 ngoại tuyến bằng `cd server && npm run check:video -- --file /path/to/film.mp4`. Xem [cách chọn model duyệt, chỉnh ngưỡng và giới hạn lượt sửa](server/README.md#duyệt-hình-và-sửa-cảnh).
