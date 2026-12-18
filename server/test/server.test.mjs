@@ -151,7 +151,7 @@ test('polling through a CLI process and back to Telegram, including a real MP4',
   assert.equal(registrations.length, 1);
   assert.deepEqual(registrations[0].scope, { type: 'chat', chat_id: 9876 });
   assert.deepEqual(registrations[0].commands.map(c => c.command),
-    ['story', 'video', 'model', 'queue', 'status', 'cancel', 'retry', 'new', 'help', 'start']);
+    ['story', 'video', 'model', 'queue', 'status', 'cancel', 'retry', 'new', 'help', 'start', 'id', 'adduser', 'users', 'removeuser']);
   assert.deepEqual(keyboard.flat().map(b => b.text), ['/model first', '/model picked', '/model default']);
   assert.ok(sent.every(([id]) => id === 9876));
   assert.doesNotMatch(JSON.stringify(sent), /Bản nháp riêng|Mẫu thử chuyển động/);

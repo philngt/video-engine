@@ -24,19 +24,82 @@ function title(job) {
   return '#' + job.id + ' ' + titles[job.mode] + (brief ? ' · ' + brief : '');
 }
 
-// Chat and /story share a serial conversation. Video has its own bounded FIFO.
-// Reserve slots synchronously. Aborted work keeps its slot until cleanup completes.
-export function jobQueues({ state, config, signal, perform, activity, fatal, permitted }) {
-  const { data, save } = state;
+// Every chat has its own IDs, queues and conversation, but all share the
+// server's worker and backlog limits. Rotate independently in each lane.
+export function createScheduler(config) {
   const slots = { chat: 1, video: config.videoWorkers ?? 1 };
   const limits = { chat: config.chatQueueLimit ?? 4, video: config.videoQueueLimit ?? 4 };
+  const chats = [];
+  const last = {};
+  const workers = new Set();
+  const busy = lane => [...workers].filter(entry => entry.lane === lane).length;
+
+  function register(chat) {
+    chats.push(chat);
+    return function detach() {
+      const index = chats.indexOf(chat);
+      if (index < 0) return;
+      chats.splice(index, 1);
+      for (const lane of lanes) {
+        if (last[lane] === chat) last[lane] = chats[index - 1];
+      }
+    };
+  }
+
+  function full(lane) {
+    return chats.reduce((n, chat) => n + chat.queues[lane].length, 0) >= limits[lane];
+  }
+
+  function next(lane) {
+    const first = chats.indexOf(last[lane]) + 1;
+    for (let i = 0; i < chats.length; i++) {
+      const chat = chats[(first + i) % chats.length];
+      if (chat.signal.aborted) continue;
+      const index = chat.queues[lane].findIndex(job => !job.waitFor);
+      if (index >= 0) return { chat, index };
+    }
+  }
+
+  function schedule() {
+    for (const lane of lanes) {
+      while (busy(lane) < slots[lane]) {
+        const ready = next(lane);
+        if (!ready) break;
+        const { chat, index } = ready;
+        last[lane] = chat;
+        // Revocation detaches a chat but never frees a worker mid-cleanup.
+        const entry = { lane };
+        workers.add(entry);
+        entry.promise = chat.run(lane, index).then(() => {
+          workers.delete(entry);
+          schedule();
+        }, error => {
+          workers.delete(entry);
+          chat.fatal(error);
+        });
+      }
+    }
+  }
+
+  async function idle() {
+    while (workers.size) await Promise.all([...workers].map(entry => entry.promise));
+  }
+
+  return { slots, limits, busy, full, register, schedule, idle };
+}
+
+export function jobQueues({ state, config, signal, perform, activity, fatal, permitted,
+  scheduler = createScheduler(config) }) {
+  const { data, save } = state;
+  const { slots, limits, busy, full, schedule, idle } = scheduler;
+  const detach = scheduler.register({ queues: data.queues, signal, run, fatal });
   const live = new Map();
-  const busy = lane => [...live.values()].filter(entry => entry.lane === lane).length;
 
   function enqueue(input, original) {
     const lane = laneOf(input);
     const queue = data.queues[lane];
-    if (queue.length >= limits[lane]) return 'Hàng chờ ' + lane + ' đã đầy. Xem /queue để chọn việc cần hủy.';
+    if (full(lane)) return 'Hàng chờ ' + lane + ' đã đầy. ' +
+      (queue.length ? 'Xem /queue để chọn việc cần hủy.' : 'Hãy thử lại sau.');
     const task = { id: data.nextId++, mode: input.mode, text: input.text, model: input.model };
     if (input.fileId) task.fileId = input.fileId;
     if (original) {
@@ -93,7 +156,7 @@ export function jobQueues({ state, config, signal, perform, activity, fatal, per
         if (id !== undefined && task.id !== id) continue;
         tasks.splice(tasks.indexOf(task), 1);
         found = true;
-        live.get(task.id)?.controller.abort();
+        live.get(task.id)?.abort();
         activity.set(task.id, null);
         if (!reset) archive(task, task.delivered ? 'done' : 'cancelled');
       }
@@ -122,7 +185,13 @@ export function jobQueues({ state, config, signal, perform, activity, fatal, per
     return notes.join('\n');
   }
 
-  async function run(task, controller) {
+  async function run(lane, index) {
+    const [task] = data.queues[lane].splice(index, 1);
+    task.context ??= history(data, task.id);
+    task.startedAt = Date.now();
+    data.running.push(task);
+    const controller = new AbortController();
+    live.set(task.id, controller);
     const aborted = () => signal.aborted || controller.signal.aborted;
     function stage(value, action = 'typing') {
       if (aborted()) return;
@@ -140,24 +209,6 @@ export function jobQueues({ state, config, signal, perform, activity, fatal, per
     } finally {
       activity.set(task.id, null);
       live.delete(task.id);
-    }
-  }
-
-  function schedule() {
-    if (signal.aborted) return;
-    for (const lane of lanes) {
-      const queue = data.queues[lane];
-      while (queue.length && busy(lane) < slots[lane]) {
-        const index = queue.findIndex(job => !job.waitFor);
-        if (index < 0) break;
-        const [task] = queue.splice(index, 1);
-        task.context ??= history(data, task.id);
-        task.startedAt = Date.now();
-        data.running.push(task);
-        const entry = { lane, controller: new AbortController() };
-        live.set(task.id, entry);
-        entry.promise = run(task, entry.controller).then(schedule, fatal);
-      }
     }
   }
 
@@ -195,7 +246,7 @@ export function jobQueues({ state, config, signal, perform, activity, fatal, per
     return lines.join('\n');
   }
 
-  return { enqueue, cancel, schedule, recover, listing, status,
+  return { enqueue, cancel, schedule, idle, detach, recover, listing, status,
     retry(id) {
       const old = data.recent.find(task => task.id === id);
       if (!retryable(old)) return 'Không thể chạy lại #' + id + '. Kiểm tra /queue.';
@@ -210,9 +261,6 @@ export function jobQueues({ state, config, signal, perform, activity, fatal, per
         if (!writing && !ready) return 'Cần viết lại kịch bản bằng /story trước khi dùng /retry ' + id + '.';
       }
       return enqueue(old, old);
-    },
-    async idle() {
-      while (live.size) await Promise.all([...live.values()].map(entry => entry.promise));
     },
   };
 }

@@ -1,9 +1,25 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-function fresh() {
-  return { version: 2, offset: 0, nextId: 1, history: [], queues: { chat: [], video: [] },
+export function conversation() {
+  return { nextId: 1, history: [], queues: { chat: [], video: [] },
     running: [], recent: [] };
+}
+
+function fresh() {
+  // Keep existing v2 owner data in place. Members have no polling offset.
+  return { version: 2, offset: 0, ...conversation(), members: {} };
+}
+
+export function telegramId(value) {
+  if (typeof value !== 'string' || !/^[1-9]\d{0,15}$/.test(value)) return;
+  const id = Number(value);
+  if (id < 2 ** 52) return id;
+}
+
+function validConversation(data) {
+  return Number.isSafeInteger(data?.nextId) && data.nextId > 0 &&
+    [data.queues?.chat, data.queues?.video, data.running, data.recent, data.history].every(Array.isArray);
 }
 
 // Only a film that explicitly references an unfinished script waits for it.
@@ -35,8 +51,11 @@ export function openState(dir) {
   try {
     data = JSON.parse(readFileSync(path, 'utf8'));
     if (data.version === 1) data = migrate(data);
-    if (data.version !== 2 || !Number.isSafeInteger(data.nextId) || data.nextId < 1 ||
-        ![data.queues?.chat, data.queues?.video, data.running, data.recent, data.history].every(Array.isArray)) {
+    if (!Object.hasOwn(data, 'members')) data.members = {};
+    if (data.version !== 2 || !validConversation(data) || !Number.isSafeInteger(data.offset) || data.offset < 0 ||
+        !data.members || typeof data.members !== 'object' || Array.isArray(data.members) ||
+        Object.entries(data.members).some(([id, member]) => !telegramId(id) ||
+          !['chat', 'video'].includes(member?.access) || !validConversation(member))) {
       throw new Error('Unknown state format');
     }
     // After a week of inactivity Telegram can choose a new random update ID.

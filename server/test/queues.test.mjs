@@ -9,6 +9,22 @@ import { openState } from '../state.mjs';
 
 const ids = jobs => jobs.map(job => job.id);
 
+test('existing v2 data starts owner-only and malformed membership fails closed', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'membership-upgrade-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const prior = { version: 2, offset: 24, selectedModel: 'previous', nextId: 7,
+    queues: { chat: [], video: [] }, running: [], history: [{ id: 6, user: 'a', assistant: 'b' }], recent: [] };
+  const path = join(dir, 'session.json');
+  await writeFile(path, JSON.stringify(prior));
+  assert.deepEqual(openState(dir).data, { ...prior, members: {} });
+  const member = { ...prior, access: 'chat' };
+  for (const members of [null, [], { '0': member }, { '1': { ...member, access: 'admin' } },
+    { '4503599627370496': member }, { '001': member }, { '7': { access: 'video' } }]) {
+    await writeFile(path, JSON.stringify({ ...prior, members }));
+    assert.throws(() => openState(dir), /Unknown state format/);
+  }
+});
+
 test('upgrading v1 splits the old FIFO without losing its cursor, model, image ID or conversation', async t => {
   const dir = await mkdtemp(join(tmpdir(), 'queue-upgrade-'));
   t.after(() => rm(dir, { recursive: true, force: true }));

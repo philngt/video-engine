@@ -65,7 +65,7 @@ test('publishes and reads back commands and menu button for only the requested c
   const commands = [{ command: 'story', description: 'Viết kịch bản' }];
   const scope = { type: 'chat', chat_id: chatId };
   const calls = [];
-  const replies = [true, true, commands, { type: 'commands' }, []];
+  const replies = [true, true, commands, { type: 'commands' }, true, []];
   const api = bot(async (url, init) => {
     calls.push([url.split('/').at(-1), JSON.parse(init.body)]);
     return ok(replies.shift());
@@ -74,12 +74,14 @@ test('publishes and reads back commands and menu button for only the requested c
   assert.equal(await api.setChatMenuButton(chatId), true);
   assert.deepEqual(await api.getMyCommands(chatId), commands);
   assert.deepEqual(await api.getChatMenuButton(chatId), { type: 'commands' });
+  assert.equal(await api.deleteMyCommands(chatId), true);
   assert.deepEqual(await api.getMyCommands(chatId), []);
   assert.deepEqual(calls, [
     ['setMyCommands', { scope, commands }],
     ['setChatMenuButton', { chat_id: chatId, menu_button: { type: 'commands' } }],
     ['getMyCommands', { scope }],
     ['getChatMenuButton', { chat_id: chatId }],
+    ['deleteMyCommands', { scope }],
     ['getMyCommands', { scope }],
   ]);
 });

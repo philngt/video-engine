@@ -83,7 +83,9 @@ for (const mode of ['chat', 'story', 'video']) {
       assert.ok(!input.includes('/opt/video-engine'));
     } else {
       assert.ok(args.some((arg, i) => arg === '--sandbox' && args[i + 1] === 'read-only'));
-      assert.ok(args.some((arg, i) => arg === '--disable' && args[i + 1] === 'shell_tool'));
+      for (const tool of ['shell_tool', 'unified_exec', 'apps', 'browser_use', 'image_generation', 'view_image']) {
+        assert.ok(args.some((arg, i) => arg === '--disable' && args[i + 1] === tool), tool);
+      }
     }
   });
 }

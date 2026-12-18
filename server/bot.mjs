@@ -2,7 +2,8 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { chatActivity } from './activity.mjs';
-import { jobId, jobQueues } from './jobs.mjs';
+import { conversation, telegramId } from './state.mjs';
+import { createScheduler, jobId, jobQueues } from './jobs.mjs';
 import { runAgent } from './agent.mjs';
 import { produceVideo } from './production.mjs';
 import { MAX_IMAGE_BYTES, splitMessage, validFileId } from './telegram.mjs';
@@ -14,10 +15,11 @@ import { checkVoice, voicePaths } from './voice.mjs';
 
 const imageHint = 'Gửi 1 ảnh JPEG, PNG hoặc WebP tối đa 10 MB kèm chú thích /video và đề bài.';
 
-function fromOwner(message, owner) {
-  return message?.chat?.type === 'private' && message.chat.id === owner &&
-    message.from?.id === owner && message.from.is_bot === false &&
-    !message.via_bot && !message.forward_origin && !message.business_connection_id;
+function fromUser(message, chatId) {
+  return Number.isSafeInteger(chatId) && chatId > 0 && message?.chat?.type === 'private' && message.chat.id === chatId &&
+    message.from?.id === chatId && message.from.is_bot === false &&
+    !message.via_bot && !message.sender_chat && !message.business_connection_id &&
+    !message.forward_origin && !message.forward_date && !message.forward_from && !message.is_automatic_forward;
 }
 
 function imageId(message) {
@@ -40,8 +42,8 @@ function hasMedia(message) {
     message?.video || message?.audio || message?.voice || message?.video_note;
 }
 
-function parseMessage(message, owner, username, brief) {
-  if (!fromOwner(message, owner)) return;
+function parseMessage(message, chatId, username, brief) {
+  if (!fromUser(message, chatId)) return;
   const reply = message.reply_to_message;
   const attached = hasMedia(message);
   const body = attached ? message.caption : message.text;
@@ -51,7 +53,7 @@ function parseMessage(message, owner, username, brief) {
   if (message.media_group_id) return { hint: 'Chưa hỗ trợ album. ' + imageHint, group: message.media_group_id };
   let command = input ? 'chat' : 'help';
   if (input.startsWith('/')) command = match?.[1].toLowerCase() || 'help';
-  else if (brief && reply?.message_id === brief.id && ['story', 'video'].includes(brief.mode)) {
+  else if (brief && reply?.message_id === brief.id && ['story', 'video', 'adduser', 'removeuser'].includes(brief.mode)) {
     command = brief.mode;
   }
   const text = match ? match[3]?.trim() || '' : input;
@@ -61,7 +63,7 @@ function parseMessage(message, owner, username, brief) {
   }
   if (command === 'video' && (attached || hasMedia(reply))) {
     const source = attached ? message : reply;
-    const fileId = fromOwner(source, owner) && imageId(source);
+    const fileId = fromUser(source, chatId) && imageId(source);
     if (!fileId) return { hint: 'Cần ảnh do bạn gửi trực tiếp. ' + imageHint };
     return { command, text, fileId };
   }
@@ -83,33 +85,34 @@ async function send(operation, signal) {
 const unavailable = 'Dựng phim đang tắt. Bạn vẫn có thể dùng /story để soạn kịch bản.';
 const labels = { chat: 'trả lời', story: 'viết kịch bản', video: 'dựng phim' };
 
-export function createBot({ config, api, username, state, signal, agent = runAgent, discover,
+function createChat({ config, api, username, state, signal, chatId, scheduler, manage, agent = runAgent, discover,
   log = console.warn, fatal }) {
-  const { owner, bin, dataDir } = config;
+  const { bin, dataDir } = config;
+  const admin = chatId === config.owner;
   const { data, save } = state;
   const picker = modelPicker(config, data, signal, discover);
   const albums = new Set();
   let menuReady = false;
   let retryAt = 0;
-  const activity = chatActivity(api, owner, signal);
-  const jobs = jobQueues({ config, state, signal, perform, activity, fatal, permitted: picker.permitted });
+  const activity = chatActivity(api, chatId, signal);
+  const jobs = jobQueues({ config, state, scheduler, signal, perform, activity, fatal, permitted: picker.permitted });
 
   async function registerMenu() {
     if (Date.now() < retryAt) return false;
     try {
-      await syncMenu(api, config, AbortSignal.any([signal, AbortSignal.timeout(12000)]));
+      await syncMenu(api, config, AbortSignal.any([signal, AbortSignal.timeout(admin ? 12000 : 4000)]), chatId);
       menuReady = true;
     } catch (error) {
       menuReady = false;
       retryAt = Date.now() + (error.retryAfter || 0) * 1000;
-      if (!signal.aborted) log('Chưa đồng bộ được menu. Nhắn /start hoặc chạy npm run commands để thử lại.');
+      if (!signal.aborted) log('Chưa đồng bộ được menu. Nhắn /start trong cuộc trò chuyện đó để thử lại.');
     }
     return menuReady;
   }
 
   async function say(text, cancel = signal) {
     for (const part of splitMessage(text)) {
-      await send(() => api.sendMessage(owner, part, cancel), cancel);
+      await send(() => api.sendMessage(chatId, part, cancel), cancel);
       activity.messageSent();
     }
   }
@@ -190,7 +193,7 @@ export function createBot({ config, api, username, state, signal, agent = runAge
         if (!clip) throw new Error('No reviewed film');
         stage = 'upload';
         onStage('gửi video', 'upload_video');
-        await send(() => api.sendVideo(owner, clip, request, 'Video ' + tag), request);
+        await send(() => api.sendVideo(chatId, clip, request, 'Video ' + tag), request);
         task.delivered = true;
         request.throwIfAborted();
       }
@@ -227,17 +230,25 @@ export function createBot({ config, api, username, state, signal, agent = runAge
     }
   }
 
-  async function start() {
-    await registerMenu();
+  async function recover() {
     const recovery = jobs.recover();
     if (recovery) await notice(recovery);
-    jobs.schedule();
   }
 
-  async function accept(update) {
-    const id = update.update_id;
-    if (!Number.isSafeInteger(id) || id < data.offset) return;
-    const msg = parseMessage(update.message, owner, username, data.brief);
+  function stopVideo() {
+    for (const task of [...data.running, ...data.queues.video]) {
+      if (task.mode === 'video') jobs.cancel(task.id);
+    }
+    if (data.brief?.mode === 'video') delete data.brief;
+  }
+
+  function close() {
+    jobs.cancel(undefined, true);
+    jobs.detach();
+  }
+
+  async function accept(message, commit) {
+    const msg = parseMessage(message, chatId, username, data.brief);
     let feedback, markup, askMode;
     if (msg?.hint) {
       if (!albums.has(msg.group)) feedback = msg.hint;
@@ -250,7 +261,23 @@ export function createBot({ config, api, username, state, signal, agent = runAge
       if (command === 'start' || (!menuReady && !['cancel', 'new', 'status'].includes(command))) {
         await registerMenu();
       }
-      if (command === 'queue') {
+      if (command === 'id') {
+        feedback = 'ID Telegram của bạn là ' + chatId + '.';
+      } else if (['users', 'adduser', 'removeuser'].includes(command)) {
+        if (!admin) {
+          feedback = 'Chỉ chủ bot có quyền quản lý thành viên.';
+        } else if (!text && command !== 'users') {
+          delete data.brief;
+          askMode = command;
+          feedback = command === 'adduser'
+            ? 'Nhờ người cần thêm nhắn /id cho bot. Trả lời tin này bằng ID để cấp quyền chat, hoặc ID video để cho phép cả dựng phim.'
+            : 'Trả lời tin này bằng ID cần thu hồi. Bot sẽ hủy tác vụ và xóa phiên của người đó.';
+          markup = { force_reply: true, input_field_placeholder: 'Nhập ID Telegram…' };
+        } else {
+          delete data.brief;
+          return notice(await manage(command, text, commit));
+        }
+      } else if (command === 'queue') {
         feedback = jobs.listing();
       } else if (command === 'retry' || (command === 'cancel' && text)) {
         const target = jobId(text);
@@ -265,7 +292,7 @@ export function createBot({ config, api, username, state, signal, agent = runAge
       } else if (command === 'model') {
         ({ text: feedback, markup } = await picker.choose(text));
       } else if (command === 'start' || command === 'help') {
-        feedback = helpText(config.video);
+        feedback = helpText(config.video, admin);
         if (!menuReady) feedback += '\nChưa nạp được menu. Bạn vẫn có thể gõ lệnh trực tiếp.';
       } else if (command === 'status') {
         feedback = jobs.status();
@@ -276,7 +303,7 @@ export function createBot({ config, api, username, state, signal, agent = runAge
           feedback += '\nDuyệt hình bằng ' + (config.reviewModel || 'model dựng phim trong phiên riêng') + '.';
         }
       } else if (command === 'video' && !config.video) {
-        feedback = unavailable;
+        feedback = admin ? unavailable : 'Bạn chưa có quyền dựng phim hoặc máy chủ đang tắt tính năng này. Bạn vẫn có thể dùng /story.';
       } else if ((command === 'story' || command === 'video') && !text && !fileId) {
         delete data.brief;
         askMode = command;
@@ -285,7 +312,7 @@ export function createBot({ config, api, username, state, signal, agent = runAge
           ' Trả lời trực tiếp tin nhắn này bằng đề bài.';
         markup = { force_reply: true, input_field_placeholder: 'Nhập đề bài…' };
       } else if (!Object.hasOwn(labels, command) || (!text && !fileId) || text.length > 4096) {
-        feedback = helpText(config.video);
+        feedback = helpText(config.video, admin);
       } else {
         if (command !== 'chat') delete data.brief;
         const task = { mode: command, text, model: picker.active() };
@@ -293,15 +320,12 @@ export function createBot({ config, api, username, state, signal, agent = runAge
         feedback = jobs.enqueue(task);
       }
     }
-    data.offset = id + 1;
-    data.updatedAt = Date.now();
-    save();
-    jobs.schedule();
+    commit();
     if (!feedback) return;
     if (!markup) return notice(feedback);
     let sent;
     try {
-      sent = await send(() => api.sendMessage(owner, feedback, signal, markup), signal);
+      sent = await send(() => api.sendMessage(chatId, feedback, signal, markup), signal);
     } catch {
       if (!signal.aborted) log('Không gửi được tùy chọn Telegram.');
       return;
@@ -313,5 +337,125 @@ export function createBot({ config, api, username, state, signal, agent = runAge
     }
   }
 
-  return { start, accept, idle: jobs.idle };
+  return { recover, registerMenu, accept, stopVideo, close };
+}
+
+// The owner keeps the original session. Each guest has independent state and
+// cancellation, with just one polling offset and one scheduler for the bot.
+export function createBot(options) {
+  const { api, config, username, signal, state, log = console.warn } = options;
+  const { data, save } = state;
+  const scheduler = createScheduler(config);
+  const chats = new Map();
+  const idReplies = new Map();
+
+  function mount(chatId, session) {
+    const admin = chatId === config.owner;
+    const controller = new AbortController();
+    const settings = admin ? config : {
+      ...config, get video() { return config.video && session.access === 'video'; },
+    };
+    const chat = createChat({ ...options, chatId, scheduler, config: settings,
+      state: { data: session, save }, manage: admin ? manage : undefined,
+      signal: AbortSignal.any([signal, controller.signal]) });
+    chats.set(chatId, { ...chat, controller });
+  }
+
+  mount(config.owner, data);
+  for (const [id, member] of Object.entries(data.members)) {
+    if (Number(id) === config.owner) throw new Error('Owner cannot be a guest');
+    mount(Number(id), member);
+  }
+
+  async function manage(command, text, commit) {
+    function reply(message) {
+      commit();
+      return message;
+    }
+    if (command === 'users') {
+      const entries = Object.entries(data.members);
+      return reply(['Chủ bot · ' + config.owner, 'Thành viên (' + entries.length + ')',
+        ...entries.map(([id, member]) => id + ' · ' + member.access),
+        'chat gồm trò chuyện và viết kịch bản. video cho phép thêm dựng phim.'].join('\n'));
+    }
+    const [raw, access, extra] = text.split(/\s+/);
+    const id = telegramId(raw);
+    const remove = command === 'removeuser';
+    if (!id || extra || (access && (remove || !['chat', 'video'].includes(access)))) {
+      return reply('Dùng /' + command + ' <ID>' + (remove ? '' : ' [chat|video]') + '. Lấy ID số bằng /id.');
+    }
+    if (id === config.owner) return reply('Không thể thay đổi quyền của chủ bot.');
+    const member = data.members[id];
+    if (remove) {
+      if (!member) return reply('ID ' + id + ' chưa có trong danh sách.');
+      const chat = chats.get(id);
+      chat.controller.abort();
+      chat.close();
+      chats.delete(id);
+      delete data.members[id];
+      commit();
+      try {
+        await api.deleteMyCommands(id, AbortSignal.any([signal, AbortSignal.timeout(4000)]));
+      } catch {
+        if (!signal.aborted) log('Đã thu hồi quyền nhưng chưa xóa được menu Telegram.');
+      }
+      return 'Đã thu hồi quyền của ' + id + ', hủy tác vụ và xóa phiên của người này.';
+    }
+    const role = access ?? member?.access ?? 'chat';
+    if (!member) {
+      data.members[id] = { ...conversation(), access: role };
+      mount(id, data.members[id]);
+    } else if (role !== member.access) {
+      member.access = role;
+      if (role === 'chat') chats.get(id).stopVideo();
+    }
+    commit();
+    const ready = await chats.get(id).registerMenu();
+    return 'Quyền của ' + id + ' là ' + role + '.' +
+      (role === 'video' && !config.video ? ' Dựng phim đang tắt trên máy chủ.' : '') +
+      (ready ? '' : ' Nhờ người này nhắn /start để nạp lại menu.');
+  }
+
+  async function start() {
+    await chats.get(config.owner).registerMenu();
+    for (const chat of chats.values()) await chat.recover();
+    scheduler.schedule();
+  }
+
+  async function replyId(chatId) {
+    try {
+      await api.sendMessage(chatId, 'ID Telegram của bạn là ' + chatId +
+        '. Gửi ID này cho chủ bot để được cấp quyền.', AbortSignal.any([signal, AbortSignal.timeout(4000)]));
+    } catch {
+      if (!signal.aborted) log('Không gửi được ID Telegram.');
+    }
+  }
+
+  async function accept(update) {
+    const id = update.update_id;
+    if (!Number.isSafeInteger(id) || id < data.offset) return;
+    function commit() {
+      data.offset = id + 1;
+      data.updatedAt = Date.now();
+      save();
+      scheduler.schedule();
+    }
+    const message = update.message;
+    const chatId = message?.chat?.id;
+    if (!fromUser(message, chatId)) return commit();
+    const chat = chats.get(chatId);
+    if (chat) return chat.accept(message, commit);
+    // ID discovery does not create a session or invoke an agent.
+    const msg = parseMessage(message, chatId, username);
+    commit();
+    // Bound public requests and keep polling for /cancel and /removeuser.
+    if (!['start', 'id'].includes(msg?.command) || idReplies.has(chatId) || idReplies.size >= 4) return;
+    idReplies.set(chatId, replyId(chatId).finally(() => idReplies.delete(chatId)));
+  }
+
+  async function idle() {
+    await Promise.all([scheduler.idle(), ...idReplies.values()]);
+  }
+
+  return { start, accept, idle };
 }
