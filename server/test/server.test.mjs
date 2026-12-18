@@ -49,11 +49,13 @@ const review = !comparison && args.includes('--output-schema');
 if (args[args.indexOf('--model') + 1] !== (review ? 'first' : 'picked')) process.exit(3);
 const prompt = readFileSync(0, 'utf8');
 if (comparison) {
+  if (!prompt.includes('"characterStyle":"paper-cutout"')) process.exit(10);
   if (args.includes('--image') || prompt.includes('phim mưa') || !prompt.includes('theo kịch bản trên')) process.exit(9);
   writeFileSync(args[args.indexOf('-o') + 1], ${JSON.stringify(alignment)});
   process.exit(0);
 }
 if (review) {
+  if (prompt.includes('paper-cutout')) process.exit(11);
   if (prompt.includes('phim mưa') || prompt.includes('theo kịch bản trên')) process.exit(6);
   const count = JSON.parse(prompt.split('\\n').at(-1)).metrics.times.length;
   writeFileSync(args[args.indexOf('-o') + 1], (${viewer.toString()})(count));
@@ -61,10 +63,12 @@ if (review) {
 }
 const request = JSON.parse(prompt.split('\\n').at(-1));
 if (!prompt.includes('"language":"follow-chat"') || !prompt.includes('"preset":"Adam"')) process.exit(4);
+if (!prompt.includes('"characterStyle":"paper-cutout"')) process.exit(12);
 let reply = 'Đã viết ' + request.request;
 if (request.request === 'theo kịch bản trên') {
   const story = request.history.at(-1);
   if (!existsSync('make-video/SKILL.md') || !existsSync('make-video/assets/default-profile.json') ||
+      !existsSync('make-video/assets/visual-profiles.json') ||
       story?.user !== 'phim mưa, làm bằng tiếng Anh' || story.assistant !== 'Đã viết ' + story.user) process.exit(2);
   if (!prompt.includes('make-video/references/contracts/telegram-render.md') ||
       !prompt.includes('--voice Adam') || !prompt.includes('narration.wav')) process.exit(5);
@@ -122,7 +126,7 @@ test('polling through a CLI process and back to Telegram, including a real MP4',
     if (url.endsWith('/getChatMenuButton')) return result({ type: 'commands' });
     if (url.endsWith('/getUpdates')) {
       offsets.push(JSON.parse(init.body).offset);
-      if (offsets.length === 1) return result([update(8, '/model'), update(9, '/model picked'),
+      if (offsets.length === 1) return result([update(7, '/profile paper-cutout'), update(8, '/model'), update(9, '/model picked'),
         update(10, '/story phim mưa, làm bằng tiếng Anh'), update(11, '/video theo kịch bản trên')]);
       if (offsets.length === 2) return result([update(11, '/video theo kịch bản trên')]);
       return new Promise((_, reject) => init.signal.addEventListener('abort', () => reject(new Error())));
@@ -151,12 +155,13 @@ test('polling through a CLI process and back to Telegram, including a real MP4',
   assert.equal(registrations.length, 1);
   assert.deepEqual(registrations[0].scope, { type: 'chat', chat_id: 9876 });
   assert.deepEqual(registrations[0].commands.map(c => c.command),
-    ['story', 'video', 'model', 'queue', 'status', 'cancel', 'retry', 'new', 'help', 'start', 'id', 'adduser', 'users', 'removeuser']);
+    ['story', 'video', 'model', 'profile', 'queue', 'status', 'cancel', 'retry', 'new', 'help', 'start', 'id', 'adduser', 'users', 'removeuser']);
   assert.deepEqual(keyboard.flat().map(b => b.text), ['/model first', '/model picked', '/model default']);
   assert.ok(sent.every(([id]) => id === 9876));
   assert.doesNotMatch(JSON.stringify(sent), /Bản nháp riêng|Mẫu thử chuyển động/);
-  assert.match(sent[1][1], /picked/);
-  sent.splice(0, 2);
+  assert.match(sent[0][1], /paper-cutout/);
+  assert.match(sent[2][1], /picked/);
+  sent.splice(0, 3);
   assert.ok(actions.includes('typing') && actions.includes('upload_video'));
   assert.match(sent[0][1], /Video #2.*kịch bản #1/);
   assert.deepEqual(sent[1], [9876, 'Đã viết phim mưa, làm bằng tiếng Anh']);

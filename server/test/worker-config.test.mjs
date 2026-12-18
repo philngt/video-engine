@@ -38,7 +38,7 @@ test('the owner menu and help include both queue controls with or without render
     assert.equal(await menuMatches(api, config), false);
     await syncMenu(api, config);
     assert.deepEqual(registered.map(item => item.command),
-      ['story', 'video', 'model', 'queue', 'status', 'cancel', 'retry', 'new', 'help', 'start', 'id', 'adduser', 'users', 'removeuser']);
+      ['story', 'video', 'model', 'profile', 'queue', 'status', 'cancel', 'retry', 'new', 'help', 'start', 'id', 'adduser', 'users', 'removeuser']);
     assert.equal(await menuMatches(api, config), true);
     const help = helpText(video);
     for (const item of registered) assert.ok(help.includes('/' + item.command));

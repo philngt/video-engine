@@ -10,7 +10,7 @@ import { MAX_IMAGE_BYTES, splitMessage, validFileId } from './telegram.mjs';
 import { prepareImage } from './image.mjs';
 import { helpText, syncMenu } from './commands.mjs';
 import { modelLabel, modelPicker } from './picker.mjs';
-import { qualityFromEnv, videoProfile, visualSummary } from './profile.mjs';
+import { chooseProfile, profileBrief, profileId, qualityFromEnv, videoProfile, visualSummary } from './profile.mjs';
 import { checkVoice, voicePaths } from './voice.mjs';
 
 const imageHint = 'Gửi 1 ảnh JPEG, PNG hoặc WebP tối đa 10 MB kèm chú thích /video và đề bài.';
@@ -52,22 +52,28 @@ function parseMessage(message, chatId, username, brief) {
   if (match?.[2] && match[2].toLowerCase() !== username.toLowerCase()) return;
   if (message.media_group_id) return { hint: 'Chưa hỗ trợ album. ' + imageHint, group: message.media_group_id };
   let command = input ? 'chat' : 'help';
+  let replyProfile;
   if (input.startsWith('/')) command = match?.[1].toLowerCase() || 'help';
   else if (brief && reply?.message_id === brief.id && ['story', 'video', 'adduser', 'removeuser'].includes(brief.mode)) {
     command = brief.mode;
+    replyProfile = brief.profile;
   }
   const text = match ? match[3]?.trim() || '' : input;
   // Captions must never act as administrative commands, even in a forced reply.
   if (attached && command !== 'video') {
     return { hint: 'Để dựng phim, trả lời ảnh bằng /video kèm đề bài hoặc gửi ảnh có chú thích /video.' };
   }
+  if (command !== 'video' && command !== 'story') return { command, text };
+  const inputBrief = profileBrief(text);
+  if (inputBrief.hint) return inputBrief;
+  const result = { command, text: inputBrief.text, profile: inputBrief.profile ?? replyProfile };
   if (command === 'video' && (attached || hasMedia(reply))) {
     const source = attached ? message : reply;
     const fileId = fromUser(source, chatId) && imageId(source);
     if (!fileId) return { hint: 'Cần ảnh do bạn gửi trực tiếp. ' + imageHint };
-    return { command, text, fileId };
+    result.fileId = fileId;
   }
-  return { command, text };
+  return result;
 }
 
 async function send(operation, signal) {
@@ -124,6 +130,7 @@ function createChat({ config, api, username, state, signal, chatId, scheduler, m
 
   async function perform(task, cancel, onStage) {
     const video = task.mode === 'video';
+    const profile = profileId(task.profile);
     const hasImage = video && Object.hasOwn(task, 'fileId');
     const model = task.model ?? picker.active();
     const tag = '#' + task.id;
@@ -147,7 +154,7 @@ function createChat({ config, api, username, state, signal, chatId, scheduler, m
       request.throwIfAborted();
       if (video) {
         task.folder = folder;
-        await notice('Đang dựng ' + folder + ' · ' + tag + '. Xem /queue hoặc hủy bằng /cancel ' + task.id + '.', request);
+        await notice('Đang dựng ' + folder + ' · ' + tag + ' · ' + profile + '. Xem /queue hoặc hủy bằng /cancel ' + task.id + '.', request);
       }
       request.throwIfAborted();
       if (hasImage) {
@@ -160,7 +167,7 @@ function createChat({ config, api, username, state, signal, chatId, scheduler, m
         stage = 'agent';
       }
       const job = {
-        bin, model, voiceDir: config.voiceDir, jobDir: dir, mode: task.mode, text: task.text,
+        bin, model, profile, voiceDir: config.voiceDir, jobDir: dir, mode: task.mode, text: task.text,
         hasImage, history: task.context, signal: request,
       };
       const { answer, clip } = video ? await produceVideo(job, {
@@ -291,15 +298,17 @@ function createChat({ config, api, username, state, signal, chatId, scheduler, m
         feedback = command === 'new' ? 'Đã mở hội thoại mới.' : 'Đã hủy các tác vụ.';
       } else if (command === 'model') {
         ({ text: feedback, markup } = await picker.choose(text));
+      } else if (command === 'profile') {
+        ({ text: feedback, markup } = chooseProfile(data, text));
       } else if (command === 'start' || command === 'help') {
-        feedback = helpText(config.video, admin);
+        feedback = helpText(config.video, admin, data.selectedProfile);
         if (!menuReady) feedback += '\nChưa nạp được menu. Bạn vẫn có thể gõ lệnh trực tiếp.';
       } else if (command === 'status') {
         feedback = jobs.status();
         feedback += '\nYêu cầu mới dùng ' + modelLabel(picker.active()) + '.';
+        feedback += '\n' + visualSummary(data.selectedProfile);
         if (config.video) {
           feedback += '\nPhim mặc định dùng giọng ' + videoProfile().voice.preset + ' và ngôn ngữ bạn đang chat.';
-          feedback += '\n' + visualSummary();
           feedback += '\nDuyệt hình bằng ' + (config.reviewModel || 'model dựng phim trong phiên riêng') + '.';
         }
       } else if (command === 'video' && !config.video) {
@@ -308,14 +317,15 @@ function createChat({ config, api, username, state, signal, chatId, scheduler, m
         delete data.brief;
         askMode = command;
         feedback = command === 'story' ? 'Bạn muốn viết kịch bản về chủ đề gì?' : 'Bạn muốn dựng phim gì?';
+        if (msg.profile) feedback += ' Phong cách cho lần này là ' + msg.profile + '.';
         feedback += command === 'video' ? ' Trả lời trực tiếp bằng đề bài hoặc 1 ảnh kèm chú thích tùy chọn.' :
           ' Trả lời trực tiếp tin nhắn này bằng đề bài.';
         markup = { force_reply: true, input_field_placeholder: 'Nhập đề bài…' };
       } else if (!Object.hasOwn(labels, command) || (!text && !fileId) || text.length > 4096) {
-        feedback = helpText(config.video, admin);
+        feedback = helpText(config.video, admin, data.selectedProfile);
       } else {
         if (command !== 'chat') delete data.brief;
-        const task = { mode: command, text, model: picker.active() };
+        const task = { mode: command, text, model: picker.active(), profile: msg.profile ?? data.selectedProfile };
         if (fileId) task.fileId = fileId;
         feedback = jobs.enqueue(task);
       }
@@ -333,6 +343,7 @@ function createChat({ config, api, username, state, signal, chatId, scheduler, m
     activity.messageSent();
     if (askMode && Number.isSafeInteger(sent?.message_id)) {
       data.brief = { mode: askMode, id: sent.message_id };
+      if (msg.profile) data.brief.profile = msg.profile;
       save();
     }
   }

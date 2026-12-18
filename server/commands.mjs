@@ -7,6 +7,7 @@ export function commands(video, admin = true) {
     { command: 'story', description: 'Viết kịch bản từ đề bài' },
     ...(admin || video ? [{ command: 'video', description: video ? 'Dựng MP4 từ đề bài hoặc ảnh' : 'Dựng phim MP4 (đang tắt)' }] : []),
     { command: 'model', description: 'Xem và chọn model cho yêu cầu tiếp theo' },
+    { command: 'profile', description: 'Chọn phong cách hình ảnh cho kịch bản và phim' },
     { command: 'queue', description: 'Xem mã, thứ tự và tiến độ từng việc' },
     { command: 'status', description: 'Xem tình trạng bot và hai hàng chờ' },
     { command: 'cancel', description: 'Hủy tất cả hoặc thêm mã để hủy một việc' },
@@ -23,18 +24,20 @@ export function commands(video, admin = true) {
   ];
 }
 
-export function helpText(video, admin = true) {
+export function helpText(video, admin = true, profile) {
   return [
     'Nhắn trực tiếp để trò chuyện với Codex.',
     ...commands(video, admin).map(({ command, description }) => '/' + command + ' — ' + description),
     ...(admin ? ['Người được mời nhắn /id cho bot. Dùng /adduser <ID> để cấp quyền chat và viết kịch bản. ' +
       'Dùng /adduser <ID> video để cho phép cả dựng phim, /adduser <ID> chat để tắt quyền dựng, /removeuser <ID> để thu hồi.'] : []),
     'Chọn lệnh rồi trả lời câu hỏi của bot, hoặc gửi ngay /story Một chú cá đi câu.',
+    visualSummary(profile),
+    'Đổi bằng /profile hoặc đặt riêng một lần, ví dụ /story --profile storytime Một chú cá đi câu.',
     'Xem mã bằng /queue. Ví dụ, /cancel 12 chỉ hủy việc số 12. Gõ /cancel không kèm mã sẽ hủy tất cả.',
     'Dùng /retry 12 để chạy lại việc số 12 nếu việc đó lỗi, đã hủy hoặc bị gián đoạn.',
     ...(video ? ['Gửi ảnh có chú thích /video kèm đề bài, hoặc trả lời một ảnh của bạn bằng /video.',
       'Tin nhắn và /story dùng chung hàng chờ riêng, bạn có thể trò chuyện khi bot đang dựng phim.',
-      visualSummary() + ' Ghi phong cách khác vào đề bài nếu muốn.',
+      'Dùng /video --profile cinematic kèm đề bài để đổi phong cách cho một phim.',
       'Bot duyệt hình bản nháp và bản cuối. Dùng /video --still nếu chủ ý giữ hình tĩnh.',
       'Lời đọc theo ngôn ngữ bạn đang chat. Có thể ghi “đọc bằng tiếng Anh” hoặc dùng /video --silent để bỏ lời.'] : []),
   ].join('\n');

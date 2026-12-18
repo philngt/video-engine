@@ -280,12 +280,14 @@ test('cancellation at content comparison stops the next agent', options, async t
 
 test('a story-correct pass with stick limbs requires a redraw in both draft and final', options, async t => {
   const { job, args, output } = await setup(t);
+  job.profile = 'storytime';
   job.text = '--still --silent Làm theo nội dung kịch bản cũ.';
   job.history = [{ user: 'Vẽ người que.' }];
   const draws = { draft: 0, final: 0 };
   const result = await produceVideo(job, { ...args, agent: async call => {
     const { mode, phase, feedback } = call;
     if (mode === 'video') {
+      assert.equal(call.profile, job.profile);
       if (draws[phase]++) {
         assert.equal(feedback.verdict, 'repair');
         assert.equal(feedback.characterForm, 'stick');
@@ -297,17 +299,22 @@ test('a story-correct pass with stick limbs requires a redraw in both draft and 
       assert.ok(!('profile' in call || 'history' in call || 'comparison' in call));
       return JSON.stringify({ ...JSON.parse(pass), characterForm: draws[phase] === 1 ? 'stick' : 'solid' });
     }
-    assert.equal(call.comparison.profile.characterStyle, 'editorial-cartoon');
+    assert.equal(call.comparison.profile.characterStyle, job.profile);
+    assert.ok(call.comparison.profile.review.includes('cú chốt'));
     assert.equal(call.comparison.request, job.text);
     assert.ok(!('history' in call.comparison));
     return alignment;
   } });
   assert.ok(result.clip);
   assert.deepEqual(draws, { draft: 2, final: 2 });
+  for (const phase of ['draft', 'final']) {
+    const report = JSON.parse(await readFile(join(job.jobDir, 'qa-' + phase + '-2.json'), 'utf8'));
+    assert.equal(report.profile, job.profile);
+  }
 });
 
 test('character review respects object-only films and directly requested styles', () => {
-  const profile = { characterStyle: 'editorial-cartoon', characterDesign: 'nhân vật có hình khối' };
+  const profile = { characterStyle: 'editorial', characterDesign: 'nhân vật có hình khối' };
   const check = (characterForm, request, style) => parseAlignment(
     JSON.stringify({ ...JSON.parse(alignment), style }), { visual: { characterForm }, profile, request },
   ).verdict;

@@ -1,8 +1,7 @@
 {
   "visual": {
     "style": "2.5D",
-    "characterStyle": "editorial-cartoon",
-    "characterDesign": "nhân vật có hình khối, tay chân đầy đặn, nét mặt và trang phục riêng"
+    "characterStyle": "slice-of-life"
   },
   "tone": "light-teasing",
   "voice": { "engine": "VieNeu-TTS", "preset": "Adam" },

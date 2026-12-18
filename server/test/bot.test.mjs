@@ -337,7 +337,7 @@ test('queued images hold only an id; cancellation interrupts downloads and faile
   await bot.send('/video busy');
   await bot.send(undefined, { photo, caption: '/video joke' });
   assert.deepEqual(bot.state.data.queues.video, [{
-    id: 2, mode: 'video', text: 'joke', fileId: 'full', model: '', context: [],
+    id: 2, mode: 'video', text: 'joke', fileId: 'full', model: '', profile: 'slice-of-life', context: [],
   }]);
   gate.resolve('VOICE_UNSUPPORTED');
   const pending = await started.promise;

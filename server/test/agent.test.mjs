@@ -60,7 +60,7 @@ for (const mode of ['chat', 'story', 'video']) {
     assert.ok(!input.includes('test-secret'));
     if (mode === 'story' || mode === 'video') {
       assert.ok(input.includes('"style":"2.5D"'));
-      assert.ok(input.includes('"characterStyle":"editorial-cartoon"'));
+      assert.ok(input.includes('"characterStyle":"slice-of-life"'));
       assert.match(input, /tay chân đầy đặn/u);
       assert.match(input, /Không dùng người que/u);
       assert.ok(input.includes('"tone":"light-teasing"'));
@@ -89,6 +89,19 @@ for (const mode of ['chat', 'story', 'video']) {
     }
   });
 }
+
+test('the agent receives only the selected visual direction, even on a repair', posix, async t => {
+  const { options, readTrace } = await fixture(t);
+  for (const profile of ['slice-of-life', 'editorial', 'storytime', 'paper-cutout', 'cinematic']) {
+    await runAgent({ ...options, mode: 'video', phase: 'final', resume: true, profile });
+    const { input } = await readTrace();
+    const settings = JSON.parse(input.split('\n').find(line => line.startsWith('Hồ sơ phim (JSON) ')).slice('Hồ sơ phim (JSON) '.length));
+    assert.equal(settings.visual.characterStyle, profile);
+    assert.equal(settings.voice.preset, 'Adam');
+    assert.ok(settings.visual.acting && settings.visual.camera && settings.visual.review);
+    assert.ok(!Object.hasOwn(settings, 'profiles'));
+  }
+});
 
 for (const behavior of ['failed', 'missing']) {
   test(`rejects a ${behavior} agent result without exposing diagnostics`, posix, async t => {
