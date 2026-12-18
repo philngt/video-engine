@@ -17,6 +17,8 @@ Dùng khi người dùng yêu cầu, khi đề bài có nhiều ý rời, khi ag
 | --- | --- |
 | Lời kể thành danh sách | Tìm [một việc xuyên suốt](contracts/storytelling.md). |
 | Đèn đổi màu mà chưa rõ vì sao | Tìm [bằng chứng của thay đổi](contracts/visual-causality.md). |
+| Đổi góc xong khó nhận ra người hoặc vật | Đối chiếu [tạo hình](contracts/character-design.md) và [hai bên điểm cắt](contracts/scene-continuity.md). |
+| Cử động giật hoặc thiếu sức nặng | Thử riêng [quỹ đạo và vận tốc](contracts/motion-design.md) quanh điểm chạm. |
 | Không thấy tay làm gì | Chọn lại [cỡ cảnh](contracts/cinematography.md) và [tư thế](contracts/character-acting.md). |
 | Tay tuột khỏi vật hoặc chân trượt | Kiểm tra [điểm tiếp xúc](contracts/spatial.md). |
 | Tay chạm đúng nhưng trông như bị kéo dài | [Đo tầm với](spatial-checks.md) rồi thử dịch vai hoặc cho nhân vật bước tới. |

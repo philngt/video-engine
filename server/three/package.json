@@ -1,0 +1,10 @@
+{
+  "name": "video-engine-three",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@resvg/resvg-js": "2.6.2",
+    "@xmldom/xmldom": "0.9.12",
+    "three": "0.187.0"
+  }
+}

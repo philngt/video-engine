@@ -6,7 +6,7 @@
 - Ngôn ngữ lời kể (BCP 47), lý do chọn, bộ đọc và giọng thực tế, hoặc yêu cầu không lời
 - Người xem và điều cần nhớ
 - Nguồn đã kiểm tra, chi tiết minh họa và giả định
-- Ràng buộc cùng tiêu chí duyệt
+- Định dạng cần giao, ràng buộc và điều người xem cần nhận ra khi tắt tiếng
 
 ## Câu chuyện
 
@@ -14,14 +14,14 @@ Ghi câu hỏi mở đầu, lựa chọn làm thay đổi diễn biến và hìn
 
 ## Đạo diễn
 
-Mô tả điểm nhìn, hành động, phản ứng, bằng chứng về kết quả và cách nối cảnh. Gắn âm thanh với sự kiện khi có. Với cảnh khó, dùng phiếu cảnh hoặc ghi ngay tại đây.
+Ghi phong cách, dấu hiệu nhận diện nhân vật và cảnh khó nhất. Mô tả điểm nhìn, hành động, phản ứng, bằng chứng về kết quả và cách nối cảnh. Gắn âm thanh với sự kiện khi có. Với cảnh khó, dùng phiếu cảnh hoặc ghi ngay tại đây.
 
 ## Cách dựng
 
-Ghi lựa chọn kỹ thuật sau khi xác định cảnh, cách chạy lại và các phép thử.
+Ghi công cụ đã thử, kết quả dựng cảnh khó và lệnh tái tạo bản nháp cùng bản giao. Giữ các mốc hành động theo giây để dùng lại ở cả hai bản.
 
 ## Nghiệm thu
 
-Ghi mốc có thể gây hiểu sai, kết quả khi tắt tiếng, ẩn chữ hoặc bỏ nhân vật nếu phù hợp, phần đã sửa và lần thử lại. Tách rõ số đo, điều đã xem hoặc nghe, suy luận và phần chưa kiểm tra.
+Phân biệt bản nháp và bản giao, tự duyệt và lượt độc lập. Ghi mốc có thể gây hiểu sai, kết quả khi tắt tiếng, ẩn chữ hoặc bỏ nhân vật nếu phù hợp, phần đã sửa và lần thử lại. Tách rõ số đo, điều đã xem hoặc nghe, suy luận và phần chưa kiểm tra.
 
 Khi cần tiếp tục ở phiên khác, ghi điều phải giữ, cảnh và trạng thái cuối, tệp cần mở, việc còn lại và cách kiểm tra.

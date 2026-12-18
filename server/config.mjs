@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { qualityFromEnv } from './profile.mjs';
 import { voicePaths } from './voice.mjs';
 
 export function tokenFromEnv(env = process.env) {
@@ -40,10 +41,15 @@ export function configFromEnv(env = process.env) {
   if (models.some(id => !validModel(id)) || (models.length && model && !models.includes(model))) {
     throw new Error('CODEX_MODELS');
   }
+  const reviewModel = env.VIDEO_REVIEW_MODEL || '';
+  if (reviewModel && (!validModel(reviewModel) || (models.length && !models.includes(reviewModel)))) {
+    throw new Error('VIDEO_REVIEW_MODEL');
+  }
+  const quality = qualityFromEnv(env);
   const video = env.VIDEO_ENABLED || 'false';
   if (!['true', 'false'].includes(video)) throw new Error('VIDEO_ENABLED');
   const dir = resolve(env.BOT_DATA_DIR || join(homedir(), '.local', 'state', 'video-engine'));
   const dataDir = join(dir, token.split(':')[0] + '-' + owner);
   const voiceDir = video === 'true' ? voicePaths(undefined, env).root : undefined;
-  return { token, owner, bin, model, models, dataDir, video: video === 'true', voiceDir };
+  return { token, owner, bin, model, models, reviewModel, quality, dataDir, video: video === 'true', voiceDir };
 }

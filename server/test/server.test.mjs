@@ -21,6 +21,19 @@ test('fail closed on missing credentials, bad ID, options or render permissions'
   }
 });
 
+test('the visual reviewer must be a valid, permitted model and does not change the renderer', () => {
+  assert.equal(configFromEnv(env).reviewModel, '');
+  const allowed = { ...env, CODEX_MODELS: 'writer,vision.1', CODEX_MODEL: 'writer' };
+  const config = configFromEnv({ ...allowed, VIDEO_REVIEW_MODEL: 'vision.1', VIDEO_REPAIRS: '0' });
+  assert.equal(config.model, 'writer');
+  assert.equal(config.reviewModel, 'vision.1');
+  assert.equal(config.quality.repairs, 0);
+  assert.throws(() => configFromEnv({ ...allowed, VIDEO_REVIEW_MODEL: 'blocked' }), /VIDEO_REVIEW_MODEL/);
+  for (const value of ['--flag', 'a/b', 'default', 'two words']) {
+    assert.throws(() => configFromEnv({ ...env, VIDEO_REVIEW_MODEL: value }), /VIDEO_REVIEW_MODEL/);
+  }
+});
+
 async function setup(t) {
   const root = await mkdtemp(join(tmpdir(), 'telegram-server-test-'));
   t.after(() => rm(root, { recursive: true, force: true }));
@@ -30,8 +43,16 @@ import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 const args = process.argv.slice(2);
 if (args.join(' ') === 'login status') process.exit(0);
-if (args[args.indexOf('--model') + 1] !== 'picked') process.exit(3);
+const review = args.includes('--output-schema');
+if (args[args.indexOf('--model') + 1] !== (review ? 'first' : 'picked')) process.exit(3);
 const prompt = readFileSync(0, 'utf8');
+if (review) {
+  if (prompt.includes('phim mưa') || prompt.includes('theo kịch bản trên')) process.exit(6);
+  writeFileSync(args[args.indexOf('-o') + 1], JSON.stringify({
+    verdict: 'pass', observation: 'Mẫu thử chuyển động từ khung đầu đến khung cuối.', issues: [],
+  }));
+  process.exit(0);
+}
 const request = JSON.parse(prompt.split('\\n').at(-1));
 if (!prompt.includes('"language":"follow-chat"') || !prompt.includes('"preset":"Adam"')) process.exit(4);
 let reply = 'Đã viết ' + request.request;
@@ -41,18 +62,21 @@ if (request.request === 'theo kịch bản trên') {
       story?.user !== 'phim mưa, làm bằng tiếng Anh' || story.assistant !== 'Đã viết ' + story.user) process.exit(2);
   if (!prompt.includes('make-video/references/contracts/telegram-render.md') ||
       !prompt.includes('--voice Adam') || !prompt.includes('narration.wav')) process.exit(5);
-  execFileSync('ffmpeg', ['-v','error','-f','lavfi','-i','sine=frequency=240:r=48000:d=1.5','narration.wav']);
-  execFileSync('ffmpeg', ['-v','error','-f','lavfi','-i','color=s=80x64:d=1.5','-i','narration.wav',
+  const draft = request.phase === 'draft';
+  const size = draft ? '480x270:r=12' : '1280x720:r=24';
+  writeFileSync('film.md', story.user);
+  execFileSync('ffmpeg', ['-y','-v','error','-f','lavfi','-i','sine=frequency=240:r=48000:d=1.5','narration.wav']);
+  execFileSync('ffmpeg', ['-y','-v','error','-f','lavfi','-i','testsrc2=s=' + size + ':d=1.5','-i','narration.wav',
     '-f','lavfi','-i','sine=frequency=997:r=48000:d=1.5','-filter_complex','[1:a][2:a]amix=weights=1 0.1',
-    '-c:v','libx264','-c:a','aac','final.mp4']);
-  reply = 'Đã dựng xong';
+    '-c:v','libx264','-preset','ultrafast','-threads','1','-c:a','aac',request.phase + '.mp4']);
+  reply = draft ? 'Bản nháp riêng' : 'Đã dựng xong';
 }
 writeFileSync(args[args.indexOf('-o') + 1], reply);
 `, { mode: 0o700 });
   return configFromEnv({ ...env, CODEX_BIN: bin, BOT_DATA_DIR: root });
 }
 
-const posix = { skip: process.platform === 'win32', timeout: 15000 };
+const posix = { skip: process.platform === 'win32', timeout: 30000 };
 const me = { id: 12345, username: 'test_bot', is_bot: true };
 test('preflight does not remove an existing webhook', posix, async t => {
   const config = await setup(t);
@@ -69,10 +93,12 @@ test('polling through a CLI process and back to Telegram, including a real MP4',
   const config = await setup(t);
   config.video = true;
   config.models = ['first', 'picked'];
+  config.reviewModel = 'first';
   const control = new AbortController();
   const { signal } = control;
   const offsets = [], sent = [], registrations = [];
-  let video, keyboard;
+  const videos = [];
+  let keyboard;
   const update = (id, text) => ({ update_id: id, message: {
     chat: { type: 'private', id: 9876 }, from: { id: 9876, is_bot: false }, text,
   } });
@@ -96,7 +122,7 @@ test('polling through a CLI process and back to Telegram, including a real MP4',
     }
     if (url.endsWith('/sendVideo')) {
       const file = init.body.get('video');
-      video = [init.body.get('chat_id'), file.type, Buffer.from(await file.arrayBuffer()).toString('ascii', 4, 8)];
+      videos.push([init.body.get('chat_id'), file.type, Buffer.from(await file.arrayBuffer()).toString('ascii', 4, 8)]);
     } else if (url.endsWith('/sendMessage')) {
       const { chat_id, text, reply_markup } = JSON.parse(init.body);
       if (reply_markup?.keyboard) keyboard = reply_markup.keyboard;
@@ -106,7 +132,7 @@ test('polling through a CLI process and back to Telegram, including a real MP4',
     return result({ message_id: 10 });
   } });
   const username = await preflight(config, api, signal);
-  const timer = setTimeout(() => control.abort(), 11000);
+  const timer = setTimeout(() => control.abort(), 24000);
   try { await listen({ config, api, username, signal }); }
   finally { clearTimeout(timer); }
   assert.deepEqual(offsets, [0, 12, 12]);
@@ -115,16 +141,18 @@ test('polling through a CLI process and back to Telegram, including a real MP4',
   assert.deepEqual(registrations[0].commands.map(c => c.command),
     ['story', 'video', 'model', 'status', 'cancel', 'new', 'help', 'start']);
   assert.deepEqual(keyboard.flat().map(b => b.text), ['/model first', '/model picked', '/model default']);
-  assert.equal(sent.length, 5);
+  assert.ok(sent.every(([id]) => id === 9876));
+  assert.doesNotMatch(JSON.stringify(sent), /Bản nháp riêng|Mẫu thử chuyển động/);
   assert.match(sent[1][1], /picked/);
   sent.splice(0, 2);
   assert.deepEqual(sent[0], [9876, 'Đã viết phim mưa, làm bằng tiếng Anh']);
   assert.match(sent[1][1], /^Đang dựng film-/);
-  assert.deepEqual(sent[2], [9876, 'Đã dựng xong']);
-  assert.deepEqual(video, ['9876', 'video/mp4', 'ftyp']);
+  assert.deepEqual(sent.at(-1), [9876, 'Đã dựng xong']);
+  assert.deepEqual(videos, [['9876', 'video/mp4', 'ftyp']]);
   const state = JSON.parse(await readFile(join(config.dataDir, 'session.json'), 'utf8'));
   assert.equal(state.offset, 12);
   assert.equal(state.history.length, 2);
+  assert.deepEqual(state.history.at(-1), { user: 'theo kịch bản trên', assistant: 'Đã dựng xong' });
   assert.equal(state.current, null);
 });
 

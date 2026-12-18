@@ -34,3 +34,4 @@ __pycache__/
 /server/data/
 /server/node_modules/
 /server/.codex-cli/
+/server/three/node_modules/

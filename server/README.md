@@ -112,7 +112,7 @@ Gửi `/model` rồi chạm vào nút chứa mã model. Bot dùng [model/list c�
 
 Mặc định `VIDEO_ENABLED=false`. Khi trò chuyện và viết kịch bản, Codex dùng chế độ chỉ đọc, tắt shell và tìm kiếm web. Chỉ bật dựng phim trên tài khoản hệ điều hành riêng, ở máy có đủ CPU, RAM và ổ đĩa cho mã do agent tạo. Quyền này cho phép người điều khiển tài khoản Telegram yêu cầu chạy mã. Chỉ dùng nội dung tin cậy.
 
-1. Cài Python 3, FFmpeg có libx264 và FFprobe. Cả hai cần hỗ trợ giao thức `fd`. Kiểm tra bằng `ffmpeg -encoders`, `ffmpeg -protocols` và `ffprobe -protocols`. Đã kiểm thử phần kiểm tra MP4 với FFmpeg 7.1.6. Máy phải hỗ trợ sandbox của Codex và [permission profiles](https://developers.openai.com/codex/permissions/).
+1. Cài Python 3, FFmpeg có libx264, AAC, MJPEG và FFprobe. Cả hai cần hỗ trợ giao thức `fd`. Kiểm tra bằng `ffmpeg -encoders`, `ffmpeg -protocols` và `ffprobe -protocols`. Đã kiểm thử phần kiểm tra MP4 với FFmpeg 7.1.6. Máy phải hỗ trợ sandbox của Codex và [permission profiles](https://developers.openai.com/codex/permissions/).
 2. Mở thư mục `server` bằng đúng tài khoản hệ điều hành chạy bot. Cài Python 3.11 trở lên, có module `venv` và `pip`. Đã thử với Python 3.12. Khi máy có mạng, chạy lệnh dưới đây. Không cần dùng `sudo` để cài giọng.
 
 ```bash
@@ -121,7 +121,52 @@ npm run setup:voice
 
 Lệnh tạo môi trường Python riêng, cài các thư viện, tải khoảng 211 MB trọng số, xác minh SHA-256 rồi thử giọng Adam bằng hai câu Việt và Anh ngoại tuyến. Chạy lại sẽ dùng bản đã cài nếu thử giọng thành công. Lúc dựng phim bot không tự tải gói hay trọng số.
 
-3. Đặt `VIDEO_ENABLED=true` trong `.env`, chạy `npm run check` rồi khởi động lại bot. Nếu dùng dịch vụ mẫu, chạy `systemctl --user restart video-engine-bot`. Gửi thử `/video Làm phim 5 giây, một chiếc lá rơi và có lời kể`.
+3. Chạy `npm run check:video` để thử giải mã và trích khung hình. Đặt `VIDEO_ENABLED=true` trong `.env`, chạy `npm run check` rồi khởi động lại bot. Nếu dùng dịch vụ mẫu, chạy `systemctl --user restart video-engine-bot`. Gửi thử `/video Làm phim 5 giây, một chiếc lá rơi và có lời kể`.
+
+### Nâng cấp từ 0.3.2
+
+Trong `~/video-engine/server`, chạy bằng tài khoản của bot. Nếu đã dùng Adam thành công, giữ nguyên môi trường hiện tại.
+
+```bash
+git pull --ff-only
+npm run setup:three
+npm run check:video
+npm run check:voice -- --sandbox
+npm run check
+```
+
+Có thể bỏ bước `setup:three` nếu chỉ cần môi trường cũ. Khi kiểm tra đạt, khởi động lại tiến trình đang dùng. Với dịch vụ mẫu, chạy `systemctl --user restart video-engine-bot`.
+
+### Three.js trên CPU
+
+`npm run setup:three` dùng tệp khóa riêng, cài thư viện và thử vẽ một vật ở hai góc khác nhau. Cần mạng khi cài. Sau khi kiểm tra thành công, mỗi thư mục phim nhận bản sao riêng của bộ vẽ đã xác minh (khoảng 7 MB trên Linux x64). Khi nâng cấp bộ vẽ hay thay đổi nền tảng, chạy lại lệnh cài. Nếu thiếu hoặc không khớp, bot tiếp tục với công cụ khác và báo agent biết. Mã riêng của phim chỉ được chạy trong sandbox.
+
+[Three.js với SVGRenderer và resvg](three/README.md) hỗ trợ phối cảnh, máy quay và vật thể ít mặt. Không cần trình duyệt hay GPU. Khi cần vật liệu, ánh sáng hoặc che khuất phức tạp, cân nhắc Blender nếu máy đã có. Agent có thể kết hợp các lớp vẽ với FFmpeg. Python của VieNeu dùng để đọc lời, độc lập với lựa chọn công cụ dựng hình.
+
+Ví dụ thử trong Telegram
+
+> /video Dựng 12 giây bằng Three.js. Một máy bay giấy nghiêng cánh qua vòng tròn, làm chuông nhỏ rung lên. Giọng Adam, không chữ.
+
+## Duyệt hình và sửa cảnh
+
+1. Agent xác định cách kể và công cụ, thử cảnh khó rồi tạo `film.md`, mã và `draft.mp4` cho toàn bộ phim. Bản nháp có thể chưa ghép tiếng.
+2. Server giải mã hình, đo khổ hình, fps, khoảng đen, phần đứng im và trích tối đa 24 khung có mốc giây. Phim đen ở mọi mẫu hoặc gần như không đổi sẽ bị trả lại. Với hình tĩnh có chủ ý, đặt `--still` ở đầu đề bài, có thể kết hợp `--silent`. Vẫn kiểm tra hình đen. Dấu hiệu trình chiếu chỉ nhắc model xem kỹ.
+3. Một phiên Codex mới nhận bảng ảnh và số đo. Bot không gửi đề bài, kịch bản, ảnh nguồn riêng hay hội thoại cho phiên này. Phần xuất hiện trong khung hình vẫn hiển thị cho model duyệt. Model mô tả hành động và yêu cầu sửa theo mốc nếu cần. Nếu model không nhận ảnh hoặc câu trả lời sai cấu trúc, bot dừng, không gửi MP4.
+4. Agent dùng lại mã và bản thu, xử lý nhận xét rồi xuất `final.mp4`. Server kiểm tra lời, tỷ lệ và thời lượng so với nháp, chạy lại phép đo và gửi bảng ảnh cuối cho một phiên độc lập. Chỉ tệp đã qua cả hai vòng mới được gửi. Bảng ảnh có thể bỏ sót lỗi ngắn giữa hai mẫu. Phép đo không thay thế việc xem chuyển động ở tốc độ thật.
+
+Mặc định dùng model đang chọn trong phiên riêng cho mỗi lần duyệt. Với model dựng yếu về hình ảnh, đặt `VIDEO_REVIEW_MODEL` thành mã model đọc được ảnh và hỗ trợ đầu ra JSON trong tài khoản. Nếu có `CODEX_MODELS`, mã này phải nằm trong danh sách đó. Chạy `npm run check:video -- --review` để gọi thử đúng một phiên bằng ảnh mẫu tổng hợp, có dùng hạn mức Codex. Phép thử dùng cấu hình trong môi trường, không đọc lựa chọn lưu qua `/model`. Bỏ `--review` để kiểm tra ngoại tuyến.
+
+| Tuỳ chọn trong `.env` | Mặc định | Ý nghĩa |
+| --- | --- | --- |
+| `VIDEO_REVIEW_MODEL` | Trống | Dùng model dựng trong một phiên riêng |
+| `VIDEO_REPAIRS` | 1 | Từ 0 đến 3 lần sửa cho mỗi giai đoạn nháp và cuối |
+| `VIDEO_TIMEOUT_MINUTES` | 90 | Từ 5 đến 360 phút cho cả phim, kể cả các lượt sửa |
+| `VIDEO_MIN_SHORT_SIDE` | 720 | Từ 144 đến 2160 px cho cạnh ngắn nhất |
+| `VIDEO_MIN_FPS` | 24 | Từ 1 đến 60 fps |
+
+Mục tiêu mặc định là 1080p30, áp dụng cả khổ dọc. Sàn bản nháp là 270 px và 8 fps hoặc thấp hơn nếu đã đặt sàn bản cuối thấp hơn. Một phim đạt ngay cần bốn lượt Codex. Với cấu hình mặc định, tối đa tám lượt nếu cả hai giai đoạn đều cần sửa và duyệt lại. Lỗi kỹ thuật được trả về thẳng cho agent dựng.
+
+Trong thư mục phim, xem `qa-draft-1.json`, `qa-final-1.json` và các lượt tiếp theo để biết số đo, nhận xét và lỗi. Có bảng ảnh JPG khi giải mã thành công. Khi sửa, bản MP4 bị trả lại gần nhất nằm ở `previous-draft.mp4` hoặc `previous-final.mp4`. Các tệp này có thể chứa thông tin riêng tư. Lệnh `/cancel` dừng cả công việc đang chạy và các việc đang chờ.
 
 ### Khi bot báo thiếu lời đọc
 
@@ -140,13 +185,13 @@ Bot, trình cài đặt và lệnh kiểm tra đọc chung `.env`. Ưu tiên `VI
 
 Mỗi lượt dựng là một thư mục `film-*` mới. Server chép [hướng dẫn chung](../plugins/video-engine/skills/make-video/SKILL.md) vào đó. Agent đọc contract, tạo `film.md`, viết mã riêng cho phim và xuất `final.mp4`. Lệnh dựng chỉ được ghi trong thư mục việc hiện tại. Cấu hình dành quyền đọc tối thiểu của hệ thống, môi trường Python và mô hình cài trước. Lệnh do agent chạy bị tắt mạng. Đừng đặt tệp bí mật trong hai thư mục công cụ. Nếu thiếu sandbox, model, thư viện, phông chữ hay tài nguyên mạng, việc dựng có thể thất bại. Kiểm tra trước khi triển khai dài hạn.
 
-Bot chỉ gửi tệp thường `final.mp4` có video H.264, tối đa 50.000.000 byte. Server kiểm tra cấu trúc MP4, các gói hình bằng FFprobe và chụp lại chính các byte được xác minh trước khi gửi. Với phim có lời, server so sánh `narration.wav` riêng với kênh tiếng đầu của MP4 theo các cửa sổ 200 ms. Ít nhất 80% cửa sổ có lời phải khớp, chấp nhận sai lệch mã hóa đến 32 ms. Thiếu lời riêng, âm bị tắt, hoặc thay bằng nhạc không khớp thì bot không gửi phim. Phép so sánh không nhận dạng giọng Adam, phiên âm hay chấm chất lượng hình ảnh. Các bước duyệt cảnh và lời được ghi trong [hợp đồng dựng](../plugins/video-engine/skills/make-video/references/contracts/telegram-render.md). Phim quá lớn, thiếu hoặc sai định dạng được giữ trên máy để xem lại.
+Bot chỉ gửi tệp thường `final.mp4` có video H.264, tối đa 50.000.000 byte. Server kiểm tra cấu trúc MP4, các gói hình bằng FFprobe và chụp lại chính các byte được xác minh trước khi gửi. Với phim có lời, server so sánh `narration.wav` riêng với kênh tiếng đầu của MP4 theo các cửa sổ 200 ms. Ít nhất 80% cửa sổ có lời phải khớp, chấp nhận sai lệch mã hóa đến 32 ms. Thiếu lời riêng, âm bị tắt, hoặc thay bằng nhạc không khớp thì bot không gửi phim. Phép so sánh không nhận dạng giọng Adam hoặc phiên âm. Phần hình được [kiểm tra riêng](#duyệt-hình-và-sửa-cảnh). Các bước duyệt cảnh và lời được ghi trong [hợp đồng dựng](../plugins/video-engine/skills/make-video/references/contracts/telegram-render.md). Phim quá lớn, thiếu hoặc sai định dạng được giữ trên máy để xem lại.
 
 ## Dữ liệu và vận hành
 
 - `CODEX_BIN` có thể là đường dẫn tuyệt đối đến CLI, mặc định dùng [CLI riêng đã xác minh](#sửa-lỗi-khởi-chạy-codex) nếu có, sau đó mới tìm qua PATH. Để tạo câu trả lời, server chạy `codex exec --ephemeral --ignore-user-config`, tắt việc tự đọc AGENTS.md trong thư mục tạm, không bật MCP từ cấu hình cá nhân, chỉ nhận câu trả lời cuối qua `-o`. Token bot không được truyền trong môi trường con.
 - `BOT_DATA_DIR` mặc định là `~/.local/state/video-engine`. Mỗi cặp bot và chủ có thư mục riêng. `session.json` lưu dạng văn bản sáu lượt hoàn tất gần nhất, việc chờ, trạng thái và mốc cập nhật. Dữ liệu phim được giữ tới khi chủ máy dọn thủ công. `/new` không xóa phim hay tin đã gửi trên Telegram.
-- Mỗi lúc chạy một việc, tối đa bốn việc chờ. Hết hạn sau 3 phút cho văn bản hoặc 40 phút cho video. Sau khi khởi động lại, bot tiếp tục việc đang chờ, báo việc đã chạy bị gián đoạn và tránh tự chạy lại việc đó. Nếu mất mạng đúng lúc gửi, bot có thể không xác nhận được kết quả. Giới hạn câu trả lời là 12.000 ký tự, chia nhỏ khi cần.
+- Mỗi lúc chạy một việc, tối đa bốn việc chờ. Hết hạn sau 3 phút cho văn bản hoặc mặc định 90 phút cho video. Sau khi khởi động lại, bot tiếp tục việc đang chờ, báo việc đã chạy bị gián đoạn và tránh tự chạy lại việc đó. Nếu mất mạng đúng lúc gửi, bot có thể không xác nhận được kết quả. Giới hạn câu trả lời là 12.000 ký tự, chia nhỏ khi cần.
 - Để chạy nền bằng systemd của người dùng, đặt repo ở `~/video-engine` hoặc sửa `WorkingDirectory` trong [video-engine-bot.service](video-engine-bot.service). Kiểm tra PATH của Node và Codex, dừng bản đang chạy ở terminal rồi thực hiện các lệnh sau từ thư mục `server`.
 
 ```bash

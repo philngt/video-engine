@@ -1,6 +1,6 @@
 # Video Engine
 
-**Mở thư mục repo trong Codex, Claude Code hoặc Google Antigravity và mô tả video muốn làm.** Agent đọc các contract, soạn hồ sơ phim và tự viết Python cho câu chuyện đó. Bạn có thể giao việc bằng tiếng Việt.
+**Mở thư mục repo trong Codex, Claude Code hoặc Google Antigravity và mô tả video muốn làm.** Agent đọc các contract, soạn hồ sơ phim và chọn công cụ phù hợp và tự viết mã cho câu chuyện đó. Bạn có thể giao việc bằng tiếng Việt.
 
 > Tạo video khoảng 60 giây giải thích concept của https://github.com/philngt/contextd cho lập trình viên mới dùng AI. Kể bằng một tình huống đời thường, dùng người que và giọng Adam. Xuất MP4.
 
@@ -33,7 +33,9 @@ Nếu chỉ muốn duyệt ý tưởng trước, hãy nói rõ “Dừng ở sto
 
 Gửi một ảnh có chú thích `/video Dựa vào đoạn chat trong ảnh, dựng một phim hài 30 giây` hoặc trả lời ảnh của bạn bằng `/video` kèm đề bài. Mặc định dùng giọng Adam. Có thể ghi “đọc bằng tiếng Anh” ngay trong chat. Xem [ví dụ với ảnh và lựa chọn ngôn ngữ](server/README.md#dựng-phim-từ-ảnh).
 
-Server hỗ trợ Node.js nhánh 22 từ 22.22.0 hoặc Node.js từ 24.2.0, không cần cài gói npm phụ thuộc hay mở cổng mạng vào. Xem [cấu hình bot và cách chạy nền](server/README.md) để thiết lập token, ID chủ bot và quyền dựng phim.
+Từ server 0.4, bot dựng bản nháp, đo chuyển động và chuyển bảng ảnh cho một phiên Codex riêng. Agent được sửa theo mốc lỗi. Bot kiểm tra lại bản cuối trước khi gửi. Mỗi phim đạt ngay dùng bốn lượt Codex. Xem [cách chọn model duyệt, chỉnh ngưỡng và giới hạn lượt sửa](server/README.md#duyệt-hình-và-sửa-cảnh).
+
+Có thể cài [Three.js trên CPU](server/three/README.md) bằng `cd server && npm run setup:three` để dựng phối cảnh và vật thể ít mặt mà không cần GPU. Với đề bài cần biểu cảm 2D, agent vẫn có thể dùng Cairo hoặc công cụ khác. Bản cơ bản chạy trên Node.js nhánh 22 từ 22.22.0 hoặc Node.js từ 24.2.0, không cần gói npm bổ sung hay cổng mạng vào. Xem [cấu hình bot và cách chạy nền](server/README.md) để thiết lập token, ID chủ bot và quyền dựng phim.
 
 ## Khi cần dẫn dắt từng bước
 
@@ -72,6 +74,14 @@ Bạn có thể đọc [phiếu cảnh](plugins/video-engine/skills/make-video/a
 | [Tránh cảm giác trình chiếu](plugins/video-engine/skills/make-video/references/contracts/anti-slideshow.md) | Đoạn nào có thể thay bằng một hình tĩnh mà chẳng mất thông tin? |
 | [Góc nhìn khán giả](plugins/video-engine/skills/make-video/references/contracts/audience-review.md) | Khi bỏ lời, chữ hoặc nhân vật, khán giả còn hiểu được gì? |
 | [Không gian](plugins/video-engine/skills/make-video/references/contracts/spatial.md) | Vật nào đang giữ hoặc đỡ vật nào? Điểm nào phải luôn nhìn thấy? |
+| [Tiêu chí chất lượng](plugins/video-engine/skills/make-video/references/contracts/quality-profile.md) | Chi tiết nào cần đọc được, mức nào cần đạt ở bản nháp và bản giao? |
+| [Mỹ thuật](plugins/video-engine/skills/make-video/references/contracts/art-direction.md) | Nét vẽ, ánh sáng và màu nào dẫn mắt đến hành động? |
+| [Tạo hình](plugins/video-engine/skills/make-video/references/contracts/character-design.md) | Làm sao nhận ra cùng một nhân vật ở các góc khác nhau? |
+| [Chuyển động](plugins/video-engine/skills/make-video/references/contracts/motion-design.md) | Khi nào vật tăng tốc, chạm và dừng? |
+| [Liên tục giữa các cảnh](plugins/video-engine/skills/make-video/references/contracts/scene-continuity.md) | Điều gì phải được giữ qua điểm cắt? |
+| [Chọn công cụ](plugins/video-engine/skills/make-video/references/contracts/renderer-selection.md) | Khi nào dùng hình 2D, Three.js hoặc Blender? |
+| [Duyệt hình](plugins/video-engine/skills/make-video/references/contracts/visual-review.md) | Xem bản nháp không kèm kịch bản thì hiểu được gì? |
+| [Sửa cảnh](plugins/video-engine/skills/make-video/references/contracts/repair-loop.md) | Lỗi xảy ra ở mốc nào và làm sao kiểm tra lại sau khi sửa? |
 | [Triển khai](plugins/video-engine/skills/make-video/references/contracts/implementation.md) | Mã nào cần sinh cho chuyển động, giọng đọc, âm thanh và xuất phim? |
 | [Nghiệm thu](plugins/video-engine/skills/make-video/references/contracts/delivery.md) | Bản xuất thực tế có đáp ứng yêu cầu về nội dung, hình ảnh, âm thanh và thời lượng không? |
 
