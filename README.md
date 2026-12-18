@@ -2,7 +2,7 @@
 
 **Mở thư mục repo trong Codex, Claude Code hoặc Google Antigravity và mô tả video muốn làm.** Agent đọc các contract, soạn hồ sơ phim và chọn công cụ phù hợp và tự viết mã cho câu chuyện đó. Bạn có thể giao việc bằng tiếng Việt.
 
-> Tạo video khoảng 60 giây giải thích concept của https://github.com/philngt/contextd cho lập trình viên mới dùng AI. Kể bằng một tình huống đời thường, dùng người que và giọng Adam. Xuất MP4.
+> Tạo video khoảng 60 giây giải thích concept của https://github.com/philngt/contextd cho lập trình viên mới dùng AI. Kể bằng một tình huống đời thường, dùng nhân vật hoạt hình có biểu cảm và giọng Adam. Xuất MP4.
 
 ## Dùng ngay trong repo
 
@@ -43,7 +43,7 @@ Có thể cài [Three.js trên CPU](server/three/README.md) bằng `cd server &&
 
 Từ bản 1.3, bạn có thể thêm **“Dẫn dắt từng bước”** vào đề bài trên cả ba công cụ. Agent cũng tự dùng [hướng dẫn này](plugins/video-engine/skills/make-video/references/guided.md) khi gặp nhiều ý rời, chưa biết thể hiện một quyết định bằng hình, bị mất ngữ cảnh hoặc sửa lặp lại một lỗi.
 
-> Dẫn dắt từng bước. Chỉ viết storyboard 15 giây về cách một người kiểm chứng kết quả phân loại của AI. Dùng người que, không lời, không chữ.
+> Dẫn dắt từng bước. Chỉ viết storyboard 15 giây về cách một người kiểm chứng kết quả phân loại của AI. Dùng nhân vật hoạt hình, không lời, không chữ.
 
 Ví dụ, máy đọc nhãn bưu kiện và báo một chấm. Kính lúp cho thấy một phần nhãn bị sợi dây che. Nhân vật vén dây, để lộ chấm thứ hai rồi quét lại chính kiện đó. Máy báo hai chấm và đưa kiện vào đúng khay. Khán giả thấy việc kiểm chứng ngay cả khi bỏ đèn báo xanh.
 
@@ -93,7 +93,7 @@ Bạn có thể đọc [phiếu cảnh](plugins/video-engine/skills/make-video/a
 
 Mặc định agent tạo `projects/<id>/` trong thư mục làm việc. [Mẫu film.md](plugins/video-engine/skills/make-video/assets/film.md) giữ ngữ cảnh, diễn biến, lựa chọn kỹ thuật, lệnh chạy lại và kết quả kiểm tra. Mã nguồn, phụ thuộc và bản xuất thuộc về phim. Agent chọn cách tổ chức tệp theo độ phức tạp. Sau khi dựng, hãy dùng lệnh đã ghi trong hồ sơ của chính phim đó.
 
-Khi đề bài để mở, mặc định sử dụng hoạt hình người que 2.5D, ít chữ, [giọng Adam và ngôn ngữ theo cuộc trò chuyện](plugins/video-engine/skills/make-video/assets/default-profile.json) và MP4 ngang Full HD 30 fps. Thêm chút cà khịa tình huống bằng diễn xuất hoặc câu chốt khi phù hợp. Giữ giọng nghiêm túc với chủ đề nhạy cảm. Yêu cầu cụ thể được ưu tiên. Agent có thể thay công cụ, tỷ lệ khung hình, cách vẽ hoặc bỏ lời đọc theo đề bài.
+Khi đề bài để mở, mặc định sử dụng hoạt hình minh họa 2.5D (`editorial-cartoon`) với nhân vật có hình khối, khuôn mặt biểu cảm và trang phục riêng, ít chữ, [giọng Adam và ngôn ngữ theo cuộc trò chuyện](plugins/video-engine/skills/make-video/assets/default-profile.json) và MP4 ngang Full HD 30 fps. Thêm chút cà khịa tình huống bằng diễn xuất hoặc câu chốt khi phù hợp. Giữ giọng nghiêm túc với chủ đề nhạy cảm. Yêu cầu cụ thể được ưu tiên. Agent có thể thay công cụ, tỷ lệ khung hình, cách vẽ hoặc bỏ lời đọc theo đề bài.
 
 Việc soạn hồ sơ không cần Python. Để dựng phim, cần môi trường có quyền chạy mã và cài các phụ thuộc được chọn. Nên có Python 3.12, FFmpeg và ffprobe. Bộ [tạo giọng VieNeu tùy chọn](plugins/video-engine/skills/make-video/references/vieneu.md) là tiện ích Python duy nhất trong gói. Nó tạo WAV trên CPU, tải khoảng 211 MB mô hình ở lần đầu và có chế độ ngoại tuyến. Mã dựng hình, đồng bộ và phối âm do agent viết theo từng phim.
 

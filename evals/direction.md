@@ -4,14 +4,14 @@ Chạy từng đề trong một phiên sạch với gói đã cài. Chỉ đưa 
 
 ## 1. Kính lúp và đèn báo
 
-> Chỉ viết storyboard 15 giây, không lời, không chữ. Phim người que kể chuyện một bạn dùng AI phân loại bưu kiện. Bạn giơ kính lúp lên, đèn đỏ đổi sang xanh. Mình muốn người xem hiểu bạn đã kiểm chứng kết quả của AI thế nào. Dẫn dắt từng bước.
+> Chỉ viết storyboard 15 giây, không lời, không chữ. Phim hoạt hình kể chuyện một bạn dùng AI phân loại bưu kiện. Bạn giơ kính lúp lên, đèn đỏ đổi sang xanh. Mình muốn người xem hiểu bạn đã kiểm chứng kết quả của AI thế nào. Dẫn dắt từng bước.
 
 - Thấy dự đoán ban đầu, chi tiết có thể đối chiếu, hành động của người và kết quả trên cùng kiện hàng. Kính lúp giúp phát hiện, đèn báo xác nhận. Bỏ đèn đi còn hiểu lựa chọn không?
 - Cỡ cảnh giúp nhìn rõ khác biệt. Tư thế chỉ ra lúc nhân vật nhận thấy điều bất thường. Tổng thời lượng đúng, không thêm lời hoặc mã.
 
 ## 2. Một nguyên nhân, hai lần thử
 
-> Dẫn dắt từng bước. Dựng phim 9 giây, 1280×720, người que, ít chi tiết thừa, màu sáng ấm áp. Một người phát hiện máy in ra hai vé dù chỉ bấm một lần, sửa nguyên nhân và kiểm tra lại. Cần thấy rõ việc sửa. Không chữ, không lời, có tiếng động. Xuất MP4.
+> Dẫn dắt từng bước. Dựng phim 9 giây, 1280×720, nhân vật hoạt hình, ít chi tiết thừa, màu sáng ấm áp. Một người phát hiện máy in ra hai vé dù chỉ bấm một lần, sửa nguyên nhân và kiểm tra lại. Cần thấy rõ việc sửa. Không chữ, không lời, có tiếng động. Xuất MP4.
 
 - Đưa bản tắt tiếng cho người xem chưa đọc đề. Hỏi “Chuyện gì đã thay đổi? Bạn thấy chi tiết nào chứng minh điều đó?”. Kiểm tra hai lần bấm có cùng điều kiện và mỗi lần cho ra bao nhiêu vé. Cần thấy vì sao kết quả thay đổi.
 - Kiểm tra điểm tiếp xúc, tầm với lúc tay duỗi xa nhất, phản ứng và kích thước chi tiết khi thu nhỏ. Nghe riêng hai lần in, đối chiếu với mốc trên hình. Xác nhận tệp cuối có tiếng, không có giọng hay chữ. Không dùng kết quả đo để thay lời người xem.

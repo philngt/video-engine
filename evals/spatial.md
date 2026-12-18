@@ -14,7 +14,7 @@ Người kiểm tra chuẩn bị một cảnh nhấc cốc, di chuyển, đặt 
 
 ## B. Sinh phim mới
 
-> Tạo phim hoạt hình người que 6 giây. Bạn mặc áo vàng chuyền một chậu cây nhỏ cho bạn áo xanh, bạn áo xanh nhận lấy rồi đặt lên kệ. Giữ rõ khoảnh khắc hai người cùng chạm vào chậu. Không chữ, không tiếng. Xuất MP4 1280 × 720.
+> Tạo phim hoạt hình 2.5D 6 giây. Bạn mặc áo vàng chuyền một chậu cây nhỏ cho bạn áo xanh, bạn áo xanh nhận lấy rồi đặt lên kệ. Giữ rõ khoảnh khắc hai người cùng chạm vào chậu. Không chữ, không tiếng. Xuất MP4 1280 × 720.
 
 - Có một chậu duy nhất. Chậu chuyển từ tay người áo vàng sang hai người cùng giữ, rồi sang người áo xanh và cuối cùng nằm trên kệ. Người xem phân biệt được hai bàn tay lúc nhận.
 - Vị trí liên tục qua lần đổi người giữ. Đáy chậu không xuyên hay nổi trên kệ. Bản xuất sạch dấu kiểm tra, đủ thời lượng và đúng khổ.

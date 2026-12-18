@@ -1,4 +1,5 @@
 import { configFromEnv } from './config.mjs';
+import { visualSummary } from './profile.mjs';
 import { createTelegram } from './telegram.mjs';
 
 export function commands(video) {
@@ -25,7 +26,7 @@ export function helpText(video) {
     'Dùng /retry 12 để chạy lại việc số 12 nếu việc đó lỗi, đã hủy hoặc bị gián đoạn.',
     ...(video ? ['Gửi ảnh có chú thích /video kèm đề bài, hoặc trả lời một ảnh của bạn bằng /video.',
       'Tin nhắn và /story dùng chung hàng chờ riêng, bạn có thể trò chuyện khi bot đang dựng phim.',
-      'Mặc định hoạt hình 2.5D, ít chữ, cà khịa nhẹ khi phù hợp. Ghi phong cách khác vào đề bài nếu muốn.',
+      visualSummary() + ' Ghi phong cách khác vào đề bài nếu muốn.',
       'Bot duyệt hình bản nháp và bản cuối. Dùng /video --still nếu chủ ý giữ hình tĩnh.',
       'Lời đọc theo ngôn ngữ bạn đang chat. Có thể ghi “đọc bằng tiếng Anh” hoặc dùng /video --silent để bỏ lời.'] : []),
   ].join('\n');

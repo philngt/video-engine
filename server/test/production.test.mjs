@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { viewer, alignment } from '../fixtures/replies.mjs';
 import { produceVideo } from '../production.mjs';
-import { parseReview } from '../review.mjs';
+import { parseAlignment, parseReview } from '../review.mjs';
 import { qualityFromEnv } from '../profile.mjs';
 
 const pass = viewer();
@@ -276,4 +276,47 @@ test('cancellation at content comparison stops the next agent', options, async t
     },
   }), { name: 'AbortError' });
   assert.deepEqual(calls, ['video', 'review']);
+});
+
+test('a story-correct pass with stick limbs requires a redraw in both draft and final', options, async t => {
+  const { job, args, output } = await setup(t);
+  job.text = '--still --silent Làm theo nội dung kịch bản cũ.';
+  job.history = [{ user: 'Vẽ người que.' }];
+  const draws = { draft: 0, final: 0 };
+  const result = await produceVideo(job, { ...args, agent: async call => {
+    const { mode, phase, feedback } = call;
+    if (mode === 'video') {
+      if (draws[phase]++) {
+        assert.equal(feedback.verdict, 'repair');
+        assert.equal(feedback.characterForm, 'stick');
+        assert.match(feedback.issues.join(' '), /hình khối/);
+      }
+      return output(phase);
+    }
+    if (mode === 'review') {
+      assert.ok(!('profile' in call || 'history' in call || 'comparison' in call));
+      return JSON.stringify({ ...JSON.parse(pass), characterForm: draws[phase] === 1 ? 'stick' : 'solid' });
+    }
+    assert.equal(call.comparison.profile.characterStyle, 'editorial-cartoon');
+    assert.equal(call.comparison.request, job.text);
+    assert.ok(!('history' in call.comparison));
+    return alignment;
+  } });
+  assert.ok(result.clip);
+  assert.deepEqual(draws, { draft: 2, final: 2 });
+});
+
+test('character review respects object-only films and directly requested styles', () => {
+  const profile = { characterStyle: 'editorial-cartoon', characterDesign: 'nhân vật có hình khối' };
+  const check = (characterForm, request, style) => parseAlignment(
+    JSON.stringify({ ...JSON.parse(alignment), style }), { visual: { characterForm }, profile, request },
+  ).verdict;
+  assert.equal(check('no-human', 'Chỉ vẽ chiếc lá.', 'match'), 'pass');
+  assert.equal(check('solid', 'Cận mặt cô giáo.', 'match'), 'pass');
+  assert.equal(check('solid', 'Vẽ theo bút pháp khác.', 'mismatch'), 'repair');
+  assert.equal(check('stick', 'Không vẽ người que.', 'match'), 'repair');
+  assert.equal(check('stick', '', 'requested-stick'), 'repair');
+  assert.equal(check('stick', 'Dùng người que trong phim này.', 'requested-stick'), 'pass');
+  assert.throws(() => check('solid', 'Suối', 'something-else'), { code: 'VIDEO_REVIEW' });
+  assert.throws(() => parseReview(pass.replace('solid', 'unknown'), metrics), { code: 'VIDEO_REVIEW' });
 });

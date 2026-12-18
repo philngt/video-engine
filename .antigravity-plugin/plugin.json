@@ -2,14 +2,14 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "video-engine",
   "displayName": "Video Engine",
-  "version": "1.7.0",
+  "version": "1.8.0",
   "description": "Dựng phim hoạt hình từ ý tưởng, tài liệu hoặc repo. Agent viết kịch bản, chọn công cụ và sinh mã cho từng phim và kiểm tra chuyển động.",
   "author": {"name": "philngt"},
   "repository": "https://github.com/philngt/video-engine",
   "skills": ["plugins/video-engine/skills"],
   "suggestedPrompts": [
     "Viết storyboard giải thích dự án trong thư mục hiện tại bằng một tình huống đời thường. Dừng trước khi viết mã.",
-    "Dựng video 30 giây về cách bộ nhớ đệm hoạt động, dùng người que và giọng Adam.",
+    "Dựng video 30 giây về cách bộ nhớ đệm hoạt động, dùng nhân vật hoạt hình có biểu cảm và giọng Adam.",
     "Bật hỗ trợ không gian. Dựng cảnh hai người chuyền chậu cây rồi đặt lên kệ, không chữ, không tiếng."
   ]
 }

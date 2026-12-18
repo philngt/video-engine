@@ -11,7 +11,7 @@ function parse(answer) {
   const { verdict, observation, issues } = result ?? {};
   requireReview(['pass', 'repair'].includes(verdict) && note(observation, 600) &&
     Array.isArray(issues) && issues.length <= 5 && issues.every(s => note(s, 350)) &&
-    (verdict === 'pass') === (issues.length === 0) && Object.keys(result).length === 5);
+    (verdict === 'pass') === (issues.length === 0) && Object.keys(result).length === 6);
   return result;
 }
 
@@ -24,6 +24,7 @@ export function parseReview(answer, metrics, still = false) {
   const { evidence, staging } = result;
   const count = metrics.times.length;
   requireReview(['action', 'panels', 'still', 'unclear'].includes(staging) &&
+    ['solid', 'stick', 'no-human', 'unclear'].includes(result.characterForm) &&
     Array.isArray(evidence) && evidence.length <= 8);
   const frames = new Set();
   for (const item of evidence) {
@@ -46,12 +47,29 @@ export function parseReview(answer, metrics, still = false) {
   return result;
 }
 
-export function parseAlignment(answer) {
+// The blind viewer describes what is visible. Only the comparison knows
+// whether the current brief explicitly requested a different style.
+export function checkCharacterStyle(result, { visual, profile, request }) {
+  if (result.verdict !== 'pass') return result;
+  const stick = visual.characterForm === 'stick';
+  if (result.style === 'requested-stick' && stick && request.trim()) return result;
+  if (stick && profile.characterStyle === 'editorial-cartoon') {
+    return repair(result, 'Dựng lại tạo hình theo hồ sơ. Dùng ' +
+      profile.characterDesign + '. Thay các nét que bằng mảng có bề rộng, giữ điểm cầm và nhịp diễn.');
+  }
+  if (result.style === 'mismatch' || result.style === 'requested-stick') {
+    return repair(result, 'Đối chiếu tạo hình với lựa chọn trực tiếp trong đề bài và sửa đúng phần chưa khớp.');
+  }
+  return result;
+}
+
+export function parseAlignment(answer, comparison) {
   const result = parse(answer);
   const states = ['supported', 'missing', 'contradicted', 'unclear'];
-  requireReview(states.includes(result.action) && states.includes(result.outcome));
+  requireReview(states.includes(result.action) && states.includes(result.outcome) &&
+    ['match', 'mismatch', 'requested-stick'].includes(result.style));
   if (result.verdict === 'pass' && (result.action !== 'supported' || result.outcome !== 'supported')) {
     return repair(result, 'Đối chiếu lại vai trò và kết quả với lời kể. ' + result.observation.slice(0, 275));
   }
-  return result;
+  return checkCharacterStyle(result, comparison);
 }

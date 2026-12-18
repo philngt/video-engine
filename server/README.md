@@ -64,7 +64,7 @@ Lệnh trên chỉ gọi API menu, không lấy tin nhắn và không khởi ch�
 | --- | --- |
 | Văn bản thông thường | Hỏi đáp, phát triển ý tưởng, sửa lời kể |
 | `/story Viết chuyện 45 giây về một robot đi câu` | Dùng các contract ngữ cảnh và kịch bản của Video Engine |
-| `/video Dựng theo kịch bản trên, người que, giọng Adam` | Khi đã bật, tạo dự án riêng, chạy mã và gửi MP4 |
+| `/video Dựng theo kịch bản trên, giọng Adam` | Khi đã bật, tạo dự án riêng, chạy mã và gửi MP4 |
 | `/model` | Xem và chọn model bằng các nút Telegram |
 | `/model <mã>` hoặc `/model default` | Chọn bằng mã hoặc khôi phục mặc định |
 | `/queue` | Xem từng mã, thứ tự chờ, bước đang thực hiện, model, thời gian chạy và các việc gần đây |
@@ -124,7 +124,7 @@ Bot giữ `file_id` trong hàng chờ, việc đang chạy và bản ghi còn c�
 
 ## Phong cách mặc định
 
-`/story` và `/video` dùng hoạt hình 2.5D với các lớp cảnh gần xa, bóng tiếp xúc, cử động nhân vật và máy quay nhẹ. Có thể thêm một câu chốt cà khịa tình huống nếu phù hợp. Với đề bài nghiêm túc, bỏ phần trêu đùa. Ưu tiên yêu cầu riêng, ví dụ `/video Kể bằng giọng trang trọng` hoặc `/video Dựng cảnh 3D bằng Three.js`.
+`/story` và `/video` mặc định dùng hoạt hình minh họa 2.5D (`editorial-cartoon`). Nhân vật có hình khối, tay chân đầy đặn, nét mặt và trang phục riêng. Thân, tay áo và bàn tay có đường bao liền khi cử động. Giữ các lớp cảnh gần xa, bóng tiếp xúc và chuyển động máy nhẹ. Có thể thêm một câu chốt cà khịa tình huống nếu phù hợp. Với đề bài nghiêm túc, bỏ phần trêu đùa. Ưu tiên yêu cầu riêng, ví dụ `/video Kể bằng giọng trang trọng` hoặc `/video Dựng cảnh 3D bằng Three.js`.
 
 ## Giọng và ngôn ngữ
 
@@ -191,8 +191,8 @@ Ví dụ thử trong Telegram
 
 1. Agent chốt vai trò, hành động và kết quả trong `film.md`. Với phim có lời, giữ lời đọc thực tế trong `lines.txt` UTF-8 tối đa 32 KiB, mỗi câu một dòng. Tạo mã và `draft.mp4` cho toàn bộ phim. Bản nháp có thể chưa ghép tiếng.
 2. Server giải mã, đo khổ hình, fps, độ tĩnh và trích tối đa 24 ô theo thời gian. Hình đen ở mọi mẫu hoặc hoàn toàn tĩnh sẽ bị trả lại. Dùng `--still` ở đầu đề bài khi chủ ý giữ ảnh tĩnh, có thể kết hợp `--silent`. Hình đen vẫn bị chặn.
-3. Phiên đọc hình độc lập chỉ nhận bảng ảnh và số đo. Phiên này không thấy đề bài, kịch bản, ảnh nguồn hay hội thoại riêng. Những chi tiết trong khung hình vẫn hiển thị cho model duyệt. Phim chuyển động phải có bằng chứng từ cả đầu, giữa, cuối và các ô được chỉ định trong đoạn lặp. Nếu chỉ đổi bảng bên cạnh nhân vật, bot yêu cầu dàn lại.
-4. Khi hình đạt, một phiên **chỉ nhận văn bản** dùng model dựng để so sánh nhận xét trên với đề bài hiện tại và `lines.txt`. Không gửi lịch sử, ảnh, mã hoặc đường dẫn dự án vào phiên này. Kiểm tra ai thực hiện hành động và ai nhận kết quả. Thiếu hoặc đảo vai sẽ trả về lượt sửa. Phim không lời dùng đề bài làm căn cứ. Nếu cả hai nguồn đều trống, bỏ qua đối chiếu. Với đề nối tiếp hoặc chỉ có ảnh, phép so sánh bị giới hạn bởi những gì có trong lời và đề bài hiện tại.
+3. Phiên đọc hình độc lập chỉ nhận bảng ảnh và số đo. Phiên này không thấy đề bài, kịch bản, ảnh nguồn hay hội thoại riêng. Những chi tiết trong khung hình vẫn hiển thị cho model duyệt. Phim chuyển động phải có bằng chứng từ cả đầu, giữa, cuối và các ô được chỉ định trong đoạn lặp. Nếu chỉ đổi bảng bên cạnh nhân vật, bot yêu cầu dàn lại. Trường `characterForm` mô tả tạo hình người nhìn thấy trên bảng ảnh.
+4. Khi hình đạt, một phiên **chỉ nhận văn bản** dùng model dựng để so sánh nhận xét trên với đề bài hiện tại và `lines.txt`. Không gửi lịch sử, ảnh, mã hoặc đường dẫn dự án vào phiên này. Kiểm tra ai thực hiện hành động và ai nhận kết quả. Thiếu hoặc đảo vai sẽ trả về lượt sửa. Bot đối chiếu cả tạo hình với hồ sơ. Hình người que, kể cả nhân vật mặc áo nhưng tay chân là nét đơn, cần sửa trừ khi chủ bot trực tiếp chọn kiểu đó cho phim này. Ảnh tư liệu hoặc nội dung cũ không tự thay đổi mặc định. Phim không có người và cảnh cận mặt không cần thêm toàn thân. Phim không lời dùng đề bài làm căn cứ. Nếu cả hai nguồn đều trống, bỏ qua đối chiếu. Với đề nối tiếp hoặc chỉ có ảnh, phép so sánh bị giới hạn bởi những gì có trong lời và đề bài hiện tại.
 5. Agent dùng lại mã và bản thu, sửa theo mốc rồi xuất `final.mp4`. Bot kiểm tra tỷ lệ và thời lượng so với nháp, kiểm tra luồng tiếng rồi lặp lại các bước duyệt. Chỉ gửi đúng bản đã kiểm tra. Bảng ảnh có thể bỏ lỡ cử động ngắn. Server so khớp `narration.wav` với bản trộn. Chưa có bước nhận dạng tiếng nói để kiểm chứng từng chữ trong `lines.txt`. Khi một phiên duyệt không đọc được đầu vào hoặc trả sai cấu trúc, bot dừng trước khi gửi phim.
 
 Mặc định dùng model đang chọn trong phiên riêng cho mỗi lần duyệt. Với model dựng yếu về hình ảnh, đặt `VIDEO_REVIEW_MODEL` thành mã model đọc được ảnh và hỗ trợ đầu ra JSON trong tài khoản. Nếu có `CODEX_MODELS`, mã này phải nằm trong danh sách đó. Chạy `npm run check:video -- --review` để gọi thử đúng một phiên bằng ảnh mẫu tổng hợp, có dùng hạn mức Codex. Phép thử dùng cấu hình trong môi trường, không đọc lựa chọn lưu qua `/model`. Bỏ `--review` để kiểm tra ngoại tuyến.

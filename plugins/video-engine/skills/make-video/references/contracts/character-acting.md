@@ -1,6 +1,6 @@
 # Diễn xuất bằng hành động
 
-Từ mục tiêu của nhân vật, chọn động tác bộc lộ quyết định. Viết ngắn gọn nhân vật nhìn gì, làm gì và phản ứng thế nào. Ưu tiên dáng người đọc được ngay cả khi không vẽ mặt.
+Từ mục tiêu của nhân vật, chọn động tác bộc lộ quyết định. Viết ngắn gọn nhân vật nhìn gì, làm gì và phản ứng thế nào. Ưu tiên dáng người đọc được khi thử che mặt tạm thời.
 
 - **Nhận ra** — Mắt hoặc đầu hướng tới dấu hiệu trước. Đang với tay thì khựng lại, người nghiêng về phía vật. Đừng để nhân vật biết kết quả trước khi có dấu hiệu.
 - **Hành động** — Xác định tay nào với tới đâu. Đặt chân trụ, dịch trọng tâm, để vai và khuỷu đi theo. Khi bê vật nặng, cho cơ thể lấy đà và chịu lực. Giữ rõ khoảng trống giữa cánh tay và thân.
