@@ -2,12 +2,12 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { runAgent } from './agent.mjs';
-import { verifyVideo } from './artifact.mjs';
+import { produceVideo } from './production.mjs';
 import { MAX_IMAGE_BYTES, splitMessage, validFileId } from './telegram.mjs';
 import { prepareImage } from './image.mjs';
 import { helpText, syncMenu } from './commands.mjs';
 import { modelLabel, modelPicker } from './picker.mjs';
-import { videoProfile } from './profile.mjs';
+import { qualityFromEnv, videoProfile } from './profile.mjs';
 import { checkVoice, voicePaths } from './voice.mjs';
 
 const imageHint = 'Gửi 1 ảnh JPEG, PNG hoặc WebP tối đa 10 MB kèm chú thích /video và đề bài.';
@@ -122,7 +122,8 @@ export function createBot({ config, api, username, state, signal, agent = runAge
     const model = task.model ?? picker.active();
     if ((model || config.models?.length) && !picker.permitted(model)) return notice('Model của tác vụ đã bị gỡ. Chọn lại bằng /model.');
     if (video && !config.video) return notice(unavailable);
-    const deadline = AbortSignal.timeout(video ? 40 * 60_000 : 180_000);
+    const quality = config.quality ?? qualityFromEnv();
+    const deadline = AbortSignal.timeout(video ? quality.timeoutMinutes * 60_000 : 180_000);
     const request = AbortSignal.any([signal, cancel, deadline]);
     const dir = await mkdtemp(join(dataDir, video ? 'film-' : 'chat-'));
     const jobId = dir.slice(dataDir.length + 1);
@@ -138,10 +139,13 @@ export function createBot({ config, api, username, state, signal, agent = runAge
         request.throwIfAborted();
         stage = 'agent';
       }
-      const answer = await agent({
+      const job = {
         bin, model, voiceDir: config.voiceDir, jobDir: dir, mode: task.mode, text: task.text,
         hasImage, history: data.history, signal: request,
-      });
+      };
+      const { answer, clip } = video ? await produceVideo(job, {
+        agent, quality, reviewModel: config.reviewModel, progress: text => notice(text, request),
+      }) : { answer: await agent(job) };
       request.throwIfAborted();
       const reply = answer.length > 12000 ? answer.slice(0, 11990) + '…' : answer;
       if (video) {
@@ -166,7 +170,7 @@ export function createBot({ config, api, username, state, signal, agent = runAge
         if (reply === 'VOICE_UNSUPPORTED') {
           return notice('Giọng hoặc ngôn ngữ bạn chọn chưa được hỗ trợ trên máy chủ. Chọn giọng phù hợp hoặc cài thêm bộ đọc cho ngôn ngữ đó.', request);
         }
-        const clip = await verifyVideo(dir, request, videoProfile(task.text));
+        if (!clip) throw new Error('No reviewed film');
         stage = 'upload';
         await send(() => api.sendVideo(owner, clip, request), request);
       }
@@ -179,9 +183,12 @@ export function createBot({ config, api, username, state, signal, agent = runAge
       log('Tác vụ gặp lỗi ở bước ' + stage + '.');
       if (deadline.aborted) return notice('Đã hết thời gian. Hãy thử lại với yêu cầu ngắn hơn.');
       if (stage === 'image') return notice('Không tải hoặc xử lý được ảnh. ' + imageHint);
-      if (stage === 'video') {
+      if (stage === 'video' || (video && String(error.code).startsWith('VIDEO_'))) {
         const why = error.code === 'VIDEO_TOO_LARGE' ? 'Video vượt giới hạn 50 MB.' :
           error.code === 'VIDEO_NARRATION' ? 'Chưa xác nhận được lời đọc. Kiểm tra narration.wav, tiếng trong MP4 và FFmpeg.' :
+          error.code === 'VIDEO_REVIEW' ? 'Chưa duyệt được hình. Kiểm tra model hỗ trợ ảnh qua /model hoặc VIDEO_REVIEW_MODEL.' :
+          error.code === 'VIDEO_QUALITY' ? 'Hình chưa đạt sau các lượt kiểm tra. Xem qa-*.json và ảnh trích trên máy chủ.' :
+          error.code === 'VIDEO_PLAN' ? 'Thiếu hồ sơ film.md để kiểm tra và dựng lại MP4.' :
           'Chưa có MP4 H.264 hợp lệ. Kiểm tra FFprobe và môi trường dựng phim.';
         return notice(why + ' Thư mục trên máy chủ là ' + jobId + '.');
       }
@@ -268,7 +275,10 @@ export function createBot({ config, api, username, state, signal, agent = runAge
           (config.video ? 'đã bật.' : 'đang tắt.');
         if (data.current) feedback += '\nĐang dùng ' + modelLabel(data.currentModel) + '.';
         feedback += '\nYêu cầu mới dùng ' + modelLabel(picker.active()) + '.';
-        if (config.video) feedback += '\nPhim mặc định dùng giọng ' + videoProfile().voice.preset + ' và ngôn ngữ bạn đang chat.';
+        if (config.video) {
+          feedback += '\nPhim mặc định dùng giọng ' + videoProfile().voice.preset + ' và ngôn ngữ bạn đang chat.';
+          feedback += '\nDuyệt hình bằng ' + (config.reviewModel || 'model dựng phim trong phiên riêng') + '.';
+        }
       } else if (command === 'video' && !config.video) {
         feedback = unavailable;
       } else if ((command === 'story' || command === 'video') && !text && !fileId) {

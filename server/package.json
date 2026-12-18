@@ -1,6 +1,6 @@
 {
   "name": "video-engine-telegram",
-  "version": "0.3.2",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "engines": { "node": "^22.22.0 || >=24.2.0" },
@@ -10,7 +10,9 @@
     "commands": "node --env-file-if-exists=.env commands.mjs",
     "check": "node --env-file-if-exists=.env main.mjs --check",
     "setup:codex": "rm -f .codex-cli/verified && npm install --prefix .codex-cli --no-save --package-lock=false --include=optional --ignore-scripts --no-audit --no-fund @openai/codex@0.179.0 && ./.codex-cli/node_modules/.bin/codex --version && touch .codex-cli/verified",
+    "setup:three": "npm ci --prefix three --include=optional --ignore-scripts --no-audit --no-fund && node three.mjs",
     "setup:voice": "node --env-file-if-exists=.env setup-voice.mjs",
+    "check:video": "node --env-file-if-exists=.env check-video.mjs",
     "check:voice": "node --env-file-if-exists=.env check-voice.mjs",
     "test": "node --test"
   }

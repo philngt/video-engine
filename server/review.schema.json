@@ -1,0 +1,10 @@
+{
+  "type": "object",
+  "properties": {
+    "verdict": { "type": "string", "enum": ["pass", "repair", "unavailable"] },
+    "observation": { "type": "string" },
+    "issues": { "type": "array", "items": { "type": "string" } }
+  },
+  "required": ["verdict", "observation", "issues"],
+  "additionalProperties": false
+}

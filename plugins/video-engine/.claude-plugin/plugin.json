@@ -1,7 +1,7 @@
 {
   "name": "video-engine",
-  "version": "1.4.0",
-  "description": "Turn a brief or repository into an animated film. The agent develops the story, writes project-specific Python and verifies the rendered video.",
+  "version": "1.5.0",
+  "description": "Turn a brief or repository into an animated film. The agent develops the story, chooses a renderer, writes project-specific code and reviews the animation.",
   "author": {
     "name": "philngt"
   },

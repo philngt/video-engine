@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { createBot } from '../bot.mjs';
-import { videoProfile } from '../profile.mjs';
+import { allowStill, qualityFromEnv, videoProfile } from '../profile.mjs';
 import { openState } from '../state.mjs';
 
 test('default voice is independent of chat language and a waiver only applies to a single brief', () => {
@@ -21,6 +21,39 @@ test('default voice is independent of chat language and a waiver only applies to
   for (const text of ['Tính hỏi “Ủa, không cần giọng đọc?”', 'Make a film about “--silent”',
     'Một bản nhạc không lời, thêm lời kể', 'He said “hello, no narration”', '同じ話でお願い']) {
     assert.deepEqual(videoProfile(text), expected);
+  }
+});
+
+test('only leading switches waive motion and narration, independently and in either order', () => {
+  for (const brief of ['--still --silent A portrait', '--SILENT --STILL', '  --still\n--silent']) {
+    assert.equal(allowStill(brief), true);
+    assert.equal(videoProfile(brief).requireNarration, false);
+  }
+  assert.equal(allowStill('--still Portrait'), true);
+  assert.equal(videoProfile('--still Portrait').requireNarration, true);
+  for (const brief of ['--silent Portrait', '--stillness', 'He said “--still”', 'Kể tiếp --still', '']) {
+    assert.equal(allowStill(brief), false);
+  }
+});
+
+test('quality defaults and overrides stay bounded and local to the configuration', () => {
+  const defaults = qualityFromEnv();
+  assert.deepEqual(defaults, {
+    targetShortSide: 1080, targetFps: 30, minShortSide: 720, minFps: 24, repairs: 1, timeoutMinutes: 90,
+  });
+  assert.deepEqual(qualityFromEnv({
+    VIDEO_MIN_SHORT_SIDE: '540', VIDEO_MIN_FPS: '12', VIDEO_REPAIRS: '0', VIDEO_TIMEOUT_MINUTES: '180',
+  }), { ...defaults, minShortSide: 540, minFps: 12, repairs: 0, timeoutMinutes: 180 });
+  const bounds = {
+    VIDEO_MIN_SHORT_SIDE: [144, 2160], VIDEO_MIN_FPS: [1, 60],
+    VIDEO_REPAIRS: [0, 3], VIDEO_TIMEOUT_MINUTES: [5, 360],
+  };
+  for (const [key, [lo, hi]] of Object.entries(bounds)) {
+    assert.deepEqual(qualityFromEnv({ [key]: '' }), defaults);
+    for (const value of [lo, hi]) assert.doesNotThrow(() => qualityFromEnv({ [key]: String(value) }));
+    for (const value of [lo - 1, hi + 1, '1.5', '2e2', 'NaN']) {
+      assert.throws(() => qualityFromEnv({ [key]: String(value) }), { message: key });
+    }
   }
 });
 
@@ -60,16 +93,24 @@ test('voice setup failures get actionable replies and never become successful tu
 });
 
 test('silent MP4 passes only for an explicit opt-out, never inherited by a follow-up', async t => {
-  const clip = spawnSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=s=64x64:d=0.25',
-    '-c:v', 'libx264', '-movflags', 'empty_moov+frag_keyframe', '-f', 'mp4', '-']);
+  const clip = spawnSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=1280x720:r=24:d=1',
+    '-c:v', 'libx264', '-preset', 'ultrafast', '-threads', '1', '-movflags', 'empty_moov+frag_keyframe',
+    '-f', 'mp4', '-'], { maxBuffer: 4 * 1024 * 1024 });
   if (clip.status !== 0 || !spawnSync('ffprobe', ['-protocols']).stdout?.toString().match(/^\s*fd\s*$/m)) {
     return t.skip('Requires libx264 and ffprobe fd');
   }
-  const { send, videos } = await fixture(t, async ({ jobDir }) => {
-    await writeFile(join(jobDir, 'final.mp4'), clip.stdout);
+  const phases = [];
+  const { send, videos } = await fixture(t, async ({ mode, phase, jobDir }) => {
+    phases.push(mode === 'review' ? mode : phase);
+    if (mode === 'review') return JSON.stringify({
+      verdict: 'pass', observation: 'Mẫu thử chuyển động từ khung đầu đến khung cuối.', issues: [],
+    });
+    await writeFile(join(jobDir, 'film.md'), 'Một chiếc lá chuyển động.');
+    await writeFile(join(jobDir, phase + '.mp4'), clip.stdout);
     return 'Xong';
   });
   assert.equal(await send('/video Làm phim chiếc lá, không cần giọng đọc'), 'Xong');
+  assert.deepEqual(phases, ['draft', 'review', 'final', 'review']);
   assert.match(await send('/video Làm tiếp với giọng Adam'), /narration\.wav/);
   assert.equal(videos.length, 1);
 });
