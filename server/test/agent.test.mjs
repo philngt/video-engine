@@ -30,6 +30,7 @@ if (behavior === 'failed') process.exitCode = 1;
   const controller = new AbortController();
   const options = {
     bin, model: 'test-model', jobDir, mode: 'chat', signal: controller.signal,
+    voiceDir: join(dir, 'test voice'),
     text: '--model unexpected $(echo hello) 🤖',
     history: [{ user: 'old-question', assistant: 'old-reply' }],
   };
@@ -62,6 +63,16 @@ for (const mode of ['chat', 'story', 'video']) {
       assert.ok(args.some(arg => arg.startsWith('default_permissions=')));
       assert.ok(args.some(arg => arg.includes(':workspace_roots')));
       assert.ok(args.some(arg => arg.includes('network={enabled=false}')));
+      const policy = args.find(arg => arg.startsWith('permissions.video='));
+      for (const dir of ['venv', 'models']) {
+        assert.ok(policy.includes(JSON.stringify(join(options.voiceDir, dir)) + '="read"'));
+      }
+      assert.ok(args.includes('shell_environment_policy.set.VIDEO_ENGINE_PYTHON=' +
+        JSON.stringify(join(options.voiceDir, 'venv/bin/python'))));
+      assert.ok(args.includes('shell_environment_policy.set.VIDEO_ENGINE_MODELS=' +
+        JSON.stringify(join(options.voiceDir, 'models'))));
+      assert.match(input, /"\$VIDEO_ENGINE_PYTHON".*--offline --models "\$VIDEO_ENGINE_MODELS"/);
+      assert.ok(!input.includes('/opt/video-engine'));
     } else {
       assert.ok(args.some((arg, i) => arg === '--sandbox' && args[i + 1] === 'read-only'));
       assert.ok(args.some((arg, i) => arg === '--disable' && args[i + 1] === 'shell_tool'));

@@ -8,6 +8,7 @@ import { prepareImage } from './image.mjs';
 import { helpText, syncMenu } from './commands.mjs';
 import { modelLabel, modelPicker } from './picker.mjs';
 import { videoProfile } from './profile.mjs';
+import { checkVoice, voicePaths } from './voice.mjs';
 
 const imageHint = 'Gửi 1 ảnh JPEG, PNG hoặc WebP tối đa 10 MB kèm chú thích /video và đề bài.';
 
@@ -138,7 +139,7 @@ export function createBot({ config, api, username, state, signal, agent = runAge
         stage = 'agent';
       }
       const answer = await agent({
-        bin, model, jobDir: dir, mode: task.mode, text: task.text,
+        bin, model, voiceDir: config.voiceDir, jobDir: dir, mode: task.mode, text: task.text,
         hasImage, history: data.history, signal: request,
       });
       request.throwIfAborted();
@@ -149,7 +150,18 @@ export function createBot({ config, api, username, state, signal, agent = runAge
           return notice('Chưa đọc được nội dung ảnh. Gửi lại ảnh rõ hơn hoặc chọn /model có hỗ trợ hình ảnh.', request);
         }
         if (reply === 'VOICE_UNAVAILABLE') {
-          return notice('Chưa tạo được lời đọc. Kiểm tra môi trường Python và các mô hình VieNeu-TTS ngoại tuyến trong /opt/video-engine theo server/README.md.', request);
+          // Distinguish a missing installation from a failure inside the agent.
+          const paths = voicePaths(config.voiceDir);
+          try {
+            await checkVoice(paths, { signal: request });
+          } catch (error) {
+            request.throwIfAborted();
+            const reason = error.cause ? error.message : 'Không chạy được phép thử ngoại tuyến.';
+            log('VieNeu-TTS ' + reason);
+            return notice('Không tạo được lời bằng VieNeu-TTS. ' + reason + ' Trong thư mục server, chạy npm run setup:voice bằng tài khoản chạy bot.', request);
+          }
+          return notice(videoProfile().voice.preset + ' đọc được trên máy chủ nhưng tác vụ ' + jobId +
+            ' chưa thu được lời. Chạy npm run check:voice -- --sandbox trong thư mục server để kiểm tra quyền của Codex.', request);
         }
         if (reply === 'VOICE_UNSUPPORTED') {
           return notice('Giọng hoặc ngôn ngữ bạn chọn chưa được hỗ trợ trên máy chủ. Chọn giọng phù hợp hoặc cài thêm bộ đọc cho ngôn ngữ đó.', request);

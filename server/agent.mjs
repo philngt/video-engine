@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { videoProfile } from './profile.mjs';
+import { videoPermissions, voicePaths } from './voice.mjs';
 
 const skill = fileURLToPath(new URL('../plugins/video-engine/skills/make-video/', import.meta.url));
 
@@ -39,7 +40,8 @@ async function instructions(mode, profile, hasImage) {
     ].join(' ') : '',
     profile.requireNarration ? [
       'Bắt buộc có lời. Với preset mặc định, tạo lines.txt mỗi dòng một câu rồi chạy từ thư mục phim',
-      '/opt/video-engine/venv/bin/python make-video/scripts/vieneu_tts.py --offline --models /opt/video-engine/models --voice ' + profile.voice.preset,
+      '"$VIDEO_ENGINE_PYTHON" -I -B make-video/scripts/vieneu_tts.py --offline --models "$VIDEO_ENGINE_MODELS" --voice ' + profile.voice.preset,
+      'Biến VIDEO_ENGINE_PYTHON và VIDEO_ENGINE_MODELS đã được server đặt. Dùng cùng Python đó để vẽ và phối âm.',
       'Không tự đổi giọng, đổi ngôn ngữ hoặc thay lời bằng chữ, nhạc hay hiệu ứng.',
     ].join('\n') : 'Chủ bot yêu cầu phim không lời. Bỏ bước tạo giọng và narration.wav.',
     'Đầu ra duy nhất để bot chuyển cho chủ là final.mp4 H.264, dưới 50 MB, trong thư mục hiện tại.',
@@ -84,7 +86,7 @@ export async function checkLogin(bin, signal) {
   await execute(bin, ['login', 'status'], tmpdir(), '', signal);
 }
 
-export async function runAgent({ bin = 'codex', model, mode, text, history, jobDir, hasImage = false, signal }) {
+export async function runAgent({ voiceDir, bin = 'codex', model, mode, text, history, jobDir, hasImage = false, signal }) {
   if (hasImage && mode !== 'video') throw new Error('Only video jobs accept images');
   const settings = videoProfile(mode === 'video' ? text : '');
   const prompt = [
@@ -112,10 +114,12 @@ export async function runAgent({ bin = 'codex', model, mode, text, history, jobD
       // optional read-only directory for preinstalled voice weights and Python.
       await cp(skill, join(jobDir, 'make-video'), { recursive: true,
         filter: src => !src.endsWith('__pycache__') });
-      const profile = '{filesystem={":minimal"="read",":workspace_roots"={"."="write"},' +
-        '"/opt/video-engine/venv"="read","/opt/video-engine/models"="read"},network={enabled=false}}';
-      args.push('-c', 'default_permissions="video"', '-c', 'permissions.video=' + profile,
-        '-c', 'shell_environment_policy.set.TMPDIR=' + JSON.stringify(jobDir));
+      const paths = voicePaths(voiceDir);
+      args.push('-c', 'default_permissions="video"', '-c', 'permissions.video=' + videoPermissions(paths));
+      for (const [key, value] of Object.entries({
+        TMPDIR: jobDir, XDG_CACHE_HOME: join(jobDir, '.cache'),
+        VIDEO_ENGINE_PYTHON: paths.python, VIDEO_ENGINE_MODELS: paths.models,
+      })) args.push('-c', 'shell_environment_policy.set.' + key + '=' + JSON.stringify(value));
     } else {
       args.push('--sandbox', 'read-only', '--disable', 'shell_tool', '--disable', 'unified_exec');
     }

@@ -1,26 +1,24 @@
-// Local administrator smoke test. No bot token, network or Codex account needed.
-import { execFileSync } from 'node:child_process';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+// No bot login, calls to a model service, or network downloads.
+import { checkVoice, voicePaths } from './voice.mjs';
 import { videoProfile } from './profile.mjs';
 
-const root = resolve(process.argv[2] ?? '/opt/video-engine');
+const args = process.argv.slice(2);
+const sandbox = args.includes('--sandbox');
 const { voice } = videoProfile();
-const script = fileURLToPath(new URL('../plugins/video-engine/skills/make-video/scripts/vieneu_tts.py', import.meta.url));
-const cwd = await mkdtemp(join(tmpdir(), 'check-voice-'));
 try {
-  await writeFile(join(cwd, 'lines.txt'), 'Xin chào, đây là một đoạn thử giọng.\nHello, this is a voice test.\n');
-  execFileSync(join(root, 'venv/bin/python'), [script, '--offline', '--models',
-    join(root, 'models'), '--voice', voice.preset], {
-    cwd, stdio: ['ignore', 'inherit', 'inherit'], timeout: 120000, killSignal: 'SIGKILL',
-    env: { PATH: process.env.PATH, HOME: cwd, TMPDIR: cwd, PYTHONUTF8: '1', PYTHONDONTWRITEBYTECODE: '1' },
-  });
+  const paths = voicePaths(args.find(arg => !arg.startsWith('--')));
+  console.log('Python', paths.python, '\nTrọng số', paths.models);
+  console.log(await checkVoice(paths));
   console.log(voice.engine + ' ' + voice.preset + ' đã tạo được cả hai bản thu ngoại tuyến.');
-} catch {
-  console.error('Thử giọng thất bại. Kiểm tra /opt/video-engine/venv và /opt/video-engine/models theo server/README.md.');
+  if (sandbox) {
+    console.log(await checkVoice(paths, { sandbox, bin: process.env.CODEX_BIN || 'codex' }));
+    console.log('Đã tạo được lời đọc trong sandbox Codex.');
+  }
+} catch (error) {
+  console.error(error.message);
+  // Show the local administrator the failing file/import, never relay it to Telegram.
+  if (error.cause?.stderr) console.error(error.cause.stderr.trim().split('\n').slice(-6).join('\n'));
+  else if (error.cause?.code) console.error(error.cause.code, error.cause.path || '');
+  if (!sandbox) console.error('Chạy npm run setup:voice trong thư mục server bằng tài khoản chạy bot.');
   process.exitCode = 1;
-} finally {
-  await rm(cwd, { recursive: true, force: true });
 }
