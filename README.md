@@ -33,6 +33,8 @@ Nếu chỉ muốn duyệt ý tưởng trước, hãy nói rõ “Dừng ở sto
 
 Gửi một ảnh có chú thích `/video Dựa vào đoạn chat trong ảnh, dựng một phim hài 30 giây` hoặc trả lời ảnh của bạn bằng `/video` kèm đề bài. Mặc định dùng giọng Adam. Có thể ghi “đọc bằng tiếng Anh” ngay trong chat. Xem [ví dụ với ảnh và lựa chọn ngôn ngữ](server/README.md#dựng-phim-từ-ảnh).
 
+Từ server 0.8, dùng [`/profile` để chọn phong cách](server/README.md#chọn-phong-cách) cho kịch bản và phim. Mỗi người có lựa chọn riêng, kể cả sau khi khởi động lại. Ví dụ, `/profile storytime` chọn phong cách kể chuyện, `/video --profile cinematic Kể chuyện về chuyến tàu cuối ngày` chỉ đổi một lần và `/profile default` khôi phục mặc định.
+
 Từ server 0.7, chủ bot có thể [thêm thành viên](server/README.md#quản-lý-thành-viên). Người được mời nhắn riêng `/id` cho bot. Chủ bot dùng `/adduser 123456789` để cấp quyền chat và viết kịch bản hoặc `/adduser 123456789 video` để cho phép cả dựng phim. Dùng `/users` để xem quyền, `/removeuser 123456789` để thu hồi. Thay số ví dụ bằng ID người được mời.
 
 Từ server 0.5, bạn có thể tiếp tục trò chuyện và viết kịch bản trong lúc bot dựng phim. Xem [hai hàng chờ](server/README.md#hàng-chờ-và-tiến-độ) bằng `/queue`, hủy riêng bằng `/cancel 12` hoặc chạy lại việc lỗi bằng `/retry 12`. Bot duy trì tín hiệu đang nhập khi xử lý và chuyển sang đang tải video khi gửi phim.
@@ -95,7 +97,9 @@ Bạn có thể đọc [phiếu cảnh](plugins/video-engine/skills/make-video/a
 
 Mặc định agent tạo `projects/<id>/` trong thư mục làm việc. [Mẫu film.md](plugins/video-engine/skills/make-video/assets/film.md) giữ ngữ cảnh, diễn biến, lựa chọn kỹ thuật, lệnh chạy lại và kết quả kiểm tra. Mã nguồn, phụ thuộc và bản xuất thuộc về phim. Agent chọn cách tổ chức tệp theo độ phức tạp. Sau khi dựng, hãy dùng lệnh đã ghi trong hồ sơ của chính phim đó.
 
-Khi đề bài để mở, mặc định sử dụng hoạt hình minh họa 2.5D (`editorial-cartoon`) với nhân vật có hình khối, khuôn mặt biểu cảm và trang phục riêng, ít chữ, [giọng Adam và ngôn ngữ theo cuộc trò chuyện](plugins/video-engine/skills/make-video/assets/default-profile.json) và MP4 ngang Full HD 30 fps. Thêm chút cà khịa tình huống bằng diễn xuất hoặc câu chốt khi phù hợp. Giữ giọng nghiêm túc với chủ đề nhạy cảm. Yêu cầu cụ thể được ưu tiên. Agent có thể thay công cụ, tỷ lệ khung hình, cách vẽ hoặc bỏ lời đọc theo đề bài.
+Chọn một trong [năm phong cách](plugins/video-engine/skills/make-video/assets/visual-profiles.json) bằng cách ghi mã vào đề bài khi làm với Codex, Claude Code hoặc Antigravity. Có `slice-of-life` (đời thường), `editorial` (báo chí), `storytime` (kể chuyện), `paper-cutout` (giấy cắt) và `cinematic` (điện ảnh).
+
+Khi đề bài để mở, mặc định sử dụng hoạt hình đời thường 2.5D (`slice-of-life`) với nhân vật đúng tuổi, diễn xuất tự nhiên, ít chữ, [giọng Adam và ngôn ngữ theo cuộc trò chuyện](plugins/video-engine/skills/make-video/assets/default-profile.json) và MP4 ngang Full HD 30 fps. Thêm chút cà khịa tình huống bằng diễn xuất hoặc câu chốt khi phù hợp. Giữ giọng nghiêm túc với chủ đề nhạy cảm. Yêu cầu cụ thể được ưu tiên. Agent có thể thay công cụ, tỷ lệ khung hình, cách vẽ hoặc bỏ lời đọc theo đề bài.
 
 Việc soạn hồ sơ không cần Python. Để dựng phim, cần môi trường có quyền chạy mã và cài các phụ thuộc được chọn. Nên có Python 3.12, FFmpeg và ffprobe. Bộ [tạo giọng VieNeu tùy chọn](plugins/video-engine/skills/make-video/references/vieneu.md) là tiện ích Python duy nhất trong gói. Nó tạo WAV trên CPU, tải khoảng 211 MB mô hình ở lần đầu và có chế độ ngoại tuyến. Mã dựng hình, đồng bộ và phối âm do agent viết theo từng phim.
 

@@ -1,0 +1,47 @@
+{
+  "slice-of-life": {
+    "name": "Slice of Life",
+    "description": "Đời thường, công sở, hài tỉnh bơ.",
+    "characterDesign": "nhân vật có hình khối, tay chân đầy đặn, gương mặt đúng tuổi và dáng đứng tự nhiên",
+    "artDirection": "Minh họa đời thường. Với người lớn, thử dáng cao 5–6 đầu, mắt vừa, vai và bàn tay cân đối. Dùng ánh sáng dịu, màu ấm và vài dấu vết sinh hoạt. Tránh mắt long lanh, má hồng và tỷ lệ chibi.",
+    "acting": "Để mắt tìm mục tiêu trước khi quay đầu. Chuyển trọng tâm khi với tay, khép ngón theo vật đang cầm. Dùng ánh mắt, một nhịp ngập ngừng hoặc vẻ tỉnh bơ cho câu chốt.",
+    "camera": "Ưu tiên góc ba phần tư ở tầm mắt. Chuyển giữa người làm, cận cảnh thao tác và phản ứng của người chứng kiến theo diễn biến.",
+    "review": "Kiểm tra tuổi nhân vật, điểm tựa và hình dáng bàn tay. So sánh chiều dài từng đoạn tay trước, trong và sau khi chạm vật. Nếu quá tầm, đổi tư thế hoặc vị trí vật."
+  },
+  "editorial": {
+    "name": "Editorial Illustration",
+    "description": "Minh họa báo chí, tin tức, kinh tế và công nghệ.",
+    "characterDesign": "nhân vật có hình khối rõ, đường nét cô đọng và dáng điệu phân biệt được từng vai",
+    "artDirection": "Dùng mảng hình học, hạt mực nhẹ và ít màu. Dành một màu nhấn cho chi tiết làm đổi cách hiểu. Chọn một hình ảnh ẩn dụ nhất quán với sự kiện.",
+    "acting": "Cho nhân vật đưa ra quyết định qua một cử chỉ rõ ràng. Để hậu quả hiện ra trên đạo cụ hoặc môi trường. Tách chi tiết minh họa khỏi dữ kiện thực tế.",
+    "camera": "Đi theo vật hoặc màu nhấn từ toàn cảnh đến chi tiết. Dùng vật ấy nối sang cảnh kế tiếp, tránh chuyển giữa những bảng thông tin.",
+    "review": "Khi che chữ, còn nhận ra tác nhân và hệ quả qua hình dáng, màu nhấn và hành động không? Kiểm tra ẩn dụ có làm sai bản chất sự việc không."
+  },
+  "storytime": {
+    "name": "Storytime Animation",
+    "description": "Kể chuyện cá nhân, tình huống hài và cú chốt bất ngờ.",
+    "characterDesign": "nhân vật có hình khối, nét vẽ tay gọn, lông mày linh hoạt và dáng đặc trưng",
+    "artDirection": "Nền giản lược, nét mực tự nhiên, mảng màu phẳng và một đạo cụ dễ nhận ra. Giữ tuổi và tỷ lệ nhân vật qua các góc máy.",
+    "acting": "Phân biệt rõ dáng chờ, hành động và khoảnh khắc nhận ra vấn đề. Giữ một nhịp trước câu chốt. Chỉ cường điệu biểu cảm đúng lúc rồi trả về tư thế nghỉ.",
+    "camera": "Cắt theo nhịp kể giữa tình huống và phản ứng. Đổi cỡ cảnh khi hé lộ thông tin, giữ hướng nhìn xuyên suốt.",
+    "review": "Xem trước và sau cú chốt. Chi tiết có bị lộ sớm không? Có thấy nhân vật nhận ra điều gì qua nét mặt và tư thế khi tắt tiếng không?"
+  },
+  "paper-cutout": {
+    "name": "Paper Cutout",
+    "description": "Giấy cắt nhiều lớp, hợp với giải thích quy trình và khái niệm.",
+    "characterDesign": "nhân vật ghép từ mảng giấy có hình khối, tay áo và bàn tay riêng, các khớp chồng kín",
+    "artDirection": "Tách tiền cảnh, chủ thể và hậu cảnh bằng mép giấy, thớ giấy mịn và bóng đổ cùng hướng. Chỉ giữ những lớp giúp đọc hành động.",
+    "acting": "Dùng các miếng giấy cứng xoay quanh khớp cố định. Lập trước vài tư thế chính nhìn ngang hoặc ba phần tư. Khi cần, cắt sang cận cảnh vật đổi trạng thái để giảm số khớp phải phối hợp.",
+    "camera": "Giữ trục máy ổn định, cho các lớp dịch chuyển theo độ sâu vừa phải. Theo vật đi qua từng công đoạn và giữ nguyên hướng chuyển động.",
+    "review": "Kiểm tra mép chồng ở vai, khuỷu và cổ tay lúc gập. Tắt chuyển động máy để xem hành động và kết quả còn rõ hay chỉ còn các lớp trượt qua nhau."
+  },
+  "cinematic": {
+    "name": "Cinematic 2.5D",
+    "description": "Ánh sáng điện ảnh, hợp với chuyện cảm xúc, lịch sử và suy ngẫm.",
+    "characterDesign": "nhân vật có hình khối tự nhiên, nhận diện rõ qua đường viền, tư thế và ánh mắt",
+    "artDirection": "Dàn lớp gần, trung và xa. Chọn nguồn sáng có trong bối cảnh, độ tương phản và màu chủ đạo theo cảm xúc. Giữ nét mặt hoặc vật quan trọng dễ đọc trên màn hình nhỏ.",
+    "acting": "Dùng chuyển động có trọng lượng, nhịp thở và phản ứng nhỏ. Cho nhân vật chuyển từ tĩnh sang động tại một quyết định, rồi giữ khoảng lặng để người xem nhận ra hệ quả.",
+    "camera": "Mở không gian bằng toàn cảnh, tiến gần khi nhân vật quyết định. Dùng góc qua vai hoặc cận cảnh có điểm nhìn rõ. Giữ trục hành động và tiết chế chuyển động máy.",
+    "review": "Kiểm tra hướng sáng, ánh mắt, phía cầm vật và vị trí của nhân vật qua mỗi lần cắt. Chuyển động máy phải hé lộ thêm thông tin hoặc cảm xúc."
+  }
+}

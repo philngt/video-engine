@@ -1,5 +1,6 @@
 import { linkStory } from './state.mjs';
 import { modelLabel } from './picker.mjs';
+import { profileId } from './profile.mjs';
 
 const lanes = ['chat', 'video'];
 const laneOf = job => job.mode === 'video' ? 'video' : 'chat';
@@ -21,7 +22,8 @@ function title(job) {
   const text = !job.status && job.text?.replace(/\s+/gu, ' ').trim();
   const brief = text ? Array.from(text).slice(0, 48).join('') + (Array.from(text).length > 48 ? '…' : '')
     : job.fileId ? 'Ảnh' : '';
-  return '#' + job.id + ' ' + titles[job.mode] + (brief ? ' · ' + brief : '');
+  const style = job.mode === 'chat' ? '' : ' · ' + profileId(job.profile);
+  return '#' + job.id + ' ' + titles[job.mode] + (brief ? ' · ' + brief : '') + style;
 }
 
 // Every chat has its own IDs, queues and conversation, but all share the
@@ -100,7 +102,8 @@ export function jobQueues({ state, config, signal, perform, activity, fatal, per
     const queue = data.queues[lane];
     if (full(lane)) return 'Hàng chờ ' + lane + ' đã đầy. ' +
       (queue.length ? 'Xem /queue để chọn việc cần hủy.' : 'Hãy thử lại sau.');
-    const task = { id: data.nextId++, mode: input.mode, text: input.text, model: input.model };
+    const task = { id: data.nextId++, mode: input.mode, text: input.text, model: input.model,
+      profile: profileId(input.profile) };
     if (input.fileId) task.fileId = input.fileId;
     if (original) {
       task.retryOf = original.id;

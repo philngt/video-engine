@@ -10,4 +10,10 @@ Thêm “[Dẫn dắt từng bước](skills/make-video/references/guided.md)”
 
 Với cảnh khó, agent dùng [hướng dẫn không gian](skills/make-video/references/contracts/spatial.md) để chia nhỏ hành động, dựng thử và đo điểm tiếp xúc theo khung hình. Bạn có thể chủ động yêu cầu “Bật hỗ trợ không gian”. Phép kiểm tra được viết cùng mã của phim.
 
-Khi dựng, chuẩn bị FFmpeg và công cụ đồ họa phù hợp. Giọng VieNeu dùng Python. Mặc định [hồ sơ phim](skills/make-video/assets/default-profile.json) chọn hoạt hình minh họa 2.5D với nhân vật có hình khối, nét mặt và trang phục riêng, lời đọc VieNeu-TTS Adam và ngôn ngữ bạn đang chat. Khi phù hợp, kể chuyện với chút cà khịa nhẹ. Để đổi, ghi vào đề bài, chẳng hạn “đọc bằng tiếng Anh”. Xem [cách thiết lập giọng đọc](skills/make-video/references/vieneu.md). Không cần cài bộ dựng cũ.
+## Chọn phong cách
+
+[Hồ sơ mặc định](skills/make-video/assets/default-profile.json) dùng hoạt hình đời thường 2.5D (`slice-of-life`), giọng VieNeu-TTS Adam và ngôn ngữ bạn đang chat. Ngoài ra còn có minh họa báo chí (`editorial`), kể chuyện hài (`storytime`), giấy cắt nhiều lớp (`paper-cutout`) và điện ảnh (`cinematic`). Xem [hướng dẫn tạo hình, diễn xuất và góc máy](skills/make-video/assets/visual-profiles.json) của từng phong cách.
+
+Ghi lựa chọn vào đề bài, chẳng hạn “Dựng phim này theo phong cách paper-cutout, đọc bằng tiếng Anh”. Với bot Telegram, nhắn `/profile` để chọn cho những yêu cầu tiếp theo. Đổi phong cách vẫn giữ giọng và ngôn ngữ. Cách kể có chút cà khịa nhẹ khi phù hợp.
+
+Khi dựng, chuẩn bị FFmpeg và công cụ đồ họa phù hợp. Giọng VieNeu dùng Python. Xem [cách thiết lập giọng đọc](skills/make-video/references/vieneu.md). Không cần cài bộ dựng cũ.

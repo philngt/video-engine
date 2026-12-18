@@ -53,7 +53,7 @@ export function checkCharacterStyle(result, { visual, profile, request }) {
   if (result.verdict !== 'pass') return result;
   const stick = visual.characterForm === 'stick';
   if (result.style === 'requested-stick' && stick && request.trim()) return result;
-  if (stick && profile.characterStyle === 'editorial-cartoon') {
+  if (stick) {
     return repair(result, 'Dựng lại tạo hình theo hồ sơ. Dùng ' +
       profile.characterDesign + '. Thay các nét que bằng mảng có bề rộng, giữ điểm cầm và nhịp diễn.');
   }

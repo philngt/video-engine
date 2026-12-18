@@ -6,14 +6,14 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { viewer, alignment } from '../fixtures/replies.mjs';
 import { createBot } from '../bot.mjs';
-import { allowStill, qualityFromEnv, videoProfile } from '../profile.mjs';
+import { allowStill, profileBrief, profileId, qualityFromEnv, videoProfile } from '../profile.mjs';
+import profiles from '../../plugins/video-engine/skills/make-video/assets/visual-profiles.json' with { type: 'json' };
 import { openState } from '../state.mjs';
 
 test('2.5D illustrated characters and light teasing stay the defaults across languages and narration opt-outs', () => {
   const expected = {
     visual: {
-      style: '2.5D', characterStyle: 'editorial-cartoon',
-      characterDesign: 'nhân vật có hình khối, tay chân đầy đặn, nét mặt và trang phục riêng',
+      style: '2.5D', characterStyle: 'slice-of-life', ...profiles['slice-of-life'],
     },
     tone: 'light-teasing',
     voice: { engine: 'VieNeu-TTS', preset: 'Adam' },
@@ -27,6 +27,42 @@ test('2.5D illustrated characters and light teasing stay the defaults across lan
   for (const text of ['Tính hỏi “Ủa, không cần giọng đọc?”', 'Make a film about “--silent”',
     'Một bản nhạc không lời, thêm lời kể', 'He said “hello, no narration”', '同じ話でお願い']) {
     assert.deepEqual(videoProfile(text), expected);
+  }
+});
+
+test('each catalog entry supplies independent visual direction without changing narration, tone or language', () => {
+  const ids = ['slice-of-life', 'editorial', 'storytime', 'paper-cutout', 'cinematic'];
+  assert.deepEqual(Object.keys(profiles), ids);
+  for (const key of ['name', 'description', 'characterDesign', 'artDirection', 'acting', 'camera', 'review']) {
+    const values = ids.map(id => profiles[id][key]);
+    assert.ok(values.every(value => typeof value === 'string' && value.trim().length > 0));
+    assert.equal(new Set(values).size, ids.length);
+  }
+  for (const id of ids) {
+    const wanted = { ...videoProfile(), visual: { style: '2.5D', characterStyle: id, ...profiles[id] } };
+    assert.deepEqual(videoProfile('日本語で', id), wanted);
+    assert.deepEqual(videoProfile('--silent A film', id), { ...wanted, requireNarration: false });
+  }
+  for (const id of [undefined, null, 'retired', 'constructor', '__proto__', ['editorial']]) {
+    assert.equal(profileId(id), 'slice-of-life');
+  }
+});
+
+test('per-request profiles leave the existing motion and voice checks intact and never parse quoted commands', () => {
+  for (const input of ['--profile cinematic --silent --still A',
+    '--silent --PROFILE CINEMATIC --still A', '--silent --still --profile cinematic\nA']) {
+    const { text, profile } = profileBrief(input);
+    assert.equal(text, '--silent --still A');
+    assert.equal(profile, 'cinematic');
+    assert.ok(allowStill(text));
+    assert.equal(videoProfile(text, profile).requireNarration, false);
+  }
+  assert.deepEqual(profileBrief('--profile default'), { text: '', profile: 'slice-of-life' });
+  for (const input of ['--profile', '--profile constructor', '--profile fake A', '--profile cinematic --profile editorial A']) {
+    assert.match(profileBrief(input).hint, /\/profile/);
+  }
+  for (const text of ['A story about --profile editorial', '“--profile cinematic --still”', 'Lời thoại\n--profile storytime']) {
+    assert.deepEqual(profileBrief(text), { text });
   }
 });
 

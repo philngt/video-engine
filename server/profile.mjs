@@ -1,9 +1,53 @@
 import defaults from '../plugins/video-engine/skills/make-video/assets/default-profile.json' with { type: 'json' };
+import profiles from '../plugins/video-engine/skills/make-video/assets/visual-profiles.json' with { type: 'json' };
 import quality from '../plugins/video-engine/skills/make-video/assets/quality.json' with { type: 'json' };
 
-export function visualSummary() {
-  const { style, characterDesign } = defaults.visual;
-  return 'Hoạt hình ' + style + ', ' + characterDesign + ', ít chữ, cà khịa nhẹ khi phù hợp.';
+const fallback = defaults.visual.characterStyle;
+const known = id => typeof id === 'string' && Object.hasOwn(profiles, id);
+if (!known(fallback)) throw new Error('Unknown default visual profile');
+
+// Old sessions and jobs may predate the profile selector.
+export const profileId = id => known(id) ? id : fallback;
+
+export function visualSummary(selected) {
+  const id = profileId(selected);
+  const { name, characterDesign } = profiles[id];
+  return 'Phong cách ' + name + ' (' + id + ') · ' + defaults.visual.style + ', ' + characterDesign + '.';
+}
+
+export function chooseProfile(data, value) {
+  const id = value.toLowerCase();
+  if (known(id) || id === 'default') {
+    if (id === 'default') delete data.selectedProfile;
+    else data.selectedProfile = id;
+    return {
+      text: visualSummary(data.selectedProfile) + '\nÁp dụng cho yêu cầu mới. Các việc đã nhận giữ nguyên phong cách.',
+      markup: { remove_keyboard: true },
+    };
+  }
+  const ids = Object.keys(profiles);
+  const lines = [
+    ...(id ? ['Mã phong cách không hợp lệ. Lựa chọn cũ vẫn được giữ.'] : []),
+    'Đang dùng ' + profileId(data.selectedProfile) + '. Chạm một nút hoặc gửi lệnh bên dưới.',
+    ...ids.map(key => '/profile ' + key + ' — ' + profiles[key].description),
+    '/profile default — Về mặc định (' + fallback + ').',
+  ];
+  const keyboard = [...ids, 'default'].map(key => [{ text: '/profile ' + key }]);
+  return { text: lines.join('\n'), markup: { keyboard, resize_keyboard: true, one_time_keyboard: true } };
+}
+
+// Only consume an explicit switch at the start of a brief. Preserve narration
+// and motion switches so their original per-film checks still apply.
+export function profileBrief(text) {
+  const option = /^((?:(?:--still|--silent)\s+){0,2})--profile(?=\s|$)(?:\s+(\S+))?\s*/iu;
+  const match = option.exec(text);
+  if (!match) return { text };
+  const id = match[2]?.toLowerCase();
+  const rest = (match[1] + text.slice(match[0].length)).trim();
+  if ((!known(id) && id !== 'default') || option.test(rest)) {
+    return { hint: 'Chọn một phong cách bằng --profile <mã> ở đầu đề bài. Xem danh sách qua /profile.' };
+  }
+  return { text: rest, profile: profileId(id) };
 }
 
 export function qualityFromEnv(env = {}) {
@@ -31,10 +75,12 @@ export function allowStill(text) {
 
 // Language needs context. Let the agent distinguish the sender's directions
 // from a pasted story. A waiver of the audio check is narrower and per job.
-export function videoProfile(text = '') {
+export function videoProfile(text = '', selected) {
+  const characterStyle = profileId(selected);
+  const visual = { ...defaults.visual, characterStyle, ...profiles[characterStyle] };
   const brief = text.trim().normalize('NFC');
   const silent = /^(?:--still\s+)?--silent(?:\s|$)/iu.test(brief) ||
     /^(?:không lời|không cần giọng đọc|no narration)\s*:/iu.test(brief) ||
     /,\s*(?:không lời|không cần giọng đọc|no narration)[.!]?$/iu.test(brief);
-  return { ...defaults, requireNarration: defaults.requireNarration && !silent };
+  return { ...defaults, visual, requireNarration: defaults.requireNarration && !silent };
 }
