@@ -33,7 +33,7 @@ Nếu chỉ muốn duyệt ý tưởng trước, hãy nói rõ “Dừng ở sto
 
 Gửi một ảnh có chú thích `/video Dựa vào đoạn chat trong ảnh, dựng một phim hài 30 giây` hoặc trả lời ảnh của bạn bằng `/video` kèm đề bài. Mặc định dùng giọng Adam. Có thể ghi “đọc bằng tiếng Anh” ngay trong chat. Xem [ví dụ với ảnh và lựa chọn ngôn ngữ](server/README.md#dựng-phim-từ-ảnh).
 
-Server dùng Node.js từ 24.2, không cần cài gói npm phụ thuộc hay mở cổng mạng vào. Xem [cấu hình bot và cách chạy nền](server/README.md) để thiết lập token, ID chủ bot và quyền dựng phim.
+Server hỗ trợ Node.js nhánh 22 từ 22.22.0 hoặc Node.js từ 24.2.0, không cần cài gói npm phụ thuộc hay mở cổng mạng vào. Xem [cấu hình bot và cách chạy nền](server/README.md) để thiết lập token, ID chủ bot và quyền dựng phim.
 
 ## Khi cần dẫn dắt từng bước
 

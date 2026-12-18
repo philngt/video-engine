@@ -6,10 +6,10 @@ Server dùng [phiên đăng nhập Codex](https://developers.openai.com/codex/au
 
 ## Chạy lần đầu
 
-Dùng Linux, Node.js 24.2 trở lên và Codex CLI hiện hành. Thử nghiệm trên Node 24.24 với Codex CLI 0.172.0-alpha.2. Server chỉ dùng thư viện tích hợp của Node. Nếu đã cài Codex thì bỏ qua lệnh cài CLI.
+Dùng Linux với Node.js nhánh 22 từ 22.22.0 hoặc Node.js từ 24.2.0. Đã chạy kiểm thử trên Node 22.22.0 và 24.24.0. Server chỉ dùng thư viện tích hợp của Node. Nếu đã cài Codex thì bỏ qua lệnh cài CLI.
 
 ```bash
-npm install -g @openai/codex
+npm install -g --include=optional @openai/codex
 codex login
 codex login status
 cd video-engine/server
@@ -29,6 +29,22 @@ npm start
 ```
 
 `check` kiểm tra đăng nhập CLI, danh tính bot và webhook. Lệnh này không gọi model hoặc gửi tin. Nếu đã có webhook, server dừng để bạn xử lý bot cũ. Chỉ chạy một tiến trình cho mỗi token. Để thử kết nối thật, nhắn riêng “Gợi ý một câu mở đầu về AI đi câu cá”, sau đó nhắn “Viết lại câu đó hài hơn”.
+
+## Sửa lỗi khởi chạy Codex
+
+Nếu Adam đã tạo được hai tệp WAV và bước sandbox báo `Missing optional dependency @openai/codex-...`, hãy sửa bản cài CLI. Dòng `codex.js:113:20` chỉ là một vị trí trong mã của một số phiên bản. Xem dòng `Error` đầu tiên để xác nhận nguyên nhân.
+
+Trong `server`, chạy bằng tài khoản vận hành bot. Lệnh sau tải Codex CLI 0.179.0 cùng gói thực thi cho nền tảng hiện tại vào `.codex-cli/`. Lệnh chỉ đánh dấu bản cài dùng được sau khi chạy thành công `--version`. Bản cài toàn hệ thống, dữ liệu đăng nhập và mô hình Adam được giữ nguyên.
+
+```bash
+npm run setup:codex
+npm run check:voice -- --sandbox
+npm run check
+```
+
+Lệnh thử sandbox in ra đường dẫn CLI. Bot và lệnh kiểm tra ưu tiên `CODEX_BIN` trong môi trường, kế đến là CLI riêng đã xác minh, cuối cùng tìm `codex` qua PATH. Nếu `CODEX_BIN` trỏ tới bản hỏng, bỏ dòng đó trong `.env` và gỡ giá trị đã xuất trong shell hoặc dịch vụ. Muốn chỉ định bản có sẵn, dùng đường dẫn tuyệt đối tới tệp thực thi. Sau khi thay đổi, khởi động lại bot.
+
+Nếu chưa đăng nhập, chạy `./.codex-cli/node_modules/.bin/codex login` khi dùng bản riêng. Với lỗi `bwrap`, CLI đã khởi động và lỗi xảy ra khi chuẩn bị sandbox. Giữ nguyên giới hạn quyền và xem thông báo cụ thể của hệ điều hành.
 
 ## Nạp menu lệnh
 
@@ -128,7 +144,7 @@ Bot chỉ gửi tệp thường `final.mp4` có video H.264, tối đa 50.000.00
 
 ## Dữ liệu và vận hành
 
-- `CODEX_BIN` có thể là đường dẫn tuyệt đối đến CLI, mặc định tìm `codex` qua PATH. Để tạo câu trả lời, server chạy `codex exec --ephemeral --ignore-user-config`, tắt việc tự đọc AGENTS.md trong thư mục tạm, không bật MCP từ cấu hình cá nhân, chỉ nhận câu trả lời cuối qua `-o`. Token bot không được truyền trong môi trường con.
+- `CODEX_BIN` có thể là đường dẫn tuyệt đối đến CLI, mặc định dùng [CLI riêng đã xác minh](#sửa-lỗi-khởi-chạy-codex) nếu có, sau đó mới tìm qua PATH. Để tạo câu trả lời, server chạy `codex exec --ephemeral --ignore-user-config`, tắt việc tự đọc AGENTS.md trong thư mục tạm, không bật MCP từ cấu hình cá nhân, chỉ nhận câu trả lời cuối qua `-o`. Token bot không được truyền trong môi trường con.
 - `BOT_DATA_DIR` mặc định là `~/.local/state/video-engine`. Mỗi cặp bot và chủ có thư mục riêng. `session.json` lưu dạng văn bản sáu lượt hoàn tất gần nhất, việc chờ, trạng thái và mốc cập nhật. Dữ liệu phim được giữ tới khi chủ máy dọn thủ công. `/new` không xóa phim hay tin đã gửi trên Telegram.
 - Mỗi lúc chạy một việc, tối đa bốn việc chờ. Hết hạn sau 3 phút cho văn bản hoặc 40 phút cho video. Sau khi khởi động lại, bot tiếp tục việc đang chờ, báo việc đã chạy bị gián đoạn và tránh tự chạy lại việc đó. Nếu mất mạng đúng lúc gửi, bot có thể không xác nhận được kết quả. Giới hạn câu trả lời là 12.000 ký tự, chia nhỏ khi cần.
 - Để chạy nền bằng systemd của người dùng, đặt repo ở `~/video-engine` hoặc sửa `WorkingDirectory` trong [video-engine-bot.service](video-engine-bot.service). Kiểm tra PATH của Node và Codex, dừng bản đang chạy ở terminal rồi thực hiện các lệnh sau từ thư mục `server`.

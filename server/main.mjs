@@ -27,7 +27,7 @@ export async function preflight(config, api, signal) {
   try {
     await checkLogin(config.bin, AbortSignal.any([signal, AbortSignal.timeout(15000)]));
   } catch {
-    throw new StartupError('Không xác nhận được Codex. Kiểm tra CODEX_BIN và codex login status.');
+    throw new StartupError('Không xác nhận được Codex. Kiểm tra CODEX_BIN và đăng nhập bằng đúng CLI. Nếu CLI thiếu gói thực thi, chạy npm run setup:codex.');
   }
   let me, info;
   try {

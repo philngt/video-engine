@@ -1,5 +1,7 @@
+import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { voicePaths } from './voice.mjs';
 
 export function tokenFromEnv(env = process.env) {
@@ -12,14 +14,25 @@ export function validModel(value) {
   return typeof value === 'string' && value !== 'default' && /^[a-zA-Z0-9][\w.-]{0,99}$/.test(value);
 }
 
+const localCli = fileURLToPath(new URL('./.codex-cli/', import.meta.url));
+
+// npm scripts and systemd need the same launcher, even with different PATHs.
+// Only opt into the local install after setup:codex has run it successfully.
+export function codexBin(env = process.env, dir = localCli) {
+  if (env.CODEX_BIN) {
+    if (env.CODEX_BIN !== 'codex' && !isAbsolute(env.CODEX_BIN)) throw new Error('CODEX_BIN');
+    return env.CODEX_BIN;
+  }
+  return existsSync(join(dir, 'verified')) ? join(dir, 'node_modules/.bin/codex') : 'codex';
+}
+
 export function configFromEnv(env = process.env) {
   const token = tokenFromEnv(env);
   const owner = Number(env.TELEGRAM_OWNER_ID);
   if (!/^[1-9]\d*$/.test(env.TELEGRAM_OWNER_ID ?? '') || !Number.isSafeInteger(owner)) {
     throw new Error('TELEGRAM_OWNER_ID');
   }
-  const bin = env.CODEX_BIN || 'codex';
-  if (bin !== 'codex' && !isAbsolute(bin)) throw new Error('CODEX_BIN');
+  const bin = codexBin(env);
   const model = env.CODEX_MODEL || '';
   if (model && !validModel(model)) throw new Error('CODEX_MODEL');
   const models = env.CODEX_MODELS?.trim()
