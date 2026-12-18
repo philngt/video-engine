@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { constants, existsSync } from 'node:fs';
-import { access, copyFile, mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
+import { access, copyFile, mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -35,8 +35,13 @@ export function videoPermissions({ venv, models }) {
 
 function explain(error, sandbox) {
   const trace = error.stderr || '';
+  if (sandbox && trace.includes('Missing optional dependency @openai/codex-')) {
+    return 'Codex CLI thiếu gói thực thi cho nền tảng này. Chạy npm run setup:codex rồi kiểm tra CODEX_BIN trong .env.';
+  }
+  if (sandbox && error.code === 'EACCES') return 'Không có quyền thực thi Codex CLI. Kiểm tra CODEX_BIN.';
+  if (sandbox && trace.includes('bwrap:')) return 'Codex đã chạy nhưng không khởi tạo được sandbox. Kiểm tra lỗi bwrap bên dưới.';
   if (error.code === 'EACCES' || trace.includes('PermissionError:')) return 'Không có quyền đọc mô hình hoặc chạy Python.';
-  if (error.code === 'ENOENT') return sandbox ? 'Không chạy được Codex CLI.' : 'Không tìm thấy Python trong venv.';
+  if (error.code === 'ENOENT') return sandbox ? 'Không tìm thấy Codex CLI. Kiểm tra CODEX_BIN hoặc chạy npm run setup:codex.' : 'Không tìm thấy Python trong venv.';
   if (error.killed) return 'Thử giọng quá thời gian.';
   if (trace.includes('SHA-256 mismatch')) return 'Có tệp mô hình sai SHA-256. Đặt VIDEO_ENGINE_VOICE_DIR sang thư mục mới.';
   if (trace.includes('FileNotFoundError: Missing')) return 'Thiếu trọng số VieNeu ngoại tuyến.';
@@ -56,11 +61,15 @@ export async function checkVoice(paths, { signal, sandbox = false, bin = 'codex'
     await copyFile(paths.script, join(cwd, 'vieneu_tts.py'));
     const args = [paths.python, '-I', '-B', 'vieneu_tts.py', '--offline', '--models',
       paths.models, '--voice', videoProfile().voice.preset];
+    // Keep Codex home out of the scratch directory it uses for temporary files.
+    const tmp = join(cwd, 'tmp');
+    await mkdir(tmp);
+    if (sandbox) await mkdir(join(cwd, '.codex'));
     const command = sandbox ? [bin, 'sandbox', '-C', cwd, '-c', 'default_permissions="video"',
       '-c', 'permissions.video=' + videoPermissions(paths), '-P', 'video', '--', ...args] : args;
     const { stdout } = await run(command[0], command.slice(1), {
       cwd, signal, timeout: 120000, killSignal: 'SIGKILL',
-      env: { PATH: process.env.PATH, HOME: cwd, TMPDIR: cwd, LANG: 'C.UTF-8', CODEX_HOME: cwd },
+      env: { PATH: process.env.PATH, HOME: cwd, TMPDIR: tmp, LANG: 'C.UTF-8', CODEX_HOME: join(cwd, '.codex') },
     });
     for (const name of ['00.wav', '01.wav']) {
       const file = await stat(join(cwd, 'voice', name)).catch(() => null);

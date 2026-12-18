@@ -33,3 +33,4 @@ __pycache__/
 !/server/.env.example
 /server/data/
 /server/node_modules/
+/server/.codex-cli/
