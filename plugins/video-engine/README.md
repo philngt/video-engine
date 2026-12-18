@@ -12,8 +12,8 @@ Với cảnh khó, agent dùng [hướng dẫn không gian](skills/make-video/re
 
 ## Chọn phong cách
 
-[Hồ sơ mặc định](skills/make-video/assets/default-profile.json) dùng hoạt hình đời thường 2.5D (`slice-of-life`), giọng VieNeu-TTS Adam và ngôn ngữ bạn đang chat. Ngoài ra còn có minh họa báo chí (`editorial`), kể chuyện hài (`storytime`), giấy cắt nhiều lớp (`paper-cutout`) và điện ảnh (`cinematic`). Xem [hướng dẫn tạo hình, diễn xuất và góc máy](skills/make-video/assets/visual-profiles.json) của từng phong cách.
+[Mặc định](skills/make-video/assets/default-profile.json), agent [tự chọn phong cách](skills/make-video/references/contracts/profile-selection.md) cho mỗi phim mới theo nội dung, người xem và cách kể. Chế độ `auto` dùng một trong [năm phong cách 2.5D](skills/make-video/assets/visual-profiles.json) gồm đời thường (`slice-of-life`), báo chí (`editorial`), kể chuyện hài (`storytime`), giấy cắt nhiều lớp (`paper-cutout`) và điện ảnh (`cinematic`).
 
-Ghi lựa chọn vào đề bài, chẳng hạn “Dựng phim này theo phong cách paper-cutout, đọc bằng tiếng Anh”. Với bot Telegram, nhắn `/profile` để chọn cho những yêu cầu tiếp theo. Đổi phong cách vẫn giữ giọng và ngôn ngữ. Cách kể có chút cà khịa nhẹ khi phù hợp.
+Bạn có thể chọn trực tiếp, chẳng hạn “Dựng phim này theo phong cách paper-cutout, đọc bằng tiếng Anh”. Khi sửa phim, agent giữ phong cách đã chốt trừ khi bạn yêu cầu đổi. Trên Telegram, dùng `/profile` để chọn và `/profile auto` để bật lại chế độ tự chọn. Giọng mặc định vẫn là VieNeu-TTS Adam, ngôn ngữ theo cuộc trò chuyện, cách kể cà khịa nhẹ khi phù hợp.
 
 Khi dựng, chuẩn bị FFmpeg và công cụ đồ họa phù hợp. Giọng VieNeu dùng Python. Xem [cách thiết lập giọng đọc](skills/make-video/references/vieneu.md). Không cần cài bộ dựng cũ.

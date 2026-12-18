@@ -1,6 +1,6 @@
 # Đạo diễn
 
-Từ kịch bản, tài nguyên và tiêu chí duyệt, chọn [phong cách hình ảnh](art-direction.md) cho phim. Lập chỉ dẫn đủ để người khác hình dung diễn biến trước khi chọn cách viết mã.
+Dựa vào kịch bản, tài nguyên và tiêu chí duyệt, [dàn cảnh theo phong cách đã chọn](art-direction.md). Lập chỉ dẫn đủ để người khác hình dung diễn biến trước khi chọn cách viết mã.
 
 ## Làm từng nhịp
 

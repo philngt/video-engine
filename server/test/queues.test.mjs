@@ -68,6 +68,7 @@ async function harness(t, limits = {}) {
     await rm(dataDir, { recursive: true, force: true });
   });
   function agent({ mode, text, model, signal, history }) {
+    if (mode === 'profile') return JSON.stringify({ profile: 'slice-of-life' });
     const gate = Promise.withResolvers();
     const saved = openState(dataDir).data.running.find(job => job.text === text);
     calls.push({ text, model, signal, history, saved, finish: gate.resolve });
@@ -341,6 +342,7 @@ test('a later film can finish before an earlier review without mixing up bytes, 
         quality: { minShortSide: 180, minFps: 24, repairs: 0, timeoutMinutes: 5 } },
       api, state, signal: controller.signal, fatal: assert.fail,
       agent: async job => {
+        if (job.mode === 'profile') return JSON.stringify({ profile: 'slice-of-life' });
         if (job.mode === 'chat') return 'OK';
         if (job.mode === 'alignment') return alignment;
         if (job.mode === 'review') {

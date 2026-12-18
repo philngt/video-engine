@@ -10,7 +10,7 @@ import { MAX_IMAGE_BYTES, splitMessage, validFileId } from './telegram.mjs';
 import { prepareImage } from './image.mjs';
 import { helpText, syncMenu } from './commands.mjs';
 import { modelLabel, modelPicker } from './picker.mjs';
-import { chooseProfile, profileBrief, profileId, qualityFromEnv, videoProfile, visualSummary } from './profile.mjs';
+import { chooseProfile, parseSelection, profileBrief, profileId, profileMode, qualityFromEnv, videoProfile, visualSummary } from './profile.mjs';
 import { checkVoice, voicePaths } from './voice.mjs';
 
 const imageHint = 'Gửi 1 ảnh JPEG, PNG hoặc WebP tối đa 10 MB kèm chú thích /video và đề bài.';
@@ -130,7 +130,6 @@ function createChat({ config, api, username, state, signal, chatId, scheduler, m
 
   async function perform(task, cancel, onStage) {
     const video = task.mode === 'video';
-    const profile = profileId(task.profile);
     const hasImage = video && Object.hasOwn(task, 'fileId');
     const model = task.model ?? picker.active();
     const tag = '#' + task.id;
@@ -152,11 +151,7 @@ function createChat({ config, api, username, state, signal, chatId, scheduler, m
       dir = await mkdtemp(join(dataDir, video ? 'film-' : 'chat-'));
       folder = dir.slice(dataDir.length + 1);
       request.throwIfAborted();
-      if (video) {
-        task.folder = folder;
-        await notice('Đang dựng ' + folder + ' · ' + tag + ' · ' + profile + '. Xem /queue hoặc hủy bằng /cancel ' + task.id + '.', request);
-      }
-      request.throwIfAborted();
+      if (video) task.folder = folder;
       if (hasImage) {
         stage = 'image';
         onStage('xử lý ảnh');
@@ -165,6 +160,33 @@ function createChat({ config, api, username, state, signal, chatId, scheduler, m
         await prepareImage(dir, bytes, request);
         request.throwIfAborted();
         stage = 'agent';
+      }
+      if (task.mode !== 'chat' && profileMode(task.profile) === 'auto') {
+        onStage('chọn phong cách');
+        const selecting = AbortSignal.any([request, AbortSignal.timeout(45000)]);
+        let choice;
+        try {
+          const result = await agent({ mode: 'profile', targetMode: task.mode, bin, model,
+            text: task.text, history: task.context, storyProfile: task.storyProfile,
+            jobDir: dir, hasImage, signal: selecting });
+          selecting.throwIfAborted();
+          choice = parseSelection(result);
+        } catch {
+          request.throwIfAborted();
+          choice = profileId(task.storyProfile);
+          task.profileFallback = true;
+          log('Chưa chọn được phong cách tự động. Dùng ' + choice + ' cho ' + tag + '.');
+        }
+        // Save the decision before production, including for interrupted retries.
+        task.profile = choice;
+        onStage(labels[task.mode]);
+      }
+      request.throwIfAborted();
+      const profile = profileMode(task.profile);
+      if (video) {
+        const name = profile + (task.profileFallback ? ' (dự phòng)' : '');
+        await notice('Đang dựng ' + folder + ' · ' + tag + ' · ' + name + '. Xem /queue hoặc hủy bằng /cancel ' + task.id + '.', request);
+        request.throwIfAborted();
       }
       const job = {
         bin, model, profile, voiceDir: config.voiceDir, jobDir: dir, mode: task.mode, text: task.text,

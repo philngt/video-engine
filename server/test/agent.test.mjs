@@ -19,7 +19,8 @@ import { readFileSync, writeFileSync } from 'node:fs';
 const args = process.argv.slice(2);
 const input = readFileSync(0, 'utf8');
 const leaked = Object.keys(process.env).filter(key => key.startsWith('TELEGRAM_'));
-writeFileSync(${JSON.stringify(trace)}, JSON.stringify({ args, input, leaked, pid: process.pid }));
+const schema = args.includes('--output-schema') ? JSON.parse(readFileSync(args[args.indexOf('--output-schema') + 1], 'utf8')) : null;
+writeFileSync(${JSON.stringify(trace)}, JSON.stringify({ args, input, schema, leaked, pid: process.pid }));
 console.log('private stdout');
 console.error('private stderr');
 const behavior = ${JSON.stringify(behavior)};
@@ -36,6 +37,31 @@ if (behavior === 'failed') process.exitCode = 1;
   };
   return { options, controller, readTrace: async () => JSON.parse(await readFile(trace, 'utf8')) };
 }
+
+test('automatic selection uses a read-only job, a catalog-derived schema and the requested model', posix, async t => {
+  const { options, readTrace } = await fixture(t);
+  await runAgent({ ...options, mode: 'profile', targetMode: 'story', hasImage: false });
+  const { args, input, schema, leaked } = await readTrace();
+  const data = JSON.parse(input.split('\n').at(-1));
+  assert.equal(data.targetMode, 'story');
+  assert.equal(data.request, options.text);
+  assert.deepEqual(data.history, options.history);
+  assert.equal(data.fallbackStyle, 'slice-of-life');
+  assert.deepEqual(schema.properties.profile.enum, Object.keys(data.choices));
+  assert.equal(schema.properties.profile.enum.length, 5);
+  assert.ok(!schema.properties.profile.enum.includes('auto'));
+  assert.equal(schema.additionalProperties, false);
+  assert.deepEqual(schema.required, ['profile']);
+  assert.equal(args[args.indexOf('--model') + 1], options.model);
+  assert.equal(args[args.indexOf('--sandbox') + 1], 'read-only');
+  assert.notEqual(args[args.indexOf('-C') + 1], options.jobDir);
+  assert.ok(!args.includes('--image') && !args.includes(options.text));
+  for (const tool of ['shell_tool', 'unified_exec', 'apps', 'view_image', 'browser_use']) {
+    assert.ok(args.some((arg, i) => arg === '--disable' && args[i + 1] === tool), tool);
+  }
+  assert.deepEqual(leaked, []);
+  await assert.rejects(readFile(args[args.indexOf('--output-schema') + 1]), { code: 'ENOENT' });
+});
 
 for (const mode of ['chat', 'story', 'video']) {
   test(`${mode} receives text and history via stdin and returns only the final message`, posix, async t => {

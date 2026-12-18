@@ -14,6 +14,7 @@ async function fixture(t, image) {
   const dataDir = await mkdtemp(join(tmpdir(), 'visual-profiles-'));
   const config = { dataDir, owner, video: true, models: ['first', 'second'] };
   const calls = [], downloads = [], menus = new Map(), replies = new Map();
+  const selections = [];
   const gate = Promise.withResolvers();
   let messageId = 0;
   const api = {
@@ -29,6 +30,10 @@ async function fixture(t, image) {
     downloadImage(id) { downloads.push(id); return image; },
   };
   async function agent(job) {
+    if (job.mode === 'profile') {
+      selections.push(job.text);
+      return JSON.stringify({ profile: 'storytime' });
+    }
     calls.push(job);
     if (job.text === 'hold') await gate.promise;
     return job.mode === 'video' ? 'VOICE_UNSUPPORTED' : 'Done';
@@ -58,7 +63,7 @@ async function fixture(t, image) {
     await rm(dataDir, { recursive: true, force: true });
   });
   await boot();
-  return { send, calls, downloads, boot, release: gate.resolve, idle: () => bot.idle(),
+  return { send, calls, selections, downloads, boot, release: gate.resolve, idle: () => bot.idle(),
     menu: id => menus.get(id).map(c => c.command) };
 }
 
@@ -71,10 +76,10 @@ test('only permitted users get the profile keyboard, including story-only member
     assert.ok(h.menu(id).includes('profile'));
     const { markup } = await h.send(id, '/profile@film_bot');
     const commands = markup.keyboard.flat().map(button => button.text ?? button);
-    assert.deepEqual(commands.sort(), [...ids, 'default'].map(key => '/profile ' + key).sort());
+    assert.deepEqual(commands.sort(), [...ids, 'auto'].map(key => '/profile ' + key).sort());
   }
   assert.ok(!h.menu(guest).includes('video'));
-  assert.match((await h.send(guest, '/status')).text, /slice-of-life/);
+  assert.match((await h.send(guest, '/status')).text, /\bauto\b/i);
   for (const key of ids) {
     await h.send(guest, '/profile ' + key);
     assert.ok((await h.send(guest, '/status')).text.includes(key));
@@ -84,11 +89,17 @@ test('only permitted users get the profile keyboard, including story-only member
     await h.send(guest, '/profile ' + value);
     assert.match((await h.send(guest, '/status')).text, /cinematic/);
   }
+  await h.send(guest, '/profile slice-of-life');
+  await h.send(guest, '/story manual');
+  await h.idle();
   await h.send(guest, '/profile default');
   await h.send(guest, '/video blocked');
   await h.send(guest, '/story allowed');
   await h.idle();
-  assert.deepEqual(h.calls.map(job => [job.text, job.profile]), [['allowed', 'slice-of-life']]);
+  assert.deepEqual(h.selections, ['allowed']);
+  assert.deepEqual(h.calls.map(job => [job.text, job.profile]), [
+    ['manual', 'slice-of-life'], ['allowed', 'storytime'],
+  ]);
 });
 
 test('profiles and models survive /new and restart independently, revocation clears only the guest', async t => {
@@ -109,9 +120,10 @@ test('profiles and models survive /new and restart independently, revocation cle
   await h.idle();
   assert.deepEqual(h.calls.map(job => [job.text, job.model, job.profile]), [
     ['first session', 'second', 'paper-cutout'],
-    ['fresh session', 'first', 'slice-of-life'],
+    ['fresh session', 'first', 'storytime'],
     ['owner', 'first', 'editorial'],
   ]);
+  assert.deepEqual(h.selections, ['fresh session']);
   assert.ok(h.calls.every(job => job.history.length === 0));
 });
 
@@ -134,6 +146,7 @@ test('queued stories, dependent videos and /retry keep the profile chosen at sub
   await h.idle();
   await h.send(owner, '/video next');
   await h.idle();
+  assert.deepEqual(h.selections, []);
   assert.deepEqual(h.calls.slice(1).map(job => [job.mode, job.profile]), [
     ['story', 'storytime'], ['video', 'cinematic'], ['video', 'cinematic'], ['video', 'editorial'],
   ]);

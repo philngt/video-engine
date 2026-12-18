@@ -10,7 +10,7 @@ import { allowStill, profileBrief, profileId, qualityFromEnv, videoProfile } fro
 import profiles from '../../plugins/video-engine/skills/make-video/assets/visual-profiles.json' with { type: 'json' };
 import { openState } from '../state.mjs';
 
-test('2.5D illustrated characters and light teasing stay the defaults across languages and narration opt-outs', () => {
+test('the fallback keeps 2.5D characters and light teasing across languages and narration opt-outs', () => {
   const expected = {
     visual: {
       style: '2.5D', characterStyle: 'slice-of-life', ...profiles['slice-of-life'],
@@ -57,7 +57,9 @@ test('per-request profiles leave the existing motion and voice checks intact and
     assert.ok(allowStill(text));
     assert.equal(videoProfile(text, profile).requireNarration, false);
   }
-  assert.deepEqual(profileBrief('--profile default'), { text: '', profile: 'slice-of-life' });
+  for (const key of ['default', 'auto']) {
+    assert.deepEqual(profileBrief('--profile ' + key), { text: '', profile: 'auto' });
+  }
   for (const input of ['--profile', '--profile constructor', '--profile fake A', '--profile cinematic --profile editorial A']) {
     assert.match(profileBrief(input).hint, /\/profile/);
   }
@@ -105,7 +107,8 @@ async function fixture(t, agent) {
   const messages = [], videos = [];
   const state = openState(dataDir);
   const bot = createBot({
-    config: { owner: 42, dataDir, video: true, voiceDir: join(dataDir, 'no-install') }, state, agent, signal: new AbortController().signal,
+    config: { owner: 42, dataDir, video: true, voiceDir: join(dataDir, 'no-install') }, state, signal: new AbortController().signal,
+    agent: job => job.mode === 'profile' ? JSON.stringify({ profile: 'slice-of-life' }) : agent(job),
     log() {}, fatal: assert.fail, api: {
       setMyCommands(chat, commands) { this.commands = commands; },
       getMyCommands() { return this.commands; },
@@ -130,8 +133,14 @@ test('voice setup failures get actionable replies and never become successful tu
   const status = await send('/status');
   assert.match(status, /Adam.*ngôn ngữ/);
   for (const reply of [status, await send('/help')]) {
+    assert.match(reply, /\bauto\b/i);
+    assert.ok(reply.includes(videoProfile().visual.characterStyle));
+  }
+  await send('/profile slice-of-life');
+  for (const reply of [await send('/status'), await send('/help')]) {
     assert.ok(reply.includes(videoProfile().visual.characterDesign));
   }
+  await send('/profile auto');
   assert.match(await send('/video Một chiếc lá'), /VieNeu-TTS.*Python.*setup:voice/);
   assert.match(await send('/video Một chiếc lá, đọc bằng tiếng Nhật'), /ngôn ngữ.*chưa được hỗ trợ/);
   assert.deepEqual(videos, []);

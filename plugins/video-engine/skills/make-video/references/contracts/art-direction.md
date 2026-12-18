@@ -1,4 +1,4 @@
-# Chọn phong cách cho phim
+# Thể hiện phong cách đã chọn
 
 Từ đề bài và [tiêu chí duyệt](quality-profile.md), chọn một cảm giác chính. Xác định điều mắt người xem cần thấy trước và phần có thể lược đi. Ghi vào hồ sơ một quy tắc cho dáng hình, một cho độ tương phản và một cho ánh sáng hoặc chiều sâu. Dùng cùng quy tắc ở các cảnh có chung không gian.
 
