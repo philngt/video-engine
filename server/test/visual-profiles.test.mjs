@@ -76,7 +76,7 @@ test('only permitted users get the profile keyboard, including story-only member
     assert.ok(h.menu(id).includes('profile'));
     const { markup } = await h.send(id, '/profile@film_bot');
     const commands = markup.keyboard.flat().map(button => button.text ?? button);
-    assert.deepEqual(commands.sort(), [...ids, 'auto'].map(key => '/profile ' + key).sort());
+    assert.deepEqual(commands.sort(), [...ids, 'auto', 'custom'].map(key => '/profile ' + key).sort());
   }
   assert.ok(!h.menu(guest).includes('video'));
   assert.match((await h.send(guest, '/status')).text, /\bauto\b/i);
@@ -96,7 +96,7 @@ test('only permitted users get the profile keyboard, including story-only member
   await h.send(guest, '/video blocked');
   await h.send(guest, '/story allowed');
   await h.idle();
-  assert.deepEqual(h.selections, ['allowed']);
+  assert.deepEqual(h.selections, ['manual', 'allowed']);
   assert.deepEqual(h.calls.map(job => [job.text, job.profile]), [
     ['manual', 'slice-of-life'], ['allowed', 'storytime'],
   ]);
@@ -123,7 +123,7 @@ test('profiles and models survive /new and restart independently, revocation cle
     ['fresh session', 'first', 'storytime'],
     ['owner', 'first', 'editorial'],
   ]);
-  assert.deepEqual(h.selections, ['fresh session']);
+  assert.deepEqual(h.selections, ['first session', 'fresh session', 'owner']);
   assert.ok(h.calls.every(job => job.history.length === 0));
 });
 
@@ -146,7 +146,7 @@ test('queued stories, dependent videos and /retry keep the profile chosen at sub
   await h.idle();
   await h.send(owner, '/video next');
   await h.idle();
-  assert.deepEqual(h.selections, []);
+  assert.deepEqual(h.selections, ['draft', 'Dựng theo kịch bản trên', 'next']);
   assert.deepEqual(h.calls.slice(1).map(job => [job.mode, job.profile]), [
     ['story', 'storytime'], ['video', 'cinematic'], ['video', 'cinematic'], ['video', 'editorial'],
   ]);

@@ -1,6 +1,7 @@
 import { linkStory } from './state.mjs';
 import { modelLabel } from './picker.mjs';
 import { profileId, profileMode } from './profile.mjs';
+import { attachStory, pinProject, projectRecord, rememberProject } from './projects.mjs';
 
 const lanes = ['chat', 'video'];
 const laneOf = job => job.mode === 'video' ? 'video' : 'chat';
@@ -102,23 +103,34 @@ export function jobQueues({ state, config, signal, perform, activity, fatal, per
     const queue = data.queues[lane];
     if (full(lane)) return 'Hàng chờ ' + lane + ' đã đầy. ' +
       (queue.length ? 'Xem /queue để chọn việc cần hủy.' : 'Hãy thử lại sau.');
-    const task = { id: data.nextId++, mode: input.mode, text: input.text, model: input.model,
+    const task = { id: data.nextId, mode: input.mode, text: input.text, model: input.model,
       profile: profileMode(input.profile) };
     if (input.fileId) task.fileId = input.fileId;
     if (original) {
       task.retryOf = original.id;
-      original.retriedAs = task.id;
       task.context = original.context;
       if (original.profileFallback) task.profileFallback = true;
-      if (original.storyProfile) task.storyProfile = original.storyProfile;
-      delete original.context;
-      delete original.fileId;
+      for (const key of ['storyProfile', 'storyId', 'storyText', 'editId', 'previousBrief', 'previousDirection',
+        'direction', 'previousSources', 'sources']) {
+        if (Object.hasOwn(original, key)) task[key] = original[key];
+      }
     }
     if (lane === 'video' && !task.context) {
       // Pin the brief now. Later chat and other workers must not change an enqueued film.
-      task.context = history(data, task.id);
-      linkStory(data, task);
+      if (input.project || task.storyId) {
+        const hint = pinProject(data, task, input.project ? input : { project: { mode: 'story', id: task.storyId } });
+        if (hint) return hint;
+      } else {
+        task.context = history(data, task.id);
+        linkStory(data, task);
+      }
     }
+    if (original) {
+      original.retriedAs = task.id;
+      delete original.context;
+      delete original.fileId;
+    }
+    data.nextId++;
     queue.push(task);
     const retry = original ? 'Chạy lại #' + original.id + ' với mã #' + task.id + '. ' : '';
     if (task.waitFor) return retry + 'Video #' + task.id + ' chờ kịch bản #' + task.waitFor + ' · vị trí ' + queue.length + '.';
@@ -131,6 +143,7 @@ export function jobQueues({ state, config, signal, perform, activity, fatal, per
   }
 
   function archive(task, status, answer) {
+    if (status === 'done' || task.delivered) rememberProject(data, task, answer);
     if (status === 'done' && answer !== undefined) {
       // Keep conversation order independent of which renderer finished first.
       const turn = { id: task.id, user: task.text, assistant: answer };
@@ -142,8 +155,9 @@ export function jobQueues({ state, config, signal, perform, activity, fatal, per
       for (const waiting of data.queues.video.filter(j => j.waitFor === task.id)) {
         delete waiting.waitFor;
         if (status === 'done') {
-          waiting.context = [...task.context, { user: task.text, assistant: answer }].slice(-6);
-          if (waiting.profile === 'auto') waiting.storyProfile = profileId(task.profile);
+          const history = waiting.storyId ? [] : task.context;
+          waiting.context = [...history, { user: task.text, assistant: answer }].slice(-6);
+          attachStory(waiting, task.id, projectRecord(data, task.id));
         } else waiting.missingStory = task.id;
       }
     }
@@ -152,6 +166,8 @@ export function jobQueues({ state, config, signal, perform, activity, fatal, per
       delete task.context;
       delete task.fileId;
       delete task.text;
+      for (const key of ['storyText', 'previousBrief', 'previousDirection', 'direction',
+        'previousSources', 'sources', 'messageIds']) delete task[key];
     }
     if (task.missingStory || task.waitFor) delete task.context;
     data.recent = [task, ...data.recent].slice(0, 20);
@@ -173,6 +189,7 @@ export function jobQueues({ state, config, signal, perform, activity, fatal, per
       data.history = [];
       data.recent = [];
       delete data.lastStory;
+      delete data.projects;
     }
     return found;
   }
@@ -239,6 +256,9 @@ export function jobQueues({ state, config, signal, perform, activity, fatal, per
       lines.push(title(job) + ' · ' + states[job.status] + (job.retriedAs ? ' → #' + job.retriedAs :
         job.delivered && job.status !== 'done' ? ' · phim đã gửi' : retryable(job) ? ' · /retry ' + job.id : ''));
     }
+    const retained = Object.keys(data.projects ?? {}).filter(id => !data.recent.some(task => task.id === Number(id)));
+    if (retained.length) lines.push('Dự án trước đó', ...retained.slice(-20).reverse().map(id =>
+      '#' + id + ' ' + titles[data.projects[id].mode] + ' · ' + (data.projects[id].mode === 'story' ? '--story' : '--edit')));
     lines.push('Hủy một việc bằng /cancel <mã>.');
     return lines.join('\n');
   }
@@ -264,8 +284,9 @@ export function jobQueues({ state, config, signal, perform, activity, fatal, per
       }
       if (old.missingStory || old.waitFor) {
         const dependency = old.waitFor ?? (old.missingStory === true ? 0 : old.missingStory);
+        if (old.storyId && old.missingStory) return 'Kịch bản #' + old.storyId + ' chưa hoàn tất. Dùng /video --story với mã kịch bản mới.';
         const writing = [...data.running, ...data.queues.chat].some(j => j.mode === 'story' && j.id >= dependency);
-        const ready = data.history.some(turn => turn.id === data.lastStory && turn.id >= dependency);
+        const ready = data.lastStory >= dependency && projectRecord(data, data.lastStory)?.mode === 'story';
         if (!writing && !ready) return 'Cần viết lại kịch bản bằng /story trước khi dùng /retry ' + id + '.';
       }
       return enqueue(old, old);

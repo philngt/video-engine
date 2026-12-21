@@ -1,4 +1,6 @@
-# Kể chuyện từ một câu hỏi
+# Chọn cấu trúc phim
+
+Chỉ áp dụng khung truyện dưới đây khi phim cần kể chuyện hoặc giải thích quan hệ nhân quả. Hướng dẫn có thể đi thẳng vào thao tác. Phim chữ, phim trừu tượng, phim tạo không khí hoặc hình tĩnh có thể tổ chức theo nhịp đọc, âm nhạc, bố cục hay chuyển biến cảm xúc. Giữ cấu trúc mà người gửi đã chọn.
 
 Lấy ý chính và người xem từ [ngữ cảnh](context.md). Trước khi viết lời, thử kể bằng một câu gồm điều ai đó đang cố đạt, trở ngại và lựa chọn làm thay đổi kết quả. Với phim không nhân vật, theo một vật hoặc hiện tượng từ trạng thái ban đầu đến kết quả.
 

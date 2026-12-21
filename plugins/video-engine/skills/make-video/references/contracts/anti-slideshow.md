@@ -2,6 +2,8 @@
 
 Khi chỉ góp ý, dùng các cách sửa dưới đây làm đề xuất. Không chỉnh sửa hoặc dựng lại phim.
 
+Đối chiếu chủ đích trước khi nhận xét. Chữ có thể là chủ thể của phim, bố cục cố định có thể giúp so sánh, chuyển động ánh sáng có thể kể diễn biến cảm xúc. Khi đó kiểm tra nhịp đọc hoặc biến đổi có đạt mục đích đã đặt.
+
 Đọc bản phân cảnh theo từng nhịp. Lúc có bản dựng, xem lại cả đoạn trước và sau chuyển cảnh. Với mỗi đoạn đáng nghi, ghi khoảng thời gian, thứ thực sự thay đổi và tác động của nó tới người xem.
 
 | Dấu hiệu | Thử sửa từ nguyên nhân |

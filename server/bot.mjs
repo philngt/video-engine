@@ -10,7 +10,10 @@ import { MAX_IMAGE_BYTES, splitMessage, validFileId } from './telegram.mjs';
 import { prepareImage } from './image.mjs';
 import { helpText, syncMenu } from './commands.mjs';
 import { modelLabel, modelPicker } from './picker.mjs';
-import { chooseProfile, parseSelection, profileBrief, profileId, profileMode, qualityFromEnv, videoProfile, visualSummary } from './profile.mjs';
+import { direct } from './director.mjs';
+import { projectBrief, restoreProject } from './projects.mjs';
+import { runtimeFromEnv } from './runtime.mjs';
+import { chooseProfile, profileBrief, qualityFromEnv, videoProfile, visualSummary } from './profile.mjs';
 import { checkVoice, voicePaths } from './voice.mjs';
 
 const imageHint = 'Gửi 1 ảnh JPEG, PNG hoặc WebP tối đa 10 MB kèm chú thích /video và đề bài.';
@@ -42,7 +45,7 @@ function hasMedia(message) {
     message?.video || message?.audio || message?.voice || message?.video_note;
 }
 
-function parseMessage(message, chatId, username, brief) {
+function parseMessage(message, chatId, username, brief, data) {
   if (!fromUser(message, chatId)) return;
   const reply = message.reply_to_message;
   const attached = hasMedia(message);
@@ -64,10 +67,13 @@ function parseMessage(message, chatId, username, brief) {
     return { hint: 'Để dựng phim, trả lời ảnh bằng /video kèm đề bài hoặc gửi ảnh có chú thích /video.' };
   }
   if (command !== 'video' && command !== 'story') return { command, text };
-  const inputBrief = profileBrief(text);
+  const project = command === 'video' ? projectBrief(text, data, reply) : { text };
+  if (project.hint) return project;
+  const inputBrief = profileBrief(project.text);
   if (inputBrief.hint) return inputBrief;
   const result = { command, text: inputBrief.text, profile: inputBrief.profile ?? replyProfile };
-  if (command === 'video' && (attached || hasMedia(reply))) {
+  if (project.project) result.project = project.project;
+  if (command === 'video' && (attached || (hasMedia(reply) && !(result.project && reply?.from?.is_bot)))) {
     const source = attached ? message : reply;
     const fileId = fromUser(source, chatId) && imageId(source);
     if (!fileId) return { hint: 'Cần ảnh do bạn gửi trực tiếp. ' + imageHint };
@@ -116,9 +122,10 @@ function createChat({ config, api, username, state, signal, chatId, scheduler, m
     return menuReady;
   }
 
-  async function say(text, cancel = signal) {
+  async function say(text, cancel = signal, ids) {
     for (const part of splitMessage(text)) {
-      await send(() => api.sendMessage(chatId, part, cancel), cancel);
+      const sent = await send(() => api.sendMessage(chatId, part, cancel), cancel);
+      if (Number.isSafeInteger(sent?.message_id)) ids?.push(sent.message_id);
       activity.messageSent();
     }
   }
@@ -142,8 +149,16 @@ function createChat({ config, api, username, state, signal, chatId, scheduler, m
     if (task.missingStory) return failure('Chưa có kịch bản. Hãy viết lại bằng /story trước.');
     if ((model || config.models?.length) && !picker.permitted(model)) return failure('Model của tác vụ đã bị gỡ. Chọn lại bằng /model.');
     if (video && !config.video) return failure(unavailable);
+    const models = new Map([model, config.reviewModel].filter(Boolean).map(id => [id, picker.capabilities(id)]));
+    if (hasImage && models.get(model)?.images === false) {
+      return failure('Model đã chọn chỉ nhận văn bản. Dùng /model để chọn model đọc được ảnh rồi gửi lại yêu cầu.');
+    }
+    if (video && models.get(config.reviewModel || model)?.images === false) {
+      return failure('Model duyệt chưa hỗ trợ ảnh. Kiểm tra /model hoặc VIDEO_REVIEW_MODEL.');
+    }
+    const runtime = { ...runtimeFromEnv(), ...config.runtime, models };
     const quality = config.quality ?? qualityFromEnv();
-    const deadline = AbortSignal.timeout(video ? quality.timeoutMinutes * 60_000 : 180_000);
+    const deadline = AbortSignal.timeout(video ? quality.timeoutMinutes * 60_000 : task.mode === 'story' ? 360_000 : 180_000);
     const request = AbortSignal.any([signal, cancel, deadline]);
     let dir, folder;
     let stage = 'agent';
@@ -152,6 +167,13 @@ function createChat({ config, api, username, state, signal, chatId, scheduler, m
       folder = dir.slice(dataDir.length + 1);
       request.throwIfAborted();
       if (video) task.folder = folder;
+      if (video && task.editId) {
+        stage = 'restore';
+        onStage('mở bản sao dự án #' + task.editId);
+        await restoreProject(data, task.editId, dataDir, dir, request);
+        request.throwIfAborted();
+        stage = 'agent';
+      }
       if (hasImage) {
         stage = 'image';
         onStage('xử lý ảnh');
@@ -161,42 +183,24 @@ function createChat({ config, api, username, state, signal, chatId, scheduler, m
         request.throwIfAborted();
         stage = 'agent';
       }
-      if (task.mode !== 'chat' && profileMode(task.profile) === 'auto') {
-        onStage('chọn phong cách');
-        const selecting = AbortSignal.any([request, AbortSignal.timeout(45000)]);
-        let choice;
-        try {
-          const result = await agent({ mode: 'profile', targetMode: task.mode, bin, model,
-            text: task.text, history: task.context, storyProfile: task.storyProfile,
-            jobDir: dir, hasImage, signal: selecting });
-          selecting.throwIfAborted();
-          choice = parseSelection(result);
-        } catch {
-          request.throwIfAborted();
-          choice = profileId(task.storyProfile);
-          task.profileFallback = true;
-          log('Chưa chọn được phong cách tự động. Dùng ' + choice + ' cho ' + tag + '.');
-        }
-        // Save the decision before production, including for interrupted retries.
-        task.profile = choice;
+      const job = {
+        bin, model, profile: task.profile, runtime, quality, voiceDir: config.voiceDir, jobDir: dir, mode: task.mode,
+        text: task.text, hasImage, history: task.context, signal: request,
+      };
+      if (task.mode !== 'chat') {
+        await direct(job, task, agent, onStage, log);
         onStage(labels[task.mode]);
       }
-      request.throwIfAborted();
-      const profile = profileMode(task.profile);
       if (video) {
-        const name = profile + (task.profileFallback ? ' (dự phòng)' : '');
+        const name = job.profile + (task.profileFallback ? ' (dự phòng)' : '');
         await notice('Đang dựng ' + folder + ' · ' + tag + ' · ' + name + '. Xem /queue hoặc hủy bằng /cancel ' + task.id + '.', request);
         request.throwIfAborted();
       }
-      const job = {
-        bin, model, profile, voiceDir: config.voiceDir, jobDir: dir, mode: task.mode, text: task.text,
-        hasImage, history: task.context, signal: request,
-      };
       const { answer, clip } = video ? await produceVideo(job, {
         agent, quality, reviewModel: config.reviewModel, onStage, progress: text => notice(tag + ' · ' + text, request),
       }) : { answer: await agent(job) };
       request.throwIfAborted();
-      const reply = answer.length > 12000 ? answer.slice(0, 11990) + '…' : answer;
+      const reply = task.mode !== 'story' && answer.length > 12000 ? answer.slice(0, 11990) + '…' : answer;
       if (video) {
         stage = 'video';
         if (hasImage && reply === 'IMAGE_UNSUPPORTED') {
@@ -222,19 +226,21 @@ function createChat({ config, api, username, state, signal, chatId, scheduler, m
         if (!clip) throw new Error('No reviewed film');
         stage = 'upload';
         onStage('gửi video', 'upload_video');
-        await send(() => api.sendVideo(chatId, clip, request, 'Video ' + tag), request);
+        const sent = await send(() => api.sendVideo(chatId, clip, request, 'Video ' + tag), request);
+        if (Number.isSafeInteger(sent?.message_id)) task.messageIds = [sent.message_id];
         task.delivered = true;
         request.throwIfAborted();
       }
       stage = 'reply';
       onStage('gửi phản hồi', null);
-      await say(reply, request);
+      await say(reply, request, task.mode === 'chat' ? undefined : task.messageIds ??= []);
       request.throwIfAborted();
       return reply;
     } catch (error) {
       if (signal.aborted || cancel.aborted) return;
       log('Tác vụ gặp lỗi ở bước ' + stage + '.');
       if (deadline.aborted) return failure('Đã hết thời gian. Hãy thử lại với yêu cầu ngắn hơn.');
+      if (stage === 'restore') return failure('Không mở được dự án gốc hoặc tệp quá lớn, thiếu hay không an toàn.');
       if (stage === 'image') return failure('Không tải hoặc xử lý được ảnh. ' + imageHint);
       if (stage === 'video' || (video && String(error.code).startsWith('VIDEO_'))) {
         const why = error.code === 'VIDEO_TOO_LARGE' ? 'Video vượt giới hạn 50 MB.' :
@@ -277,7 +283,7 @@ function createChat({ config, api, username, state, signal, chatId, scheduler, m
   }
 
   async function accept(message, commit) {
-    const msg = parseMessage(message, chatId, username, data.brief);
+    const msg = parseMessage(message, chatId, username, data.brief, data);
     let feedback, markup, askMode;
     if (msg?.hint) {
       if (!albums.has(msg.group)) feedback = msg.hint;
@@ -348,6 +354,10 @@ function createChat({ config, api, username, state, signal, chatId, scheduler, m
       } else {
         if (command !== 'chat') delete data.brief;
         const task = { mode: command, text, model: picker.active(), profile: msg.profile ?? data.selectedProfile };
+        if (msg.project) {
+          task.project = msg.project;
+          task.profileOverride = msg.profile !== undefined;
+        }
         if (fileId) task.fileId = fileId;
         feedback = jobs.enqueue(task);
       }

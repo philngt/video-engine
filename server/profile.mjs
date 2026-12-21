@@ -3,36 +3,109 @@ import profiles from '../plugins/video-engine/skills/make-video/assets/visual-pr
 import quality from '../plugins/video-engine/skills/make-video/assets/quality.json' with { type: 'json' };
 
 const { style, characterStyle: defaultMode, fallbackStyle: fallback } = defaults.visual;
-const known = id => typeof id === 'string' && Object.hasOwn(profiles, id);
+// Custom is a real, persistable choice. Its per-film details live on the job.
+const choices = {
+  ...profiles,
+  custom: {
+    name: 'Tự thiết kế',
+    description: 'Thiết kế mới hoặc kết hợp nhiều phong cách theo đề bài.',
+    characterDesign: 'Chọn chủ thể phù hợp, chỉ thêm nhân vật khi cần.',
+    artDirection: 'Chọn ngôn ngữ hình ảnh theo mục tiêu của phim.',
+    acting: 'Chọn nhịp điệu và cách chuyển động phù hợp với chủ thể.',
+    camera: 'Đặt điểm nhìn ở nơi người xem cần chú ý.',
+    review: 'Kiểm tra điều người xem cần thấy và cảm nhận theo đề bài.',
+  },
+};
+const known = id => typeof id === 'string' && Object.hasOwn(choices, id);
 if (!known(fallback) || !(defaultMode === 'auto' || known(defaultMode))) throw new Error('Unknown default visual profile');
 
 // Keep a pending selection distinct from the concrete style used for rendering.
 export const profileMode = id => id === 'auto' || known(id) ? id : defaultMode;
 export const profileId = id => known(id) ? id : fallback;
 
+const visualKeys = ['style', 'artDirection', 'camera', 'acting', 'characterDesign', 'review'];
+const enums = {
+  profile: Object.keys(choices),
+  format: ['narrative', 'explainer', 'walkthrough', 'atmosphere', 'typography', 'abstract', 'other'],
+  narration: ['required', 'silent', 'auto'],
+  motion: ['still', 'animated', 'auto'],
+  effort: ['default', 'low', 'medium', 'high', 'xhigh'],
+};
+const limits = { style: 240, artDirection: 1500, camera: 1000, acting: 1000, characterDesign: 1000,
+  review: 1500, brief: 3000, referenceSummary: 1000, research: 240 };
+const lists = { assets: 4, specialists: 3 };
+const properties = {
+  ...Object.fromEntries(Object.entries(enums).map(([key, values]) => [key, { type: 'string', enum: values }])),
+  ...Object.fromEntries(Object.keys(limits).map(key => [key, { type: 'string' }])),
+  ...Object.fromEntries(Object.entries(lists).map(([key, maxItems]) =>
+    [key, { type: 'array', items: { type: 'string' }, maxItems }])),
+};
 export const selectionSchema = {
-  type: 'object', additionalProperties: false, required: ['profile'],
-  properties: { profile: { type: 'string', enum: Object.keys(profiles) } },
+  type: 'object', additionalProperties: false, required: Object.keys(properties), properties,
 };
 
-const choices = Object.fromEntries(Object.entries(profiles).map(([id, { description, acting, artDirection }]) =>
-  [id, { description, acting, artDirection }]));
+export function selectionInput({ targetMode, text = '', profile, history, hasImage, storyProfile,
+  storyText, previousBrief, previousDirection, capabilities }) {
+  return { targetMode, request: text, profile: profileMode(profile), history, hasImage,
+    storyProfile, storyText, previousBrief, previousDirection, capabilities, switches: switches(text),
+    choices, fallbackStyle: fallback };
+}
 
-export function selectionInput({ targetMode, text, history, storyProfile, hasImage }) {
-  return { targetMode, request: text, history, hasImage, storyProfile, choices, fallbackStyle: fallback };
+function check(ok) {
+  if (!ok) throw new Error('Invalid creative direction');
+}
+
+function clean(value, max) {
+  check(typeof value === 'string' && value.length <= max && !value.includes('\0'));
+  return value.trim();
+}
+
+function visualFields(profile, overrides) {
+  const base = { ...choices[profile], style: profile === 'custom' ? 'Tự chọn theo đề bài' : style };
+  return Object.fromEntries(visualKeys.map(key => [key, overrides?.[key] || base[key]]));
+}
+
+// Reuse creative choices on a linked edit, never old requests for external work.
+export function fallbackDirection(options = {}) {
+  const { profile, storyProfile, previousDirection: previous } = options;
+  const id = [profile, storyProfile, previous?.profile].find(known) ?? fallback;
+  const same = previous?.profile === id;
+  return {
+    profile: id, ...visualFields(id, same ? previous : undefined),
+    brief: '', referenceSummary: '', format: previous?.format ?? 'narrative',
+    ...resolveIntent(options), effort: 'default', research: '', assets: [], specialists: [],
+  };
+}
+
+export function parseDirection(answer, options = {}) {
+  const plan = JSON.parse(answer);
+  check(known(plan?.profile));
+  const profile = known(options.profile) ? options.profile : plan.profile;
+  // Jobs produced by the original selector only had a profile ID.
+  if (Object.keys(plan).length === 1) return fallbackDirection({ ...options, profile });
+  check(Object.keys(plan).length === selectionSchema.required.length);
+  for (const [key, values] of Object.entries(enums)) check(values.includes(plan[key]));
+  for (const [key, max] of Object.entries(limits)) plan[key] = clean(plan[key], max);
+  for (const [key, max] of Object.entries(lists)) {
+    check(Array.isArray(plan[key]) && plan[key].length <= max);
+    plan[key] = plan[key].map(item => clean(item, 1200));
+    check(plan[key].every(Boolean));
+  }
+  // A different style proposed by the model cannot replace a fixed profile.
+  const overrides = profile === plan.profile ? plan : undefined;
+  return { ...plan, profile, ...visualFields(profile, overrides), ...resolveIntent(options, plan),
+    referenceSummary: options.hasImage ? plan.referenceSummary : '' };
 }
 
 export function parseSelection(answer) {
-  const value = JSON.parse(answer);
-  if (!known(value?.profile) || Object.keys(value).length !== 1) throw new Error('Invalid visual profile');
-  return value.profile;
+  return parseDirection(answer).profile;
 }
 
 export function visualSummary(selected) {
   const id = profileMode(selected);
   if (id === 'auto') return 'Phong cách auto · Agent chọn theo nội dung từng đề bài. Dự phòng ' + fallback + '.';
-  const { name, characterDesign } = profiles[id];
-  return 'Phong cách ' + name + ' (' + id + ') · ' + style + ', ' + characterDesign + '.';
+  const { name, characterDesign } = choices[id];
+  return 'Phong cách ' + name + ' (' + id + ') · ' + characterDesign + '.';
 }
 
 export function chooseProfile(data, value) {
@@ -49,11 +122,12 @@ export function chooseProfile(data, value) {
   const lines = [
     ...(id ? ['Mã phong cách không hợp lệ. Lựa chọn cũ vẫn được giữ.'] : []),
     'Đang dùng ' + profileMode(data.selectedProfile) + '. Chạm một nút hoặc gửi lệnh bên dưới.',
-    '/profile auto — Agent chọn theo nội dung của từng kịch bản hoặc phim.',
+    '/profile auto — Agent chọn mẫu hoặc tự thiết kế theo nội dung từng phim.',
+    '/profile custom — Tự thiết kế theo mô tả của bạn.',
     ...ids.map(key => '/profile ' + key + ' — ' + profiles[key].description),
     '/profile default — Về mặc định (' + defaultMode + ').',
   ];
-  const keyboard = ['auto', ...ids].map(key => [{ text: '/profile ' + key }]);
+  const keyboard = ['auto', 'custom', ...ids].map(key => [{ text: '/profile ' + key }]);
   return { text: lines.join('\n'), markup: { keyboard, resize_keyboard: true, one_time_keyboard: true } };
 }
 
@@ -84,24 +158,63 @@ export function qualityFromEnv(env = {}) {
     ...quality, minShortSide, minFps,
     targetShortSide: Math.max(minShortSide, quality.targetShortSide),
     targetFps: Math.max(minFps, quality.targetFps),
-    repairs: integer('VIDEO_REPAIRS', quality.repairs, 0, 3),
+    repairs: integer('VIDEO_REPAIRS', quality.repairs, 0, 6),
     timeoutMinutes: integer('VIDEO_TIMEOUT_MINUTES', quality.timeoutMinutes, 5, 360),
   };
 }
 
-// Only leading switches are options. Quoted dialogue cannot weaken the checks.
-export function allowStill(text) {
-  return /^(?:--silent\s+)?--still(?:\s|$)/iu.test(text.trim());
+function switches(text) {
+  const prefix = /^(?:(?:--silent|--still)(?:\s+|$)){1,2}/iu.exec(text.trim())?.[0] ?? '';
+  return { silent: /--silent/i.test(prefix), still: /--still/i.test(prefix) };
 }
 
-// Language needs context. Let the agent distinguish the sender's directions
-// from a pasted story. A waiver of the audio check is narrower and per job.
-export function videoProfile(text = '', selected) {
-  const characterStyle = profileId(selected);
-  const visual = { style, characterStyle, ...profiles[characterStyle] };
-  const brief = text.trim().normalize('NFC');
-  const silent = /^(?:--still\s+)?--silent(?:\s|$)/iu.test(brief) ||
-    /^(?:không lời|không cần giọng đọc|no narration)\s*:/iu.test(brief) ||
-    /,\s*(?:không lời|không cần giọng đọc|no narration)[.!]?$/iu.test(brief);
-  return { ...defaults, visual, requireNarration: defaults.requireNarration && !silent };
+// The planner handles arbitrary language. For older jobs or an unavailable
+// planner, accept standalone directions, not fragments of songs or dialogue.
+const quotation = /^\s*>[^\n]*|\x60{3}[\s\S]*?\x60{3}|\x60[^\x60]*\x60|“[^”]*”|‘[^’]*’|«[^»]*»|「[^」]*」|"(?:\\.|[^"\\])*"|(?<!\p{L})'[^'\n]*'(?!\p{L})/gmu;
+const silent = /^(?:không (?:(?:có|cần|dùng|thêm|sử dụng) )?(?:lời(?: kể| đọc)?|tiếng|âm thanh|giọng đọc|thuyết minh|voice[ -]?over)|(?:no|without) (?:a )?(?:narration|voice[ -]?over|audio|sound))$/iu;
+const still = /^(?:(?:chỉ )?(?:(?:dùng|giữ|giữ nguyên) )?(?:một |1 )?(?:hình|ảnh|khung hình) tĩnh(?: suốt phim)?|không (?:cần )?chuyển động|(?:a |one |single )?still (?:image|frame)|no (?:motion|animation))$/iu;
+
+function intent(text = '', direction = {}) {
+  const flags = switches(text);
+  const quoted = [];
+  const body = text.normalize('NFC').replace(quotation, s => { quoted.push(s); return ' '; })
+    .trim().replace(/^(?:(?:--silent|--still)(?:\s+|$)){1,2}/iu, '');
+  const clauses = body.split(/[,.!?:;\n…]/u).map(part => part.trim().replace(/\s+/gu, ' '));
+  const noVoice = clauses.some(part => silent.test(part) ||
+    /(?:^|\s)(?:phim|video|clip) không lời(?:$| về | cho )|(?:^|\s)(?:film|video|clip) (?:without|with no) (?:a )?(?:narration|voice[ -]?over)(?:$| about )/iu.test(part));
+  const noMotion = clauses.some(part => still.test(part) ||
+    /(?:^|\s)(?:phim|video|clip) (?:ảnh |hình )?tĩnh(?:$| về | cho )/iu.test(part));
+  // A quoted waiver by itself never turns off delivery checks.
+  const quote = quoted.join(' ');
+  let { narration = 'auto', motion = 'auto' } = direction;
+  if (narration === 'silent' && /--silent|không lời|không cần giọng đọc|no narration/iu.test(quote) && !noVoice) narration = 'auto';
+  if (motion === 'still' && /--still|ảnh tĩnh|hình tĩnh|still image/iu.test(quote) && !noMotion) motion = 'auto';
+  if (flags.silent || (narration === 'auto' && noVoice)) narration = 'silent';
+  if (flags.still || (motion === 'auto' && noMotion)) motion = 'still';
+  if (narration === 'auto' && /(?:thêm|bật|dùng|có) (?:lại )?(?:lời kể|lời đọc|giọng đọc|giọng Adam|thuyết minh)|(?:add|with) (?:a )?(?:narration|voice[ -]?over)/iu.test(body)) narration = 'required';
+  if (motion === 'auto' && /(?:thêm|tạo|có) chuyển động|animate (?:it|the|this)/iu.test(body)) motion = 'animated';
+  return { narration, motion };
+}
+
+// Only a linked script or edit carries choices forward. General chat history
+// must not silently change the next project's audio or motion requirements.
+function resolveIntent({ text, previousBrief, previousDirection }, plan) {
+  const current = intent(text, plan);
+  if (!previousBrief && !previousDirection) return current;
+  const prior = intent(previousBrief, previousDirection);
+  if (current.narration === 'auto') current.narration = prior.narration;
+  if (current.motion === 'auto') current.motion = prior.motion;
+  return current;
+}
+
+export function allowStill(text, direction) {
+  return intent(text, direction).motion === 'still';
+}
+
+export function videoProfile(text = '', selected, direction) {
+  const characterStyle = profileId(known(selected) ? selected : direction?.profile);
+  const overrides = direction?.profile === characterStyle ? direction : undefined;
+  const visual = { characterStyle, ...choices[characterStyle], ...visualFields(characterStyle, overrides) };
+  const { narration } = intent(text, direction);
+  return { ...defaults, visual, requireNarration: narration === 'auto' ? defaults.requireNarration : narration === 'required' };
 }

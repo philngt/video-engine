@@ -1,13 +1,14 @@
 {
   "type": "object",
   "properties": {
-    "verdict": { "type": "string", "enum": ["pass", "repair", "unavailable"] },
+    "verdict": { "type": "string", "enum": ["pass", "repair", "inspect", "unavailable"] },
     "action": { "type": "string", "enum": ["supported", "missing", "contradicted", "unclear"] },
     "outcome": { "type": "string", "enum": ["supported", "missing", "contradicted", "unclear"] },
     "style": { "type": "string", "enum": ["match", "mismatch", "requested-stick"] },
     "observation": { "type": "string" },
+    "inspectTimes": { "type": "array", "items": { "type": "number" } },
     "issues": { "type": "array", "items": { "type": "string" } }
   },
-  "required": ["verdict", "action", "outcome", "style", "observation", "issues"],
+  "required": ["verdict", "action", "outcome", "style", "observation", "inspectTimes", "issues"],
   "additionalProperties": false
 }

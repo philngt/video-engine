@@ -1,37 +1,72 @@
 import { validModel } from './config.mjs';
-import { listModels } from './models.mjs';
+import { discoverModels, modelInfo } from './models.mjs';
 
 export const modelLabel = id => id || 'mặc định của Codex';
 
-export function modelPicker(config, state, signal, discover = listModels) {
+export function modelPicker(config, state, signal, discover = discoverModels) {
   const allowed = config.models ?? [];
   const fallback = config.model || allowed[0] || '';
   const permitted = id => validModel(id) && (!allowed.length || allowed.includes(id));
   const active = () => permitted(state.selectedModel) ? state.selectedModel : fallback;
-  let cached = [];
+  const cached = new Map();
   let expires = 0;
+  let infoExpires = 0;
+
+  // A capability hint never grants access or triggers another CLI process.
+  // Keep the selected model's hint across restarts, bounded to one hour.
+  function rememberSelection() {
+    const info = cached.get(state.selectedModel);
+    if (info && (info.images !== undefined || info.efforts !== undefined)) {
+      state.selectedModelInfo = { ...info, expires: infoExpires };
+    } else delete state.selectedModelInfo;
+  }
+
+  function capabilities(id) {
+    if (!permitted(id)) return;
+    const saved = state.selectedModelInfo;
+    const now = Date.now();
+    let info;
+    if (now < infoExpires) info = cached.get(id);
+    else if (id === state.selectedModel && id === saved?.id && saved.expires > now) {
+      info = modelInfo(saved);
+    }
+    if (info?.images === undefined && info?.efforts === undefined) return;
+    const features = {};
+    if (info.images !== undefined) features.images = info.images;
+    if (info.efforts !== undefined) features.efforts = [...info.efforts];
+    return features;
+  }
 
   async function options() {
     if (allowed.length) return allowed;
     if (Date.now() >= expires) {
       try {
-        cached = (await discover(config.bin, signal)).filter(validModel);
+        const items = await discover(config.bin, signal);
+        cached.clear();
+        for (const item of items) {
+          const info = modelInfo(item);
+          if (info) cached.set(info.id, info);
+        }
         expires = Date.now() + 60_000;
+        infoExpires = Date.now() + 3_600_000;
+        rememberSelection();
       } catch {
-        cached = [];
+        return [];
       }
     }
-    return cached;
+    return [...cached.keys()];
   }
 
   async function choose(id) {
     if (id === 'default') {
       delete state.selectedModel;
+      delete state.selectedModelInfo;
       return { text: 'Đã trở về ' + modelLabel(active()) + '.', markup: { remove_keyboard: true } };
     }
     const models = await options();
     if (id && permitted(id) && models.includes(id)) {
       state.selectedModel = id;
+      rememberSelection();
       return { text: 'Yêu cầu mới sẽ dùng ' + id + '.', markup: { remove_keyboard: true } };
     }
     const lines = ['Model cho yêu cầu mới là ' + modelLabel(active()) + '.'];
@@ -46,5 +81,5 @@ export function modelPicker(config, state, signal, discover = listModels) {
     return { text: lines.join('\n'), markup: { keyboard, resize_keyboard: true, one_time_keyboard: true } };
   }
 
-  return { active, choose, permitted };
+  return { active, choose, permitted, capabilities };
 }

@@ -2,7 +2,7 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "video-engine",
   "displayName": "Video Engine",
-  "version": "1.10.0",
+  "version": "1.11.0",
   "description": "Dựng phim hoạt hình từ ý tưởng, tài liệu hoặc repo. Agent viết kịch bản, chọn công cụ và sinh mã cho từng phim và kiểm tra chuyển động.",
   "author": {"name": "philngt"},
   "repository": "https://github.com/philngt/video-engine",

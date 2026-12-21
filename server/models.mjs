@@ -4,8 +4,31 @@ import { childEnv } from './agent.mjs';
 import metadata from './package.json' with { type: 'json' };
 import { validModel } from './config.mjs';
 
-// Short-lived, local JSON-RPC connection. No thread or model turn is created.
+// Keep only the public capabilities used by the director. Older CLIs may
+// omit either field. Unknown image support is different from text-only.
+export function modelInfo(entry) {
+  const id = typeof entry === 'string' ? entry : entry?.model ?? entry?.id;
+  if (entry?.hidden || !validModel(id)) return;
+  const info = { id };
+  const inputs = entry.inputModalities;
+  if (inputs != null) {
+    if (!Array.isArray(inputs) || !inputs.includes('text')) return;
+    info.images = inputs.includes('image');
+  } else if (typeof entry.images === 'boolean') info.images = entry.images;
+  const efforts = entry.supportedReasoningEfforts ?? entry.efforts;
+  if (Array.isArray(efforts)) {
+    info.efforts = [...new Set(efforts.map(e => typeof e === 'string' ? e : e?.reasoningEffort)
+      .filter(e => typeof e === 'string' && /^[a-z][a-z0-9_-]{0,31}$/.test(e)))].slice(0, 16);
+  }
+  return info;
+}
+
 export async function listModels(bin, signal) {
+  return (await discoverModels(bin, signal)).map(model => model.id);
+}
+
+// Short-lived, local JSON-RPC connection. No thread or model turn is created.
+export async function discoverModels(bin, signal) {
   const timeout = AbortSignal.timeout(7000);
   const stop = signal ? AbortSignal.any([signal, timeout]) : timeout;
   stop.throwIfAborted();
@@ -13,7 +36,7 @@ export async function listModels(bin, signal) {
     const child = spawn(bin, ['app-server', '--listen', 'stdio://'], {
       cwd: tmpdir(), env: childEnv(), windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'],
     });
-    const models = new Set();
+    const models = new Map();
     const seen = new Set();
     let pending = '', bytes = 0, id = 1, done = false;
 
@@ -24,7 +47,7 @@ export async function listModels(bin, signal) {
       child.stdin.destroy();
       child.kill('SIGKILL');
       if (error) reject(error);
-      else resolve([...models]);
+      else resolve([...models.values()]);
     }
     const abort = () => finish(stop.reason);
     const fail = () => finish(new Error('Codex model list unavailable'));
@@ -39,11 +62,8 @@ export async function listModels(bin, signal) {
       } else {
         if (!Array.isArray(msg.result.data)) return fail();
         for (const entry of msg.result.data) {
-          const slug = entry?.model ?? entry?.id;
-          const inputs = entry?.inputModalities;
-          if (entry?.hidden || typeof slug !== 'string' || !validModel(slug)) continue;
-          if (inputs != null && (!Array.isArray(inputs) || !inputs.includes('text'))) continue;
-          models.add(slug);
+          const info = modelInfo(entry);
+          if (info) models.set(info.id, { ...models.get(info.id), ...info });
         }
         cursor = msg.result.nextCursor;
         if (!cursor) return finish();

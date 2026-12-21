@@ -74,12 +74,13 @@ test('default selection uses only the requesting member’s model, brief and own
   assert.equal(h.work.at(-1).profile, 'editorial');
 });
 
-test('explicit choices bypass selection, --profile auto applies once and both resets restore auto', async t => {
+test('the plan respects fixed styles, one-off choices and both resets', async t => {
   const h = await fixture(t, () => choice('paper-cutout'));
   for (const command of ['/profile cinematic', '/story manual', '/video --profile storytime special',
     '/video --profile auto once', '/story still manual', '/profile auto', '/story automatic',
     '/profile editorial', '/profile default', '/story reset']) await h.run(command);
-  assert.deepEqual(h.selections.map(job => job.text), ['once', 'automatic', 'reset']);
+  assert.deepEqual(h.selections.map(job => job.profile),
+    ['cinematic', 'storytime', 'auto', 'cinematic', 'auto', 'auto']);
   assert.deepEqual(h.work.map(job => job.profile), [
     'cinematic', 'storytime', 'paper-cutout', 'cinematic', 'paper-cutout', 'paper-cutout',
   ]);

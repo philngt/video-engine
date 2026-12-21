@@ -10,7 +10,7 @@
 
 ## Câu chuyện
 
-Ghi câu hỏi mở đầu, lựa chọn làm thay đổi diễn biến và hình ảnh trả lời ở cuối. Kèm lời đọc và căn cứ của những phát biểu cần kiểm chứng.
+Ghi thể loại, mục tiêu và nhịp chính. Với phim kể chuyện, ghi câu hỏi mở đầu, bước ngoặt và hình ảnh trả lời. Với phim thiên về thị giác, ghi nhịp đọc, biến đổi hoặc cảm giác cần tạo. Kèm lời đọc nếu có và căn cứ của những phát biểu cần kiểm chứng.
 
 Nếu có giao việc, ghi một dòng cho mỗi lần chuyển giao quan trọng theo mẫu dưới đây. Dùng tên vai, tránh đại từ dễ nhầm.
 
@@ -20,7 +20,7 @@ Nếu có giao việc, ghi một dòng cho mỗi lần chuyển giao quan trọn
 
 ## Đạo diễn
 
-Ghi mã phong cách cụ thể đã chọn và lý do phù hợp với nội dung. Ghi yêu cầu riêng, dấu hiệu nhận diện nhân vật và cảnh khó nhất. Nêu một dấu hiệu trong khung hình để kiểm tra phong cách qua mỗi lần dựng. Với nhân vật người, ghi cách tạo khối khuôn mặt, trang phục và tay chân. Đối chiếu dáng nghỉ với dáng thao tác khi thu nhỏ khung hình. Với 2.5D, mô tả lớp nào ở gần, lớp nào ở xa và chi tiết cần thấy rõ khi chúng chồng lên nhau. Mô tả điểm nhìn, hành động, phản ứng, bằng chứng về kết quả và cách nối cảnh. Gắn âm thanh với sự kiện khi có. Với cảnh khó, dùng phiếu cảnh hoặc ghi ngay tại đây.
+Ghi mã mẫu hoặc `custom`, cách thể hiện từng cảnh và lý do phù hợp với nội dung. Ghi yêu cầu riêng, dấu hiệu nhận diện nhân vật và cảnh khó nhất. Nêu một dấu hiệu trong khung hình để kiểm tra phong cách qua mỗi lần dựng. Với nhân vật người, ghi cách tạo khối khuôn mặt, trang phục và tay chân. Đối chiếu dáng nghỉ với dáng thao tác khi thu nhỏ khung hình. Với 2.5D, mô tả lớp nào ở gần, lớp nào ở xa và chi tiết cần thấy rõ khi chúng chồng lên nhau. Mô tả điểm nhìn, hành động, phản ứng, bằng chứng về kết quả và cách nối cảnh. Gắn âm thanh với sự kiện khi có. Với cảnh khó, dùng phiếu cảnh hoặc ghi ngay tại đây.
 
 ## Cách dựng
 

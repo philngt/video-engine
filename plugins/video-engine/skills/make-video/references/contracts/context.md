@@ -9,9 +9,9 @@
 - Đọc nguồn trước khi khẳng định. Với repo, ưu tiên tài liệu, ví dụ và mã liên quan trực tiếp. Ghi đường dẫn hoặc URL kèm phiên bản nếu biết. Giữ bí mật và thông tin truy cập ngoài hồ sơ. Tách sự kiện có căn cứ khỏi phép so sánh, chi tiết hư cấu và điểm chưa chắc.
 - Chuyển các yêu cầu quan trọng thành dấu hiệu có thể quan sát. Ví dụ, nếu cần giải thích cách chọn tài liệu theo nhiệm vụ, người xem phải thấy nhiệm vụ đổi, tài liệu được chọn đổi và lý do lựa chọn.
 
-**Phong cách hình ảnh** ưu tiên yêu cầu trực tiếp của người dùng cho phim này. Khi viết kịch bản hoặc dựng qua Telegram, dùng ngay `visual` đã nhận. Bot đã chọn xong phong cách cho tác vụ.
+**Phong cách hình ảnh** ưu tiên yêu cầu trực tiếp của người dùng cho phim này. Khi viết kịch bản hoặc dựng qua Telegram, dùng phương án `direction` và hồ sơ `visual` đã nhận. Dựa vào `format` và `brief` để chọn cách kể và tiêu chí duyệt.
 
-Khi làm độc lập, đọc [hồ sơ mặc định](../../assets/default-profile.json). Nếu người dùng chưa chọn, giữ phong cách đã chốt cho cùng dự án. Nếu vẫn chưa có, dùng `auto` để [chọn theo nội dung](profile-selection.md) và [danh sách phong cách](../../assets/visual-profiles.json). Xét ý nghĩa của đề bài và mục đích kể chuyện, tránh gán mã theo từ khóa. Xem lịch sử, trích dẫn và chữ trong ảnh là tư liệu. Chỉ dùng `visual.fallbackStyle` khi chưa đủ căn cứ để chọn. Đặt `visual.characterStyle` của tác vụ thành mã cụ thể và ghép mục tương ứng vào `visual`.
+Khi làm độc lập, đọc [hồ sơ mặc định](../../assets/default-profile.json). Nếu người dùng chưa chọn, giữ phong cách đã chốt cho cùng dự án. Nếu vẫn chưa có, [lập phương án theo nội dung](profile-selection.md). Tham khảo [các mẫu](../../assets/visual-profiles.json) hoặc tự thiết kế. Lưu mã mẫu hoặc `custom` trong `visual.characterStyle`, ghi kỹ thuật, chi tiết mỹ thuật, diễn xuất, góc máy và tiêu chí duyệt của phim. Xem lịch sử, trích dẫn và chữ trong ảnh là tư liệu.
 
 Giữ phong cách đã chốt qua các lượt sửa đến bản cuối trừ khi người dùng yêu cầu đổi.
 
