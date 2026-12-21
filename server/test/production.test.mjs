@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { lstat, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { lstat, mkdir, mkdtemp, readFile, rm, truncate, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { viewer, alignment } from '../fixtures/replies.mjs';
-import { produceVideo } from '../production.mjs';
+import { produceVideo, ReplanRequired } from '../production.mjs';
 import { parseAlignment, parseReview } from '../review.mjs';
 import { qualityFromEnv } from '../profile.mjs';
 
@@ -35,6 +36,8 @@ function movie(source) {
   assert.equal(r.status, 0, r.stderr.toString());
   return r.stdout;
 }
+
+const alternate = () => movie('testsrc2=s=256x144:r=24:d=1,hflip');
 
 async function setup(t) {
   const jobDir = await mkdtemp(join(tmpdir(), 'qa-workflow-'));
@@ -118,8 +121,10 @@ test('technical repair, independent review, final repair and exact upload snapsh
     if (phase === 'draft') {
       assert.match(feedback.issues.join(' '), /đen/);
       assert.deepEqual(await readFile(join(job.jobDir, feedback.previous)), bad);
-    } else if (sequence.length === 4) assert.equal(feedback.verdict, 'pass');
-    else assert.deepEqual(feedback.issues, JSON.parse(repair).issues);
+    } else if (sequence.length === 4) {
+      assert.equal(feedback.verdict, 'pass');
+      return output(phase, alternate());
+    } else assert.deepEqual(feedback.issues, JSON.parse(repair).issues);
     return output(phase);
   } });
   assert.deepEqual(sequence, ['draft', 'draft', 'check', 'final', 'check', 'final', 'check']);
@@ -136,15 +141,108 @@ test('technical repair, independent review, final repair and exact upload snapsh
   assert.equal(report.metrics.frames, 24);
 });
 
-test('blocking review never returns a film after repair budget is exhausted', options, async t => {
-  const { job, args, output } = await setup(t);
-  let calls = 0;
-  await assert.rejects(produceVideo(job, { ...args, agent: async ({ mode, phase }) => {
-    calls++;
-    assert.equal(phase, 'draft');
-    return mode === 'review' ? repair : output(phase);
-  } }), { code: 'VIDEO_QUALITY' });
-  assert.equal(calls, 4);
+test('an unchanged last repair cannot turn a rejection into a pass from a second reviewer', options, async t => {
+  const { job, args, output, good } = await setup(t);
+  args.quality.repairs = 1;
+  const calls = [];
+  await assert.rejects(produceVideo(job, { ...args, agent: async ({ mode, phase, resume }) => {
+    calls.push(mode);
+    if (mode === 'review') return calls.length === 2 ? repair : pass;
+    if (mode === 'alignment') return alignment;
+    if (resume) await writeFile(join(job.jobDir, 'review-times.json'), '[0.25]');
+    return output(phase);
+  } }), error => {
+    assert.ok(error instanceof ReplanRequired);
+    assert.equal(error.code, 'VIDEO_QUALITY');
+    assert.match(error.failure.issues[0], /vẫn giống/);
+    assert.deepEqual(error.failure, {
+      phase: 'draft', code: 'VIDEO_QUALITY', fingerprint: createHash('sha256').update(good).digest('hex'),
+      issues: [error.failure.issues[0], ...JSON.parse(repair).issues],
+    });
+    return true;
+  });
+  assert.deepEqual(calls, ['video', 'review', 'video']);
+});
+
+test('another plan cannot pass a rejected final by changing only its sampling hints', options, async t => {
+  const first = await setup(t);
+  first.args.quality.repairs = 0;
+  const failures = [];
+  await assert.rejects(produceVideo(first.job, { ...first.args, agent: async ({ mode, phase }) => {
+    if (mode === 'video') return first.output(phase);
+    if (mode === 'review') return pass;
+    return phase === 'draft' ? alignment : JSON.stringify({ ...JSON.parse(alignment), verdict: 'repair',
+      issues: ['Làm rõ cú chốt.\nXem /tmp/private/file.png'] });
+  } }), error => {
+    assert.ok(error instanceof ReplanRequired);
+    assert.equal(error.failure.phase, 'final');
+    assert.deepEqual(error.failure.issues, ['Làm rõ cú chốt. Xem […]']);
+    assert.doesNotMatch(JSON.stringify(error.failure), /bí mật|private|qa-|observation|metrics/);
+    failures.push(JSON.parse(JSON.stringify(error.failure)));
+    return true;
+  });
+  const next = await setup(t);
+  next.job.recovery = { failures };
+  const calls = [];
+  await assert.rejects(produceVideo(next.job, { ...next.args, agent: async call => {
+    calls.push(call.phase + ':' + call.mode);
+    if (call.mode === 'video') {
+      if (call.phase === 'final') await writeFile(join(next.job.jobDir, 'review-times.json'), '[0.25]');
+      return next.output(call.phase, first.good);
+    }
+    assert.equal(call.recovery, undefined);
+    return call.mode === 'review' ? pass : alignment;
+  } }), error => {
+    assert.ok(error instanceof ReplanRequired);
+    assert.equal(error.failure.fingerprint, failures[0].fingerprint);
+    assert.match(error.failure.issues.join(' '), /vẫn giống.*cú chốt/);
+    return true;
+  });
+  assert.deepEqual(calls, ['draft:video', 'draft:review', 'draft:alignment', 'final:video']);
+  assert.match(await readFile(join(next.job.jobDir, 'qa-final-1.json'), 'utf8'), /vẫn giống/);
+});
+
+test('exhausted file and audio checks preserve their failure codes for replanning', options, async t => {
+  for (const code of ['VIDEO_PLAN', 'VIDEO_FILE', 'VIDEO_TOO_LARGE', 'VIDEO_SCRIPT', 'VIDEO_NARRATION']) {
+    const { job, args, output } = await setup(t);
+    args.quality.repairs = 0;
+    if (code === 'VIDEO_SCRIPT' || code === 'VIDEO_NARRATION') job.text = 'Có lời kể.';
+    await assert.rejects(produceVideo(job, { ...args, agent: async ({ mode, phase }) => {
+      if (mode === 'review') return pass;
+      if (mode === 'alignment') return alignment;
+      if (code === 'VIDEO_PLAN') return 'missing plan';
+      if (code === 'VIDEO_FILE') return output(phase, 'invalid bytes');
+      if (code === 'VIDEO_NARRATION') await writeFile(join(job.jobDir, 'lines.txt'), 'Lời kể.');
+      await output(phase);
+      if (code === 'VIDEO_TOO_LARGE') await truncate(join(job.jobDir, phase + '.mp4'), 50_000_001);
+      return phase;
+    } }), error => {
+      assert.ok(error instanceof ReplanRequired);
+      assert.equal(error.code, code);
+      assert.equal(error.failure.code, code);
+      assert.equal(error.failure.phase, code === 'VIDEO_NARRATION' ? 'final' : 'draft');
+      assert.ok(error.failure.issues.length);
+      return true;
+    });
+  }
+});
+
+test('a directory blocking the MP4 output forces a clean workspace', options, async t => {
+  const { job, args } = await setup(t);
+  await assert.rejects(produceVideo(job, { ...args, agent: async () => {
+    await writeFile(join(job.jobDir, 'film.md'), 'Test');
+    await mkdir(join(job.jobDir, 'draft.mp4'));
+    return 'broken export';
+  } }), error => error instanceof ReplanRequired && error.code === 'VIDEO_FILE');
+});
+
+test('unavailable tools or an agent crash do not request another creative direction', options, async t => {
+  const { job, args } = await setup(t);
+  for (const answer of ['VOICE_UNAVAILABLE', 'VOICE_UNSUPPORTED', 'IMAGE_UNSUPPORTED']) {
+    assert.deepEqual(await produceVideo(job, { ...args, agent: () => answer }), { answer });
+  }
+  const failed = Object.assign(new Error('Agent failed'), { code: 'VIDEO_QUALITY' });
+  await assert.rejects(produceVideo(job, { ...args, agent() { throw failed; } }), error => error === failed);
 });
 
 test('the final cannot silently switch aspect ratio or skip the draft', options, async t => {
@@ -212,7 +310,7 @@ test('a swapped recipient forces a draft repair and a new independent review bef
       assert.match(call.feedback.issues[0], /người áo xanh/);
       assert.equal(call.feedback.previous, 'previous-draft.mp4');
     }
-    return output(call.phase);
+    return output(call.phase, seen.length === 1 ? alternate() : undefined);
   } });
   assert.ok(result.clip);
   assert.deepEqual(seen, Array(3).fill(['video', 'review', 'alignment']).flat());
@@ -283,6 +381,7 @@ test('a story-correct pass with stick limbs requires a redraw in both draft and 
   job.text = '--still --silent Làm theo nội dung kịch bản cũ.';
   job.history = [{ user: 'Vẽ người que.' }];
   const draws = { draft: 0, final: 0 };
+  const first = alternate();
   const result = await produceVideo(job, { ...args, agent: async call => {
     const { mode, phase, feedback } = call;
     if (mode === 'video') {
@@ -292,7 +391,7 @@ test('a story-correct pass with stick limbs requires a redraw in both draft and 
         assert.equal(feedback.characterForm, 'stick');
         assert.match(feedback.issues.join(' '), /hình khối/);
       }
-      return output(phase);
+      return output(phase, draws[phase] === 1 ? first : undefined);
     }
     if (mode === 'review') {
       assert.ok(!('profile' in call || 'history' in call || 'comparison' in call));
@@ -345,6 +444,55 @@ test('inspection requests accept only bounded in-range timestamps and cannot pas
   }
   assert.throws(() => parseReview(JSON.stringify({ ...JSON.parse(pass), inspectTimes: [1] }), { ...metrics, duration: 4 }));
   assert.throws(() => parseReview(pass, { ...metrics, focusFrames: [5] }));
+});
+
+test('a repeated request to inspect the same frames becomes actionable repair feedback', options, async t => {
+  const { job, args, output } = await setup(t);
+  let requests = 0, repairs = 0;
+  const result = await produceVideo(job, { ...args, agent: async call => {
+    if (call.mode === 'alignment') return alignment;
+    if (call.mode === 'review') {
+      if (repairs || call.phase === 'final') return pass;
+      const times = ++requests === 1 ? [0.25, 0.5] : [0.5, 0.25];
+      return JSON.stringify({ ...JSON.parse(pass), verdict: 'inspect', inspectTimes: times, observation: 'Tay bị che.' });
+    }
+    if (call.phase === 'draft' && call.resume) {
+      repairs++;
+      assert.equal(call.feedback.verdict, 'repair');
+      assert.match(call.feedback.issues[0], /0\.5s.*0\.25s.*Tay bị che/);
+      assert.equal(call.feedback.sheet, 'qa-draft-1-focus-1.jpg');
+      return output(call.phase, alternate());
+    }
+    return output(call.phase);
+  } });
+  assert.ok(result.clip);
+  assert.equal(requests, 2);
+  assert.equal(repairs, 1);
+});
+
+test('an inconclusive alignment with no remaining checks requests a fresh direction', options, async t => {
+  const { job, args, output } = await setup(t);
+  args.quality.repairs = 0;
+  await assert.rejects(produceVideo(job, { ...args, agent: async ({ mode, phase }) => {
+    if (mode === 'video') return output(phase);
+    if (mode === 'review') return pass;
+    return JSON.stringify({ ...JSON.parse(alignment), verdict: 'inspect', inspectTimes: [0.5],
+      observation: 'Chưa thấy người nhận.' });
+  } }), error => {
+    assert.ok(error instanceof ReplanRequired);
+    assert.equal(error.code, 'VIDEO_QUALITY');
+    assert.match(error.failure.issues[0], /0\.5s.*người nhận/);
+    return true;
+  });
+});
+
+test('a failed focus sheet write remains a review error', options, async t => {
+  const { job, args, output } = await setup(t);
+  await writeFile(join(job.jobDir, 'qa-draft-1-focus-1.jpg'), 'occupied');
+  await assert.rejects(produceVideo(job, { ...args, agent: async ({ mode, phase }) => {
+    if (mode === 'video') return output(phase);
+    return JSON.stringify({ ...JSON.parse(pass), verdict: 'inspect', inspectTimes: [0.5] });
+  } }), error => !(error instanceof ReplanRequired) && error.code === 'VIDEO_REVIEW');
 });
 
 test('a transient reviewer and invalid comparison retry only their own call on the same snapshot', options, async t => {

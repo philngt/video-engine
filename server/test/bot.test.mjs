@@ -7,7 +7,7 @@ import test from 'node:test';
 import { createBot } from '../bot.mjs';
 import { openState } from '../state.mjs';
 
-async function fixture(t, answer = ({ text }) => 'OK ' + text) {
+async function fixture(t, answer = ({ mode, text }) => mode === 'video' ? 'VOICE_UNSUPPORTED' : 'OK ' + text) {
   const dataDir = await mkdtemp(join(tmpdir(), 'video-bot-'));
   t.after(() => rm(dataDir, { recursive: true, force: true }));
   const config = { dataDir, owner: 42, video: false };
@@ -116,8 +116,9 @@ for (const command of ['/cancel', '/new', 'shutdown']) {
   });
 }
 
-test('disabled renders never run and missing artifacts never upload', async t => {
-  const { boot, calls, config, messages, videos } = await fixture(t);
+test('disabled renders never run and an explicit plan budget cannot force a missing artifact through', async t => {
+  const { boot, calls, config, messages, videos } = await fixture(t, () => 'OK');
+  config.videoMaxPlans = 2;
   const bot = boot();
   await bot.send('/video demo');
   await bot.idle();
@@ -127,6 +128,9 @@ test('disabled renders never run and missing artifacts never upload', async t =>
   await bot.send('/video demo');
   await bot.idle();
   assert.equal(calls.at(-1).mode, 'video');
+  assert.equal(new Set(calls.map(c => c.jobDir)).size, 2);
+  assert.equal(calls.at(-1).recovery.failures[0].code, 'VIDEO_PLAN');
+  await assert.rejects(readFile(join(calls[0].jobDir, 'qa-draft-1.json')), { code: 'ENOENT' });
   assert.equal(messages.length, 1);
   await bot.send('/queue');
   assert.match(messages.at(-1), /#1 Video.*lỗi.*Thiếu kế hoạch dựng phim.*\/retry 1/);
@@ -296,7 +300,7 @@ test('photo caption, reply to a photo, document and forced replies use an isolat
   if (png.status !== 0) return t.skip('requires FFmpeg with PNG');
   const refs = [], ids = [];
   const { boot, config, api, calls, messages, videos } = await fixture(t, async job => {
-    if (!job.hasImage) return 'OK';
+    if (!job.hasImage) return 'VOICE_UNSUPPORTED';
     refs.push(await readFile(join(job.jobDir, 'reference.png')));
     return 'IMAGE_UNSUPPORTED';
   });
@@ -400,4 +404,29 @@ test('known text-only models stop before a photo download or an unsupported visu
   await bot.send('/video Film');
   await bot.idle();
   assert.equal(calls[0].mode, 'video');
+});
+
+test('a render timeout gets a fresh plan and a fresh deadline, an unavailable voice stops the job', async t => {
+  const deadline = new AbortController();
+  const timeout = AbortSignal.timeout;
+  t.mock.method(AbortSignal, 'timeout', ms =>
+    ms === 90 * 60_000 && !deadline.signal.aborted ? deadline.signal : timeout(ms));
+  const { boot, config, calls, videos, messages } = await fixture(t, job => {
+    if (!job.recovery) {
+      deadline.abort();
+      job.signal.throwIfAborted();
+    }
+    return 'VOICE_UNSUPPORTED';
+  });
+  config.video = true;
+  const bot = boot();
+  await bot.send('/video demo');
+  await bot.idle();
+  assert.equal(calls.length, 2);
+  assert.equal(calls[0].signal.aborted, true);
+  assert.equal(calls[1].signal.aborted, false);
+  assert.equal(calls[1].recovery.round, 2);
+  assert.equal(calls[1].recovery.failures[0].code, 'VIDEO_TIMEOUT');
+  assert.equal(bot.state.data.recent[0].status, 'failed');
+  assert.deepEqual([videos, messages], [[], []]);
 });

@@ -101,13 +101,14 @@ test('quality defaults and overrides stay bounded and local to the configuration
   }
 });
 
-async function fixture(t, agent) {
+async function fixture(t, agent, videoMaxPlans) {
   const dataDir = await mkdtemp(join(tmpdir(), 'profile-'));
   t.after(() => rm(dataDir, { recursive: true, force: true }));
   const messages = [], videos = [], logs = [];
   const state = openState(dataDir);
   const bot = createBot({
-    config: { owner: 42, dataDir, video: true, voiceDir: join(dataDir, 'no-install') }, state, signal: new AbortController().signal,
+    config: { owner: 42, dataDir, video: true, videoMaxPlans, voiceDir: join(dataDir, 'no-install') },
+    state, signal: new AbortController().signal,
     agent: job => job.mode === 'profile' ? JSON.stringify({ profile: 'slice-of-life' }) : agent(job),
     log: message => logs.push(message), fatal: assert.fail, api: {
       setMyCommands(chat, commands) { this.commands = commands; },
@@ -169,10 +170,11 @@ test('silent MP4 passes only for an explicit opt-out, never inherited by a follo
     await writeFile(join(jobDir, 'film.md'), 'Một chiếc lá chuyển động.');
     await writeFile(join(jobDir, phase + '.mp4'), clip.stdout);
     return 'Xong';
-  });
+  }, 2);
   assert.equal(await send('/video Làm phim chiếc lá, không cần giọng đọc'), undefined);
   assert.deepEqual(phases, ['draft', 'review', 'alignment', 'final', 'review', 'alignment']);
   assert.equal(await send('/video Làm tiếp với giọng Adam'), undefined);
+  assert.equal(phases.filter(p => p === 'draft').length, 3);
   assert.match(await send('/queue'), /Chưa xác nhận được lời đọc/);
   assert.equal(videos.length, 1);
 });

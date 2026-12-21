@@ -223,14 +223,18 @@ test('missing plan, oversized file, unsafe folder, symlink or extra hard link pr
   await denied();
 });
 
-test('Telegram full story, delivered video reply, fresh revision, new checks and original files across restart', async t => {
+function testFilm() {
   if (!['ffmpeg', 'ffprobe'].every(cmd => /^\s*fd\s*$/m.test(spawnSync(cmd, ['-protocols']).stdout?.toString())) ||
-      !spawnSync('ffmpeg', ['-encoders']).stdout?.toString().includes('libx264 ')) {
-    return t.skip('Requires FFmpeg with libx264 and fd support');
-  }
+      !spawnSync('ffmpeg', ['-encoders']).stdout?.toString().includes('libx264 ')) return;
   const encoded = spawnSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=256x144:r=24:d=1',
     '-c:v', 'libx264', '-threads', '1', '-preset', 'ultrafast', '-movflags', 'empty_moov+frag_keyframe', '-f', 'mp4', '-']);
   assert.equal(encoded.status, 0);
+  return encoded.stdout;
+}
+
+test('Telegram full story, delivered video reply, fresh revision, new checks and original files across restart', async t => {
+  const film = testFilm();
+  if (!film) return t.skip('Requires FFmpeg with libx264 and fd support');
   const dataDir = await temp(t), story = 'First. '.repeat(2000) + 'Last scene.';
   const config = { owner: 42, video: true, dataDir, models: ['vision'],
     quality: { repairs: 0, minShortSide: 144, minFps: 24, timeoutMinutes: 5 } };
@@ -257,7 +261,7 @@ test('Telegram full story, delivered video reply, fresh revision, new checks and
       await writeFile(join(job.jobDir, 'movie.py'), job.editId ? 'new' : 'original');
     }
     await writeFile(join(job.jobDir, 'film.md'), job.text);
-    await writeFile(join(job.jobDir, job.phase + '.mp4'), encoded.stdout);
+    await writeFile(join(job.jobDir, job.phase + '.mp4'), film);
     return 'Done';
   }
   async function run(text, reply_to_message) {
@@ -294,6 +298,95 @@ test('Telegram full story, delivered video reply, fresh revision, new checks and
   assert.ok(!drafts[1].before.some(name => /^(?:qa-|draft\.mp4|final\.mp4)/.test(name)));
   assert.equal(await readFile(join(drafts[0].dir, 'movie.py'), 'utf8'), 'original');
   assert.equal(await readFile(join(drafts[1].dir, 'movie.py'), 'utf8'), 'new');
+});
+
+test('replanning an edit restores clean source files, the pinned story and the same private photo', async t => {
+  const film = testFilm();
+  if (!film) return t.skip('Requires FFmpeg with libx264 and fd support');
+  const raster = spawnSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc=s=96x64',
+    '-frames:v', '1', '-threads', '1', '-c:v', 'png', '-f', 'image2pipe', '-']);
+  if (raster.status !== 0) return t.skip('Requires PNG support');
+  const dataDir = await temp(t), state = openState(dataDir);
+  const source = await mkdtemp(join(dataDir, 'film-'));
+  await writeFile(join(source, 'film.md'), 'Original plan');
+  await writeFile(join(source, 'movie.py'), 'Original code');
+  state.data.nextId = 3;
+  rememberProject(state.data, { id: 1, mode: 'story', text: 'Script' }, 'Pinned story');
+  rememberProject(state.data, { id: 2, mode: 'video', text: 'Original brief', storyId: 1,
+    profile: 'cinematic', sources: 'Pinned sources', delivered: true, folder: basename(source) });
+  state.save();
+  const plans = [], drafts = [], checks = [], photos = [], messages = [], uploads = [];
+  const api = {
+    setMyCommands(_, items) { this.menu = items; }, getMyCommands() { return this.menu; },
+    setChatMenuButton() {}, getChatMenuButton() { return { type: 'commands' }; },
+    downloadImage(id) { photos.push(id); return raster.stdout; },
+    sendMessage(_, text) { messages.push(text); },
+    sendVideo(chat, clip, signal, caption) { uploads.push({ chat, clip, caption }); return { message_id: 77 }; },
+  };
+  async function agent(job) {
+    if (job.mode === 'profile') {
+      plans.push(job);
+      return JSON.stringify({ profile: 'cinematic' });
+    }
+    if (job.mode === 'review' || job.mode === 'alignment') {
+      checks.push([job.phase, job.mode]);
+      return job.mode === 'review' ? viewer(job.metrics.times.length) : alignment;
+    }
+    if (job.phase === 'draft') {
+      const code = join(job.jobDir, 'movie.py'), image = join(job.jobDir, 'reference.png');
+      drafts.push({ job, code: await readFile(code, 'utf8'), photo: await readFile(image) });
+      if (drafts.length > 2) throw new Error('Unexpected extra plan');
+      if (drafts.length === 1) {
+        await writeFile(code, 'Broken revision');
+        await writeFile(image, 'Corrupt image');
+        return 'Missing draft';
+      }
+    }
+    await writeFile(join(job.jobDir, job.phase + '.mp4'), film);
+    return 'Done';
+  }
+  const config = { owner: 42, dataDir, video: true,
+    quality: { repairs: 0, minShortSide: 144, minFps: 24, timeoutMinutes: 5 } };
+  const bot = createBot({ config, api, agent, state, username: 'film_bot',
+    signal: AbortSignal.timeout(20_000), fatal: assert.fail, log() {} });
+  await bot.start();
+  await bot.accept({ update_id: 1, message: { chat: { type: 'private', id: 42 }, from: { id: 42, is_bot: false },
+    photo: [{ file_id: 'private_photo' }], caption: '/video --edit 2 --silent Thêm mưa' } });
+  await bot.idle();
+  assert.deepEqual(messages, []);
+  assert.deepEqual(photos, ['private_photo', 'private_photo']);
+  assert.deepEqual(plans.map(job => job.recovery?.round), [undefined, 2]);
+  assert.equal(plans[1].recovery.failures[0].code, 'VIDEO_FILE');
+  assert.deepEqual(drafts.map(({ job }) => job.recovery?.round), [undefined, 2]);
+  assert.notEqual(drafts[0].job.jobDir, drafts[1].job.jobDir);
+  await assert.rejects(readdir(drafts[0].job.jobDir), { code: 'ENOENT' });
+  const recovery = await readFile(join(drafts[1].job.jobDir, 'qa-recovery.json'), 'utf8');
+  assert.equal(JSON.parse(recovery).failures[0].code, 'VIDEO_FILE');
+  assert.doesNotMatch(recovery, /private_photo|film-|Pinned story/);
+  assert.deepEqual(drafts[0].photo, drafts[1].photo);
+  for (const { job, code } of drafts) {
+    assert.equal(code, 'Original code');
+    assert.equal(job.editId, 2);
+    assert.equal(job.previousBrief, 'Original brief');
+    assert.equal(job.storyText, 'Pinned story');
+    assert.equal(job.sources, 'Pinned sources');
+    assert.equal(job.profile, 'cinematic');
+    assert.equal(job.resume, false);
+    assert.equal(job.feedback, undefined);
+    await assert.rejects(readFile(join(job.jobDir, 'reference.png')), { code: 'ENOENT' });
+  }
+  assert.deepEqual(checks, [['draft', 'review'], ['draft', 'alignment'], ['final', 'review'], ['final', 'alignment']]);
+  assert.equal(uploads.length, 1);
+  assert.equal(uploads[0].chat, 42);
+  assert.equal(uploads[0].caption, undefined);
+  assert.deepEqual(Buffer.from(await uploads[0].clip.arrayBuffer()), film);
+  const saved = openState(dataDir).data;
+  assert.deepEqual(saved.recent.map(task => [task.id, task.status]), [[3, 'done']]);
+  assert.deepEqual(saved.projects[3].messageIds, [77]);
+  assert.equal(saved.projects[3].folder, basename(drafts[1].job.jobDir));
+  assert.equal(saved.projects[3].parentId, 2);
+  assert.equal(saved.projects[3].storyId, 1);
+  assert.equal(await readFile(join(source, 'movie.py'), 'utf8'), 'Original code');
 });
 
 test('a self-contained, quoted or negated script reference does not pin a previous or pending story', () => {

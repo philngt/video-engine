@@ -14,6 +14,19 @@ function failure(code) {
   return Object.assign(new Error(code), { code });
 }
 
+// Only a rejected render can request another direction. Pass the next
+// planner a compact summary, never a raw QA report or a renderer path.
+export class ReplanRequired extends Error {
+  constructor(phase, code, issues, fingerprint) {
+    super(code);
+    this.name = 'ReplanRequired';
+    this.code = code;
+    this.failure = { phase, code, issues: issues.slice(0, 5).map(issue => issue
+      .replace(/\S*[/\\]\S*/gu, '[…]').replace(/\s+/gu, ' ').trim().slice(0, 350)) };
+    if (fingerprint) this.failure.fingerprint = fingerprint;
+  }
+}
+
 const fixes = {
   VIDEO_TOO_LARGE: 'Nén lại MP4 dưới 50 MB, giữ khổ hình và tốc độ khung yêu cầu.',
   VIDEO_NARRATION: 'Kiểm tra narration.wav và độ khớp của lời với luồng âm thanh đầu tiên.',
@@ -47,14 +60,19 @@ async function readTimes(jobDir) {
 async function inspect(job, phase, quality, still, approved) {
   const { jobDir, text, signal } = job;
   const draft = phase === 'draft';
-  const plan = await lstat(join(jobDir, 'film.md')).catch(() => null);
+  const plan = await lstat(join(jobDir, 'film.md')).catch(error => {
+    if (error.code !== 'ENOENT') throw error;
+  });
   if (!plan?.isFile() || plan.nlink !== 1 || !plan.size) throw failure('VIDEO_PLAN');
   const { requireNarration } = videoProfile(text, job.profile, job.direction);
   const clip = await verifyVideo(jobDir, signal, {
     draft, requireNarration: !draft && requireNarration,
   });
   const lines = requireNarration
-    ? await readLines(jobDir).catch(() => { throw failure('VIDEO_SCRIPT'); }) : null;
+    ? await readLines(jobDir).catch(error => {
+      if (error.code && !['ENOENT', 'ERR_ENCODING_INVALID_ENCODED_DATA'].includes(error.code)) throw error;
+      throw failure('VIDEO_SCRIPT');
+    }) : null;
   const hints = await readTimes(jobDir);
   const analysis = await analyzeVideo(clip, signal, { ...quality, draft, allowStill: still, hints });
   if (approved) {
@@ -66,11 +84,11 @@ async function inspect(job, phase, quality, still, approved) {
       analysis.issues.push('Đối chiếu thời lượng với bản nháp đã duyệt (' + approved.duration + ' giây).');
     }
   }
-  return { clip, lines, hints, ...analysis };
+  return { clip, lines, ...analysis };
 }
 
 // Reading failures and focused rechecks share a bounded allowance per phase.
-// Never spend a render attempt just to fix a reader's JSON or missing evidence.
+// A broken reader is different from a valid verdict that the scene remains unclear.
 async function review(agent, job, model, phase, still, check, budget, stage, saveFocus) {
   const { bin, signal, runtime, direction } = job;
   const format = direction?.format || 'other';
@@ -119,9 +137,16 @@ async function review(agent, job, model, phase, still, check, budget, stage, sav
   while (true) {
     const verdict = await evaluate();
     if (verdict.verdict !== 'inspect') return verdict;
-    const times = (verdict.alignment ?? verdict).inspectTimes;
+    const reader = verdict.alignment ?? verdict;
+    const times = reader.inspectTimes;
     const key = [...times].sort((a, b) => a - b).join(',');
-    if (!budget.left || requests.has(key)) throw failure(verdict.alignment ? 'VIDEO_ALIGNMENT' : 'VIDEO_REVIEW');
+    if (!budget.left || requests.has(key)) {
+      // A valid request for more evidence can be addressed by restaging
+      // the scene. A broken reader or a failed extraction cannot.
+      const issue = 'Chưa đủ bằng chứng tại ' + times.map(t => t + 's').join(', ') +
+        '. Dàn lại cảnh để thấy rõ diễn biến và kết quả. ' + reader.observation.slice(0, 200);
+      return { ...verdict, verdict: 'repair', issues: [issue] };
+    }
     requests.add(key);
     budget.left--;
     stage('xem lại mốc hình');
@@ -139,13 +164,13 @@ async function review(agent, job, model, phase, still, check, budget, stage, sav
   }
 }
 
-async function fingerprint(check, signal) {
+async function fingerprint(clip, signal) {
   const hash = createHash('sha256');
-  for await (const chunk of check.clip.stream()) {
+  for await (const chunk of clip.stream()) {
     signal.throwIfAborted();
     hash.update(chunk);
   }
-  return hash.update(JSON.stringify([check.lines, check.hints])).digest('hex');
+  return hash.digest('hex');
 }
 
 export async function produceVideo(job, { agent, quality = qualityFromEnv(), reviewModel, onStage }) {
@@ -164,7 +189,10 @@ export async function produceVideo(job, { agent, quality = qualityFromEnv(), rev
   let approved, feedback;
   for (const phase of ['draft', 'final']) {
     const budget = { left: quality.repairs };
-    const rejected = new Set();
+    const rejected = new Map();
+    for (const prior of job.recovery?.failures ?? []) {
+      if (prior.phase === phase && prior.fingerprint) rejected.set(prior.fingerprint, prior.issues ?? []);
+    }
     const version = phase === 'draft' ? 'bản nháp' : 'bản cuối';
     for (let attempt = 0; attempt <= quality.repairs; attempt++) {
       const action = attempt ? 'sửa ' + version + ' lần ' + attempt : 'dựng ' + version;
@@ -180,7 +208,10 @@ export async function produceVideo(job, { agent, quality = qualityFromEnv(), rev
             feedback = { ...feedback, previous };
           } else await unlink(old);
         } catch (error) {
-          if (error.code !== 'ENOENT') throw failure('VIDEO_FILE');
+          if (error.code === 'EISDIR' || error.code === 'ENOTDIR') {
+            throw new ReplanRequired(phase, 'VIDEO_FILE', [fixes.VIDEO_FILE]);
+          }
+          if (error.code !== 'ENOENT') throw error;
         }
       }
       signal.throwIfAborted();
@@ -195,7 +226,8 @@ export async function produceVideo(job, { agent, quality = qualityFromEnv(), rev
         check = await inspect(job, phase, quality, still, approved);
       } catch (error) {
         signal.throwIfAborted();
-        errorCode = Object.hasOwn(fixes, error.code) ? error.code : 'VIDEO_FILE';
+        if (error.code && !Object.hasOwn(fixes, error.code)) throw error;
+        errorCode = error.code || 'VIDEO_FILE';
       }
       const name = 'qa-' + phase + '-' + (attempt + 1);
       const output = (suffix, data) => writeFile(join(jobDir, name + suffix), data,
@@ -204,10 +236,16 @@ export async function produceVideo(job, { agent, quality = qualityFromEnv(), rev
         await output('.jpg', check.sheet);
         check.sheetName = name + '.jpg';
       }
-      // File verification and technical quality cannot be overruled by a model.
+      // A repair or a fresh direction must change rejected bytes before
+      // another model can judge them, even if the sampling hints changed.
+      let digest = check && rejected.size ? await fingerprint(check.clip, signal) : undefined;
+      const previousIssues = rejected.get(digest);
       const issues = errorCode ? [fixes[errorCode]] : check.issues;
       let verdict, readerFailure;
-      if (issues.length) verdict = { verdict: 'repair', issues };
+      if (previousIssues) {
+        const reason = 'Bản sửa vẫn giống bản bị trả về. Đổi cách dựng và xuất lại phim.';
+        verdict = { verdict: 'repair', issues: [...new Set([reason, ...previousIssues])] };
+      } else if (issues.length) verdict = { verdict: 'repair', issues };
       else {
         stage('duyệt hình ' + version);
         try {
@@ -224,24 +262,21 @@ export async function produceVideo(job, { agent, quality = qualityFromEnv(), rev
         }
       }
       feedback = { phase, ...verdict, sheet: check?.sheetName };
-      if (check && verdict.verdict === 'repair' && attempt < quality.repairs) {
-        const key = await fingerprint(check, signal);
-        if (rejected.has(key)) {
-          feedback.issues = [...feedback.issues, 'Bản sửa vẫn giống bản bị trả về. Xem mã dựng, sửa cảnh liên quan và xuất lại đúng tập tin.'];
-          errorCode = 'VIDEO_QUALITY';
-        }
-        rejected.add(key);
+      if (check && verdict.verdict === 'repair') {
+        digest ??= await fingerprint(check.clip, signal);
+        rejected.set(digest, feedback.issues);
       }
       await output('.json', JSON.stringify({ ...feedback, profile: profileId(job.profile),
         metrics: check?.metrics, reviewRetriesLeft: budget.left }, null, 2) + '\n');
       if (readerFailure) throw readerFailure;
-      if (errorCode === 'VIDEO_QUALITY') throw failure(errorCode);
       if (verdict.verdict === 'pass') {
         if (phase === 'final') return { answer, clip: check.clip };
         approved = check.metrics;
         break;
       }
-      if (attempt === quality.repairs) throw failure(errorCode || 'VIDEO_QUALITY');
+      if (previousIssues || attempt === quality.repairs) {
+        throw new ReplanRequired(phase, errorCode || 'VIDEO_QUALITY', feedback.issues, digest);
+      }
     }
   }
   throw failure('VIDEO_QUALITY');
