@@ -104,12 +104,12 @@ test('quality defaults and overrides stay bounded and local to the configuration
 async function fixture(t, agent) {
   const dataDir = await mkdtemp(join(tmpdir(), 'profile-'));
   t.after(() => rm(dataDir, { recursive: true, force: true }));
-  const messages = [], videos = [];
+  const messages = [], videos = [], logs = [];
   const state = openState(dataDir);
   const bot = createBot({
     config: { owner: 42, dataDir, video: true, voiceDir: join(dataDir, 'no-install') }, state, signal: new AbortController().signal,
     agent: job => job.mode === 'profile' ? JSON.stringify({ profile: 'slice-of-life' }) : agent(job),
-    log() {}, fatal: assert.fail, api: {
+    log: message => logs.push(message), fatal: assert.fail, api: {
       setMyCommands(chat, commands) { this.commands = commands; },
       getMyCommands() { return this.commands; },
       setChatMenuButton() {}, getChatMenuButton() { return { type: 'commands' }; },
@@ -118,18 +118,19 @@ async function fixture(t, agent) {
     },
   });
   async function send(text) {
+    const before = messages.length;
     await bot.accept({ update_id: state.data.offset, message: {
       chat: { type: 'private', id: 42 }, from: { id: 42, is_bot: false }, text,
     } });
     await bot.idle();
-    return messages.at(-1);
+    return messages.length === before ? undefined : messages.at(-1);
   }
-  return { send, state, videos, dataDir };
+  return { send, state, videos, dataDir, logs };
 }
 
-test('voice setup failures get actionable replies and never become successful turns', async t => {
+test('voice failures stay silent with diagnostics on the host and a short reason on demand', async t => {
   const results = ['VOICE_UNAVAILABLE', 'VOICE_UNSUPPORTED'];
-  const { send, state, videos } = await fixture(t, () => results.shift());
+  const { send, state, videos, logs } = await fixture(t, () => results.shift());
   const status = await send('/status');
   assert.match(status, /Adam.*ngôn ngữ/);
   for (const reply of [status, await send('/help')]) {
@@ -141,8 +142,13 @@ test('voice setup failures get actionable replies and never become successful tu
     assert.ok(reply.includes(videoProfile().visual.characterDesign));
   }
   await send('/profile auto');
-  assert.match(await send('/video Một chiếc lá'), /VieNeu-TTS.*Python.*setup:voice/);
-  assert.match(await send('/video Một chiếc lá, đọc bằng tiếng Nhật'), /ngôn ngữ.*chưa được hỗ trợ/);
+  assert.equal(await send('/video Một chiếc lá'), undefined);
+  assert.equal(await send('/video Một chiếc lá, đọc bằng tiếng Nhật'), undefined);
+  assert.match(logs.join(' '), /VieNeu-TTS.*Python.*setup:voice/);
+  const queue = await send('/queue');
+  assert.match(queue, /Giọng đọc chưa sẵn sàng/);
+  assert.match(queue, /ngôn ngữ.*chưa được hỗ trợ/);
+  assert.doesNotMatch(queue, /film-|Python|setup:voice/);
   assert.deepEqual(videos, []);
   assert.deepEqual(state.data.history, []);
 });
@@ -164,15 +170,16 @@ test('silent MP4 passes only for an explicit opt-out, never inherited by a follo
     await writeFile(join(jobDir, phase + '.mp4'), clip.stdout);
     return 'Xong';
   });
-  assert.equal(await send('/video Làm phim chiếc lá, không cần giọng đọc'), 'Xong');
+  assert.equal(await send('/video Làm phim chiếc lá, không cần giọng đọc'), undefined);
   assert.deepEqual(phases, ['draft', 'review', 'alignment', 'final', 'review', 'alignment']);
-  assert.match(await send('/video Làm tiếp với giọng Adam'), /narration\.wav/);
+  assert.equal(await send('/video Làm tiếp với giọng Adam'), undefined);
+  assert.match(await send('/queue'), /Chưa xác nhận được lời đọc/);
   assert.equal(videos.length, 1);
 });
 
 test('if host inference works, recommend the sandbox check instead of reinstalling',
   { skip: process.platform === 'win32' }, async t => {
-    const { send, dataDir, videos } = await fixture(t, () => 'VOICE_UNAVAILABLE');
+    const { send, dataDir, videos, logs } = await fixture(t, () => 'VOICE_UNAVAILABLE');
     const bin = join(dataDir, 'no-install', 'venv', 'bin');
     await mkdir(bin, { recursive: true });
     await writeFile(join(bin, 'python'), `#!${process.execPath}
@@ -180,8 +187,9 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 mkdirSync('voice');
 for (const file of ['00.wav', '01.wav']) writeFileSync('voice/' + file, Buffer.alloc(256));
 `, { mode: 0o700 });
-    const notice = await send('/video Chuyện đi làm');
-    assert.match(notice, /Adam.*check:voice -- --sandbox/);
-    assert.doesNotMatch(notice, /setup:voice/);
+    assert.equal(await send('/video Chuyện đi làm'), undefined);
+    assert.match(logs.join(' '), /Adam.*check:voice -- --sandbox/);
+    assert.doesNotMatch(logs.join(' '), /setup:voice/);
+    assert.doesNotMatch(await send('/queue'), /film-|check:voice|sandbox/);
     assert.deepEqual(videos, []);
   });

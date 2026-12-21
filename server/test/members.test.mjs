@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -14,10 +14,10 @@ const privateChat = id => ({ chat: { type: 'private', id }, from: { id, is_bot: 
 const photo = file_id => ({ photo: [{ file_id, width: 320, height: 240 }] });
 
 // Exercise Telegram serialization as well as the bot, keeping menus scoped by chat.
-async function harness(t, { video = true, hold, render, holdId = false, menuError = false } = {}) {
+async function harness(t, { video = true, hold, render, repairs = 0, holdId = false, menuError = false } = {}) {
   const dataDir = await mkdtemp(join(tmpdir(), 'telegram-members-'));
   const config = { owner, dataDir, models: ['first', 'second'], video,
-    quality: { minShortSide: 180, minFps: 24, repairs: 0, timeoutMinutes: 5 } };
+    quality: { minShortSide: 180, minFps: 24, repairs, timeoutMinutes: 5 } };
   const menus = new Map(), messages = [], actions = [], downloads = [], uploads = [], calls = [], unexpected = [];
   const selections = [];
   const gate = Promise.withResolvers();
@@ -337,32 +337,53 @@ test('downgrading during a render cancels active and queued films, blocks retrie
   assert.deepEqual(h.uploads, []);
 });
 
-test('reviewed MP4, progress and final reply go only to the member who requested it', { timeout: 20000 }, async t => {
-  if (!['ffprobe', 'ffmpeg'].every(name =>
-    /^\s*fd\s*$/m.test(spawnSync(name, ['-protocols'], { encoding: 'utf8' }).stdout)) ||
-    !spawnSync('ffmpeg', ['-encoders'], { encoding: 'utf8' }).stdout?.includes('libx264 ')) {
-    return t.skip('Requires libx264 and FFmpeg/FFprobe fd support');
-  }
-  let expected;
-  const h = await harness(t, { async render(job) {
-    if (job.mode === 'review') return viewer();
+const filmOptions = { timeout: 20000, skip: !['ffprobe', 'ffmpeg'].every(name =>
+  /^\s*fd\s*$/m.test(spawnSync(name, ['-protocols'], { encoding: 'utf8' }).stdout)) ||
+  !spawnSync('ffmpeg', ['-encoders'], { encoding: 'utf8' }).stdout?.includes('libx264 ') };
+
+async function memberFilm(t, rejectedDrafts) {
+  const result = spawnSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=320x180:r=24:d=1',
+    '-threads', '1', '-c:v', 'libx264', '-preset', 'ultrafast', '-movflags', 'empty_moov+frag_keyframe', '-f', 'mp4', '-']);
+  assert.equal(result.status, 0);
+  const reviews = [];
+  const h = await harness(t, { repairs: 1, async render(job) {
+    if (job.mode === 'review') {
+      reviews.push(job.phase);
+      if (reviews.length <= rejectedDrafts) return JSON.stringify({
+        ...JSON.parse(viewer()), verdict: 'repair', issues: ['Làm rõ chuyển động của vật.'],
+      });
+      return viewer();
+    }
     if (job.mode === 'alignment') return alignment;
-    const path = join(job.jobDir, job.phase + '.mp4');
     await writeFile(join(job.jobDir, 'film.md'), job.text);
-    if (job.phase === 'draft') {
-      const result = spawnSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=320x180:r=24:d=1',
-        '-threads', '1', '-c:v', 'libx264', '-preset', 'ultrafast', path]);
-      assert.equal(result.status, 0);
-      expected = await readFile(path);
-    } else await writeFile(path, expected);
+    await writeFile(join(job.jobDir, job.phase + '.mp4'), result.stdout);
     return 'Member film ready';
   } });
   await h.send(owner, '/adduser ' + guest + ' video');
   const count = h.texts(owner).length;
   await h.send(guest, '/video --silent personal');
   await h.idle();
+  assert.deepEqual(h.texts(guest), []);
+  assert.equal(h.texts(owner).length, count);
+  return { h, reviews, expected: result.stdout };
+}
+
+test('a repaired film sends only the approved MP4 without a caption to the requesting member', filmOptions, async t => {
+  const { h, reviews, expected } = await memberFilm(t, 1);
+  assert.deepEqual(reviews, ['draft', 'draft', 'final']);
   assert.deepEqual(h.uploads.map(item => item.chat_id), [String(guest)]);
   assert.deepEqual(Buffer.from(await h.uploads[0].video.arrayBuffer()), expected);
-  assert.equal(h.texts(guest).at(-1), 'Member film ready');
-  assert.equal(h.texts(owner).length, count);
+  assert.ok(!Object.hasOwn(h.uploads[0], 'caption'));
+});
+
+test('exhausted quality checks send nothing and only the requesting member can query the failure', filmOptions, async t => {
+  const { h, reviews } = await memberFilm(t, 2);
+  assert.deepEqual(reviews, ['draft', 'draft']);
+  assert.deepEqual(h.uploads, []);
+  await h.send(guest, '/queue');
+  const listing = h.texts(guest).at(-1);
+  assert.match(listing, /#1 Video .*lỗi.*chưa đạt.*\/retry 1/);
+  assert.doesNotMatch(listing, /film-|qa-|\.json|máy chủ|Làm rõ chuyển động/);
+  await h.send(owner, '/queue');
+  assert.doesNotMatch(h.texts(owner).at(-1), /#1 Video|chưa đạt|\/retry 1/);
 });

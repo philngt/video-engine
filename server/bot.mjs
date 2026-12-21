@@ -140,11 +140,16 @@ function createChat({ config, api, username, state, signal, chatId, scheduler, m
     const hasImage = video && Object.hasOwn(task, 'fileId');
     const model = task.model ?? picker.active();
     const tag = '#' + task.id;
-    const failure = message => {
+    const failure = (message, diagnostic = message) => {
       if (signal.aborted || cancel.aborted) return;
       activity.set(task.id, null);
-      const hint = task.delivered ? 'Phim đã gửi.' : 'Dùng /retry ' + task.id + ' để thử lại.';
-      return notice(tag + ' · ' + message + ' ' + hint, AbortSignal.any([signal, cancel]));
+      if (video) {
+        // Show only a short, server-authored reason on explicit /queue requests.
+        task.failure = message;
+        log('Video ' + tag + (task.folder ? ' · ' + task.folder : '') + ' · ' + diagnostic);
+        return;
+      }
+      return notice(tag + ' · ' + message + ' Dùng /retry ' + task.id + ' để thử lại.', AbortSignal.any([signal, cancel]));
     };
     if (task.missingStory) return failure('Chưa có kịch bản. Hãy viết lại bằng /story trước.');
     if ((model || config.models?.length) && !picker.permitted(model)) return failure('Model của tác vụ đã bị gỡ. Chọn lại bằng /model.');
@@ -154,7 +159,7 @@ function createChat({ config, api, username, state, signal, chatId, scheduler, m
       return failure('Model đã chọn chỉ nhận văn bản. Dùng /model để chọn model đọc được ảnh rồi gửi lại yêu cầu.');
     }
     if (video && models.get(config.reviewModel || model)?.images === false) {
-      return failure('Model duyệt chưa hỗ trợ ảnh. Kiểm tra /model hoặc VIDEO_REVIEW_MODEL.');
+      return failure('Model duyệt chưa hỗ trợ ảnh.', 'Kiểm tra /model hoặc VIDEO_REVIEW_MODEL.');
     }
     const runtime = { ...runtimeFromEnv(), ...config.runtime, models };
     const quality = config.quality ?? qualityFromEnv();
@@ -191,13 +196,9 @@ function createChat({ config, api, username, state, signal, chatId, scheduler, m
         await direct(job, task, agent, onStage, log);
         onStage(labels[task.mode]);
       }
-      if (video) {
-        const name = job.profile + (task.profileFallback ? ' (dự phòng)' : '');
-        await notice('Đang dựng ' + folder + ' · ' + tag + ' · ' + name + '. Xem /queue hoặc hủy bằng /cancel ' + task.id + '.', request);
-        request.throwIfAborted();
-      }
+      request.throwIfAborted();
       const { answer, clip } = video ? await produceVideo(job, {
-        agent, quality, reviewModel: config.reviewModel, onStage, progress: text => notice(tag + ' · ' + text, request),
+        agent, quality, reviewModel: config.reviewModel, onStage,
       }) : { answer: await agent(job) };
       request.throwIfAborted();
       const reply = task.mode !== 'story' && answer.length > 12000 ? answer.slice(0, 11990) + '…' : answer;
@@ -214,22 +215,24 @@ function createChat({ config, api, username, state, signal, chatId, scheduler, m
           } catch (error) {
             request.throwIfAborted();
             const reason = error.cause ? error.message : 'Không chạy được phép thử ngoại tuyến.';
-            log('VieNeu-TTS ' + reason);
-            return failure('Không tạo được lời bằng VieNeu-TTS. ' + reason + ' Trong thư mục server, chạy npm run setup:voice bằng tài khoản chạy bot.');
+            return failure('Giọng đọc chưa sẵn sàng.', 'VieNeu-TTS ' + reason + ' Chạy npm run setup:voice bằng tài khoản chạy bot.');
           }
-          return failure(videoProfile().voice.preset + ' đọc được trên máy chủ nhưng tác vụ ' + folder +
-            ' chưa thu được lời. Chạy npm run check:voice -- --sandbox trong thư mục server để kiểm tra quyền của Codex.');
+          return failure('Chưa thu được lời đọc.', videoProfile().voice.preset +
+            ' đọc được trên máy chủ. Chạy npm run check:voice -- --sandbox để kiểm tra quyền của Codex.');
         }
         if (reply === 'VOICE_UNSUPPORTED') {
-          return failure('Giọng hoặc ngôn ngữ bạn chọn chưa được hỗ trợ trên máy chủ. Chọn giọng phù hợp hoặc cài thêm bộ đọc cho ngôn ngữ đó.');
+          return failure('Giọng hoặc ngôn ngữ bạn chọn chưa được hỗ trợ.');
         }
         if (!clip) throw new Error('No reviewed film');
         stage = 'upload';
         onStage('gửi video', 'upload_video');
-        const sent = await send(() => api.sendVideo(chatId, clip, request, 'Video ' + tag), request);
+        const sent = await send(() => api.sendVideo(chatId, clip, request), request);
         if (Number.isSafeInteger(sent?.message_id)) task.messageIds = [sent.message_id];
         task.delivered = true;
-        request.throwIfAborted();
+        onStage('đã gửi video', null);
+        activity.messageSent();
+        // Keep the render summary for follow-up edits, never send it as a second message.
+        return reply;
       }
       stage = 'reply';
       onStage('gửi phản hồi', null);
@@ -238,26 +241,26 @@ function createChat({ config, api, username, state, signal, chatId, scheduler, m
       return reply;
     } catch (error) {
       if (signal.aborted || cancel.aborted) return;
-      log('Tác vụ gặp lỗi ở bước ' + stage + '.');
+      if (!video) log('Tác vụ gặp lỗi ở bước ' + stage + '.');
       if (deadline.aborted) return failure('Đã hết thời gian. Hãy thử lại với yêu cầu ngắn hơn.');
       if (stage === 'restore') return failure('Không mở được dự án gốc hoặc tệp quá lớn, thiếu hay không an toàn.');
       if (stage === 'image') return failure('Không tải hoặc xử lý được ảnh. ' + imageHint);
       if (stage === 'video' || (video && String(error.code).startsWith('VIDEO_'))) {
         const why = error.code === 'VIDEO_TOO_LARGE' ? 'Video vượt giới hạn 50 MB.' :
-          error.code === 'VIDEO_NARRATION' ? 'Chưa xác nhận được lời đọc. Kiểm tra narration.wav, tiếng trong MP4 và FFmpeg.' :
-          error.code === 'VIDEO_REVIEW' ? 'Chưa duyệt được hình. Kiểm tra model hỗ trợ ảnh qua /model hoặc VIDEO_REVIEW_MODEL.' :
-          error.code === 'VIDEO_ALIGNMENT' ? 'Chưa đối chiếu được nội dung. Kiểm tra model dựng có hỗ trợ đầu ra JSON.' :
-          error.code === 'VIDEO_SCRIPT' ? 'Thiếu lời đọc trong lines.txt hoặc tệp không hợp lệ. Kiểm tra UTF-8 và giới hạn 32 KiB.' :
-          error.code === 'VIDEO_QUALITY' ? 'Hình hoặc nội dung chưa đạt sau các lượt kiểm tra. Xem qa-*.json và ảnh trích trên máy chủ.' :
-          error.code === 'VIDEO_PLAN' ? 'Thiếu hồ sơ film.md để kiểm tra và dựng lại MP4.' :
-          'Chưa có MP4 H.264 hợp lệ. Kiểm tra FFprobe và môi trường dựng phim.';
-        return failure(why + ' Thư mục trên máy chủ là ' + folder + '.');
+          error.code === 'VIDEO_NARRATION' ? 'Chưa xác nhận được lời đọc.' :
+          error.code === 'VIDEO_REVIEW' ? 'Chưa duyệt được hình.' :
+          error.code === 'VIDEO_ALIGNMENT' ? 'Chưa đối chiếu được nội dung.' :
+          error.code === 'VIDEO_SCRIPT' ? 'Thiếu lời đọc hoặc lời đọc không hợp lệ.' :
+          error.code === 'VIDEO_QUALITY' ? 'Hình hoặc nội dung chưa đạt sau các lượt kiểm tra.' :
+          error.code === 'VIDEO_PLAN' ? 'Thiếu kế hoạch dựng phim.' :
+          'Chưa có MP4 hợp lệ.';
+        return failure(why, (error.code || 'VIDEO_FILE') + ' · ' + why);
       }
       if (stage === 'upload' || stage === 'reply') {
-        return failure('Chưa xác nhận gửi đủ kết quả.' + (video ? ' Kiểm tra ' + folder + '.' : ''));
+        return failure(video ? 'Chưa xác nhận gửi phim. Kiểm tra chat trước khi thử lại.' : 'Chưa xác nhận gửi đủ kết quả.');
       }
-      return failure('Codex chưa trả lời được. Hãy kiểm tra đăng nhập, model và kết nối trên máy chủ.' +
-        (hasImage ? ' Dùng /model để chọn model hỗ trợ hình ảnh.' : ''));
+      if (video) return failure('Chưa dựng được phim.');
+      return failure('Codex chưa trả lời được. Hãy kiểm tra đăng nhập, model và kết nối trên máy chủ.');
     } finally {
       if (hasImage && dir) await rm(join(dir, 'reference.png'), { force: true })
         .catch(() => log('Chưa xóa được ảnh tham chiếu của ' + folder + '.'));

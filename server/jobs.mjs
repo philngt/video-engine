@@ -132,12 +132,12 @@ export function jobQueues({ state, config, signal, perform, activity, fatal, per
     }
     data.nextId++;
     queue.push(task);
+    // Accepted video jobs have exactly one possible outgoing message, the approved MP4.
+    if (lane === 'video') return;
     const retry = original ? 'Chạy lại #' + original.id + ' với mã #' + task.id + '. ' : '';
-    if (task.waitFor) return retry + 'Video #' + task.id + ' chờ kịch bản #' + task.waitFor + ' · vị trí ' + queue.length + '.';
     if (busy(lane) >= slots[lane]) {
-      const waiting = lane === 'video' ? 'hàng video' : 'hàng chat và kịch bản';
       return retry + titles[task.mode] + ' #' + task.id + ' đang chờ ở vị trí ' + queue.length +
-        ' trong ' + waiting + '. Xem /queue.';
+        ' trong hàng chat và kịch bản. Xem /queue.';
     }
     return retry.trim() || undefined;
   }
@@ -196,17 +196,19 @@ export function jobQueues({ state, config, signal, perform, activity, fatal, per
 
   // Call only at startup, before any new worker is started.
   function recover() {
+    if (!data.interruptedLegacy && !data.running.length) return;
     const notes = [];
     if (data.interruptedLegacy) {
-      notes.push('Tác vụ cũ bị gián đoạn. Hãy gửi lại đề bài nếu vẫn cần.');
+      if (data.interruptedLegacy !== 'video') notes.push('Tác vụ cũ bị gián đoạn. Hãy gửi lại đề bài nếu vẫn cần.');
       delete data.interruptedLegacy;
     }
     for (const task of data.running.splice(0)) {
       archive(task, 'interrupted');
-      notes.push('#' + task.id + ' bị gián đoạn khi server dừng. ' +
-        (task.delivered ? 'Phim đã gửi.' : 'Kiểm tra kết quả trước khi dùng /retry ' + task.id + '.'));
+      if (task.mode !== 'video') {
+        notes.push('#' + task.id + ' bị gián đoạn khi server dừng. Kiểm tra kết quả trước khi dùng /retry ' + task.id + '.');
+      }
     }
-    if (notes.length) save();
+    save();
     return notes.join('\n');
   }
 
@@ -253,7 +255,8 @@ export function jobQueues({ state, config, signal, perform, activity, fatal, per
     }
     if (data.recent.length) lines.push('Gần đây');
     for (const job of data.recent) {
-      lines.push(title(job) + ' · ' + states[job.status] + (job.retriedAs ? ' → #' + job.retriedAs :
+      const reason = job.status === 'failed' && job.failure ? ' · ' + job.failure : '';
+      lines.push(title(job) + ' · ' + states[job.status] + reason + (job.retriedAs ? ' → #' + job.retriedAs :
         job.delivered && job.status !== 'done' ? ' · phim đã gửi' : retryable(job) ? ' · /retry ' + job.id : ''));
     }
     const retained = Object.keys(data.projects ?? {}).filter(id => !data.recent.some(task => task.id === Number(id)));

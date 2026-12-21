@@ -55,7 +55,7 @@ export function linkStory(data, video, lostStory = false) {
 // v1 persisted only the mode of the running task. Its input cannot be replayed.
 function migrate({ current, currentModel, queue, version, ...rest }) {
   const data = { ...fresh(), ...rest };
-  if (current) data.interruptedLegacy = true;
+  if (current) data.interruptedLegacy = current;
   for (const job of queue) {
     const lane = job.mode === 'video' ? 'video' : 'chat';
     const task = { ...job, id: data.nextId++ };

@@ -42,7 +42,7 @@ async function setup(t) {
   const controller = new AbortController();
   const job = { jobDir, model: 'artist', mode: 'video', signal: controller.signal,
     text: '--silent Phim bí mật', history: [{ user: 'bí mật' }] };
-  const args = { quality: qualityFromEnv({ VIDEO_MIN_SHORT_SIDE: '144' }), progress() {} };
+  const args = { quality: qualityFromEnv({ VIDEO_MIN_SHORT_SIDE: '144' }) };
   const good = movie('testsrc2=s=256x144:r=24:d=1');
   const output = async (phase, data = good) => {
     await writeFile(join(jobDir, 'film.md'), 'Action plan');
@@ -52,13 +52,12 @@ async function setup(t) {
   return { job, args, output, good, controller };
 }
 
-test('report live stages in order without sending extra progress notices', options, async t => {
+test('track live stages in order for on-demand status', options, async t => {
   const { job, args, output } = await setup(t);
-  const stages = [], notices = [];
+  const stages = [];
   await produceVideo(job, {
     ...args,
     onStage: label => stages.push(label),
-    progress: text => notices.push(text),
     agent: async ({ mode, phase }) => {
       const action = mode === 'alignment' ? 'đối chiếu nội dung ' : mode === 'review' ? 'duyệt hình ' : 'dựng ';
       assert.equal(stages.at(-1), action + (phase === 'draft' ? 'bản nháp' : 'bản cuối'));
@@ -70,7 +69,6 @@ test('report live stages in order without sending extra progress notices', optio
     'dựng bản nháp', 'kiểm tra kỹ thuật bản nháp', 'duyệt hình bản nháp', 'đối chiếu nội dung bản nháp',
     'dựng bản cuối', 'kiểm tra kỹ thuật bản cuối', 'duyệt hình bản cuối', 'đối chiếu nội dung bản cuối',
   ]);
-  assert.deepEqual(notices, ['Bản nháp đã qua kiểm tra. Đang dựng bản cuối.']);
 });
 
 test('a cancellation at the review boundary does not start another agent', options, async t => {

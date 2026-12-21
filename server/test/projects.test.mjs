@@ -275,10 +275,14 @@ test('Telegram full story, delivered video reply, fresh revision, new checks and
   const first = await run('/story First');
   assert.equal(first.projects[1].answer, story);
   assert.ok(first.projects[1].messageIds.length > 1);
+  const storyReplies = messages.length;
   await run('/video --silent', { from: { is_bot: true }, message_id: first.projects[1].messageIds[0] });
   assert.equal(uploads.length, 1, messages.join(' ').slice(-300));
   const edited = await run('/video --silent Thêm mưa', { from: { is_bot: true }, message_id: uploads[0], video: {} });
   assert.equal(uploads.length, 2, messages.join(' ').slice(-300));
+  assert.equal(messages.length, storyReplies);
+  assert.deepEqual(edited.projects[2].messageIds, [uploads[0]]);
+  assert.deepEqual(edited.projects[3].messageIds, [uploads[1]]);
   assert.equal(edited.projects[3].parentId, 2);
   assert.equal(edited.projects[3].storyId, 1);
   assert.equal(drafts.length, 2);

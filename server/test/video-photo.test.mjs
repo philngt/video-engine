@@ -9,7 +9,7 @@ import { createBot } from '../bot.mjs';
 import { openState } from '../state.mjs';
 import { createTelegram } from '../telegram.mjs';
 
-test('a private photo reaches the auto selector and renderer, with both blind reviews before a single upload',
+test('a private photo reaches the selector and renderer, then silent draft repair and review yield just one video',
   { skip: process.platform === 'win32', timeout: 30000 }, async t => {
     const encoders = spawnSync('ffmpeg', ['-encoders']).stdout?.toString();
     const fd = bin => spawnSync(bin, ['-protocols']).stdout?.toString().match(/^\s*fd\s*$/m);
@@ -31,7 +31,8 @@ const structured = args.includes('--output-schema');
 const selection = structured && args.includes('--image') && image.endsWith('.png');
 const review = structured && !selection && !comparison;
 const phase = selection ? 'profile' : comparison ? 'alignment' : review ? 'review' : JSON.parse(prompt.split('\\n').at(-1)).phase;
-appendFileSync(${JSON.stringify(tracePath)}, JSON.stringify({
+const trace = ${JSON.stringify(tracePath)};
+appendFileSync(trace, JSON.stringify({
   phase, args, prompt, cwd: process.cwd(), hasToken: 'TELEGRAM_BOT_TOKEN' in process.env,
   header: comparison ? null : readFileSync(image).subarray(0, 3).toString('hex'),
 }) + '\\n');
@@ -40,17 +41,28 @@ if (selection) {
   writeFileSync(output, JSON.stringify({ profile: 'editorial' }));
   process.exit(0);
 }
-if (comparison || review) {
+if (comparison) {
+  writeFileSync(output, ${JSON.stringify(alignment)});
+  process.exit(0);
+}
+if (review) {
   const data = JSON.parse(prompt.split('\\n').at(-1));
-  writeFileSync(output, comparison ? ${JSON.stringify(alignment)} : (${viewer.toString()})(data.metrics.times.length));
+  const response = JSON.parse((${viewer.toString()})(data.metrics.times.length));
+  const calls = readFileSync(trace, 'utf8').trim().split('\\n').map(line => JSON.parse(line));
+  if (calls.filter(c => c.phase === 'review').length === 1) {
+    response.verdict = 'repair';
+    response.issues = ['Dời ảnh tham chiếu sang phải.'];
+  }
+  writeFileSync(output, JSON.stringify(response));
   process.exit(0);
 }
 writeFileSync('lines.txt', 'Lời kể của phim.');
 const size = phase === 'draft' ? '480x270:r=12' : '1280x720:r=24';
+const x = phase === 'draft' && !JSON.parse(prompt.split('\\n').at(-1)).feedback ? 10 : 30;
 writeFileSync('film.md', 'Đặt ảnh tham chiếu trên nền chuyển động.');
 execFileSync('ffmpeg', ['-y','-v','error','-f','lavfi','-i','sine=frequency=305:r=48000:d=1','narration.wav']);
 execFileSync('ffmpeg', ['-y','-v','error','-f','lavfi','-i','testsrc2=s=' + size + ':d=1',
-  '-i',image,'-i','narration.wav','-filter_complex','[0:v][1:v]overlay=10:10','-t','1',
+  '-i',image,'-i','narration.wav','-filter_complex','[0:v][1:v]overlay=' + x + ':10','-t','1',
   '-c:v','libx264','-preset','ultrafast','-threads','1','-pix_fmt','yuv420p','-c:a','aac',phase + '.mp4']);
 writeFileSync(output, phase === 'draft' ? 'Đã dựng nháp' : 'Đã dựng xong');
 `, { mode: 0o700 });
@@ -74,7 +86,8 @@ writeFileSync(output, phase === 'draft' ? 'Đã dựng nháp' : 'Đã dựng xon
       if (url.endsWith('/sendVideo')) {
         const file = init.body.get('video');
         const calls = (await readFile(tracePath, 'utf8')).trim().split('\n').map(line => JSON.parse(line));
-        uploads.push([init.body.get('chat_id'), file.type, Buffer.from(await file.arrayBuffer()), calls.length]);
+        uploads.push([init.body.get('chat_id'), file.type, Buffer.from(await file.arrayBuffer()), calls.length,
+          init.body.get('caption')]);
         return ok({ message_id: 25 });
       }
       const body = JSON.parse(init.body);
@@ -105,20 +118,23 @@ writeFileSync(output, phase === 'draft' ? 'Đã dựng nháp' : 'Đã dựng xon
 
     assert.deepEqual(requests, [{ file_id: photo.file_id }]);
     assert.deepEqual(downloads, ['https://api.telegram.org/file/bot' + token + '/' + path]);
-    assert.equal(messages.at(-1), 'Đã dựng xong');
+    assert.deepEqual(messages, []);
     const jobs = (await readdir(dataDir)).filter(name => name.startsWith('film-'));
     assert.equal(jobs.length, 1);
     const dir = join(dataDir, jobs[0]);
     const trace = await readFile(tracePath, 'utf8');
     const calls = trace.trim().split('\n').map(line => JSON.parse(line));
-    assert.deepEqual(calls.map(c => c.phase), ['profile', 'draft', 'review', 'alignment', 'final', 'review', 'alignment']);
+    assert.deepEqual(calls.map(c => c.phase),
+      ['profile', 'draft', 'review', 'draft', 'review', 'alignment', 'final', 'review', 'alignment']);
+    assert.deepEqual(JSON.parse(calls[3].prompt.split('\n').at(-1)).feedback.issues, ['Dời ảnh tham chiếu sang phải.']);
     for (const value of [token, path, photo.file_id, photo.file_unique_id, 'api.telegram.org']) {
       assert.ok(!trace.includes(value));
     }
     const image = join(dir, 'reference.png');
     for (const { args, cwd, hasToken, header, phase, prompt } of calls) {
       assert.equal(hasToken, false);
-      assert.equal(args.filter(arg => arg === '--image').length, phase === 'final' || phase === 'alignment' ? 0 : 1);
+      const firstDraft = phase === 'draft' && !JSON.parse(prompt.split('\n').at(-1)).feedback;
+      assert.equal(args.filter(arg => arg === '--image').length, phase === 'profile' || phase === 'review' || firstDraft ? 1 : 0);
       const input = args[args.indexOf('--image') + 1];
       assert.ok(!args.includes('--model'));
       if (phase === 'profile') {
@@ -145,7 +161,7 @@ writeFileSync(output, phase === 'draft' ? 'Đã dựng nháp' : 'Đã dựng xon
       } else {
         assert.equal(cwd, dir);
         assert.ok(prompt.includes('"characterStyle":"editorial"'));
-        if (phase === 'draft') assert.equal(input, image);
+        if (firstDraft) assert.equal(input, image);
         assert.equal(header, '89504e');
         assert.equal(JSON.parse(prompt.split('\n').at(-1)).request, brief);
         assert.match(prompt, /IMAGE_UNSUPPORTED/);
@@ -153,5 +169,5 @@ writeFileSync(output, phase === 'draft' ? 'Đã dựng nháp' : 'Đã dựng xon
       }
     }
     await assert.rejects(lstat(image), { code: 'ENOENT' });
-    assert.deepEqual(uploads, [[String(owner), 'video/mp4', await readFile(join(dir, 'final.mp4')), 7]]);
+    assert.deepEqual(uploads, [[String(owner), 'video/mp4', await readFile(join(dir, 'final.mp4')), calls.length, null]]);
   });
