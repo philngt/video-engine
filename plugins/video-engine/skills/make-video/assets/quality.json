@@ -3,6 +3,6 @@
   "targetFps": 30,
   "minShortSide": 720,
   "minFps": 24,
-  "repairs": 1,
+  "repairs": 2,
   "timeoutMinutes": 90
 }

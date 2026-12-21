@@ -4,8 +4,9 @@
 
 - Với phim concept, tìm một tình huống nơi quyết định của nhân vật làm thay đổi kết quả. Nếu dùng ẩn dụ, ghi chi tiết nào tương ứng với cơ chế thật và giới hạn của phép so sánh.
 - Với phim hướng dẫn, lần theo mục tiêu, điều kiện ban đầu, thao tác và dấu hiệu quan sát được. Nếu người dùng yêu cầu bản ghi thật, cần có hình ghi thao tác. Ghi rõ phần nào chỉ là mô phỏng.
+- Với phim chữ, xác định nội dung cần đọc, thời gian đọc và chuyển động thể hiện nghĩa. Với phim trừu tượng hoặc thiên về cảm giác, viết nhịp biến đổi hình, màu, âm thanh và khoảng lặng. Chỉ dùng nhân vật hay cú chốt khi giúp đạt mục tiêu.
 - Với phim kể chuyện, chọn điểm nhìn và chuyển biến cảm xúc. Để hình ảnh gánh những chi tiết có thể thấy trực tiếp.
 
-**Đầu ra** là diễn biến và lời đọc tự nhiên theo từng nhịp. Dùng tên ngắn để liên kết lời với cảnh, căn cứ và yêu cầu sửa. Giữ đúng cách viết tên riêng trong hồ sơ, ghi cách phát âm riêng cho giọng máy khi cần. Một câu có thể đi qua nhiều cảnh. Hành động hoặc khoảng lặng cũng có thể đứng riêng.
+**Đầu ra** là diễn biến và lời đọc nếu có theo từng nhịp. Dùng tên ngắn để liên kết lời với cảnh, căn cứ và yêu cầu sửa. Giữ đúng cách viết tên riêng trong hồ sơ, ghi cách phát âm riêng cho giọng máy khi cần. Một câu có thể đi qua nhiều cảnh. Hành động hoặc khoảng lặng cũng có thể đứng riêng.
 
-**Tự kiểm tra** bằng cách đọc thành tiếng. Mỗi nhịp nên thay đổi thông tin, cảm xúc hoặc hành động. Bỏ lời thừa, kiểm tra tuyên bố về sản phẩm với nguồn, bảo đảm đoạn kết trả lời câu hỏi mở đầu. Lời đọc dự kiến chỉ dùng để ước lượng nhịp trước bản thu.
+**Tự kiểm tra** bằng cách đọc thành tiếng. Mỗi nhịp nên thay đổi thông tin, cảm xúc hoặc hành động. Bỏ lời thừa, kiểm tra tuyên bố về sản phẩm với nguồn, bảo đảm đoạn kết đạt chủ đích của phim. Lời đọc dự kiến chỉ dùng để ước lượng nhịp trước bản thu.

@@ -5,13 +5,21 @@ function requireReview(valid) {
   if (!valid) throw Object.assign(new Error('VIDEO_REVIEW'), { code: 'VIDEO_REVIEW' });
 }
 
-function parse(answer) {
+function parse(answer, duration) {
   let result;
   try { result = JSON.parse(answer); } catch { requireReview(false); }
   const { verdict, observation, issues } = result ?? {};
-  requireReview(['pass', 'repair'].includes(verdict) && note(observation, 600) &&
+  // Older clients omit inspectTimes. Never accept a pass that still asks
+  // for more evidence, or reviewer-supplied paths / commands as timestamps.
+  const { inspectTimes = [] } = result ?? {};
+  requireReview(['pass', 'repair', 'inspect'].includes(verdict) && note(observation, 600) &&
+    Array.isArray(inspectTimes) && inspectTimes.length <= 4 &&
+    (verdict === 'inspect') === (inspectTimes.length > 0) &&
+    new Set(inspectTimes).size === inspectTimes.length &&
+    inspectTimes.every(t => Number.isFinite(t) && t >= 0 && t < duration) &&
     Array.isArray(issues) && issues.length <= 5 && issues.every(s => note(s, 350)) &&
-    (verdict === 'pass') === (issues.length === 0) && Object.keys(result).length === 6);
+    (verdict === 'repair') === (issues.length > 0) &&
+    Object.keys(result).length === (Object.hasOwn(result, 'inspectTimes') ? 7 : 6));
   return result;
 }
 
@@ -19,13 +27,16 @@ function repair(result, message) {
   return { ...result, verdict: 'repair', issues: [message] };
 }
 
-export function parseReview(answer, metrics, still = false) {
-  const result = parse(answer);
+const sequence = new Set(['explainer', 'walkthrough', 'typography']);
+const composition = new Set(['atmosphere', 'abstract', 'typography']);
+
+export function parseReview(answer, metrics, still = false, format = 'other') {
+  const result = parse(answer, metrics.duration);
   const { evidence, staging } = result;
   const count = metrics.times.length;
-  requireReview(['action', 'panels', 'still', 'unclear'].includes(staging) &&
+  requireReview(['action', 'sequence', 'composition', 'panels', 'still', 'unclear'].includes(staging) &&
     ['solid', 'stick', 'no-human', 'unclear'].includes(result.characterForm) &&
-    Array.isArray(evidence) && evidence.length <= 8);
+    Array.isArray(evidence) && evidence.length <= 12);
   const frames = new Set();
   for (const item of evidence) {
     const { frame, visible } = item ?? {};
@@ -33,14 +44,22 @@ export function parseReview(answer, metrics, still = false) {
       !frames.has(frame) && note(visible, 300) && Object.keys(item).length === 2);
     frames.add(frame);
   }
-  if (result.verdict === 'repair') return result;
-  if (staging === 'unclear' || (!still && staging !== 'action')) {
+  if (result.verdict !== 'pass') return result;
+  const meaningful = staging === 'action' || (staging === 'sequence' && sequence.has(format)) ||
+    (staging === 'composition' && composition.has(format));
+  if (staging === 'unclear' || (!still && !meaningful)) {
+    if (still) return repair(result, 'Làm rõ chủ thể và bố cục theo yêu cầu về hình tĩnh.');
+    if (composition.has(format)) return repair(result, 'Làm rõ biến đổi hình, màu hoặc chữ theo nhịp và ý đồ thị giác của phim.');
+    if (sequence.has(format)) return repair(result, 'Cho thấy từng bước thay đổi trạng thái và kết quả người xem cần nhận ra.');
     return repair(result, 'Chưa thấy diễn biến rõ. Dàn lại hành động, phản ứng và hệ quả thay vì chỉ đổi nội dung bảng.');
   }
-  requireReview(frames.size > 0);
+  requireReview(frames.size > 0 && (metrics.focusFrames ?? []).every(n => frames.has(n)));
   if (!still) {
-    const bands = new Set([...frames].map(n => Math.floor((n - 1) * 3 / count)));
-    requireReview(bands.size === Math.min(3, count) &&
+    // Tiles cluster around short events, so split by presentation time.
+    const last = metrics.times.at(-1);
+    const band = t => last ? Math.min(2, Math.floor(t * 3 / last)) : 0;
+    const bands = new Set([...frames].map(n => band(metrics.times[n - 1])));
+    requireReview(bands.size === new Set(metrics.times.map(band)).size &&
       new Set(evidence.map(e => e.visible.trim())).size >= bands.size &&
       metrics.layoutFrames.every(n => frames.has(n)));
   }
@@ -64,12 +83,12 @@ export function checkCharacterStyle(result, { visual, profile, request }) {
 }
 
 export function parseAlignment(answer, comparison) {
-  const result = parse(answer);
+  const result = parse(answer, comparison.duration);
   const states = ['supported', 'missing', 'contradicted', 'unclear'];
   requireReview(states.includes(result.action) && states.includes(result.outcome) &&
     ['match', 'mismatch', 'requested-stick'].includes(result.style));
   if (result.verdict === 'pass' && (result.action !== 'supported' || result.outcome !== 'supported')) {
-    return repair(result, 'Đối chiếu lại vai trò và kết quả với lời kể. ' + result.observation.slice(0, 275));
+    return repair(result, 'Đối chiếu lại diễn biến hoặc bố cục và kết quả theo đề bài. ' + result.observation.slice(0, 275));
   }
   return checkCharacterStyle(result, comparison);
 }

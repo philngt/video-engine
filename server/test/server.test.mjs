@@ -45,12 +45,18 @@ import { execFileSync } from 'node:child_process';
 const args = process.argv.slice(2);
 if (args.join(' ') === 'login status') process.exit(0);
 const comparison = args.some(a => a.endsWith('alignment.schema.json'));
-const review = !comparison && args.includes('--output-schema');
+const selection = args.some(a => a.endsWith('profile.schema.json'));
+const review = !selection && !comparison && args.includes('--output-schema');
 if (args[args.indexOf('--model') + 1] !== (review ? 'first' : 'picked')) process.exit(3);
 const prompt = readFileSync(0, 'utf8');
+if (selection) {
+  if (!prompt.includes('paper-cutout')) process.exit(13);
+  writeFileSync(args[args.indexOf('-o') + 1], JSON.stringify({ profile: 'paper-cutout' }));
+  process.exit(0);
+}
 if (comparison) {
   if (!prompt.includes('"characterStyle":"paper-cutout"')) process.exit(10);
-  if (args.includes('--image') || prompt.includes('phim mưa') || !prompt.includes('theo kịch bản trên')) process.exit(9);
+  if (args.includes('--image') || !prompt.includes('Đã viết phim mưa') || !prompt.includes('theo kịch bản trên')) process.exit(9);
   writeFileSync(args[args.indexOf('-o') + 1], ${JSON.stringify(alignment)});
   process.exit(0);
 }
@@ -69,7 +75,7 @@ if (request.request === 'theo kịch bản trên') {
   const story = request.history.at(-1);
   if (!existsSync('make-video/SKILL.md') || !existsSync('make-video/assets/default-profile.json') ||
       !existsSync('make-video/assets/visual-profiles.json') ||
-      story?.user !== 'phim mưa, làm bằng tiếng Anh' || story.assistant !== 'Đã viết ' + story.user) process.exit(2);
+      story?.user !== 'phim mưa, làm bằng tiếng Anh' || story.assistant !== '[storyText]' || request.storyText !== 'Đã viết ' + story.user) process.exit(2);
   if (!prompt.includes('make-video/references/contracts/telegram-render.md') ||
       !prompt.includes('--voice Adam') || !prompt.includes('narration.wav')) process.exit(5);
   const draft = request.phase === 'draft';

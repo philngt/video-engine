@@ -1,5 +1,6 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { attachStory, projectRecord, validProjects } from './projects.mjs';
 
 export function conversation() {
   return { nextId: 1, history: [], queues: { chat: [], video: [] },
@@ -18,19 +19,36 @@ export function telegramId(value) {
 }
 
 function validConversation(data) {
-  return Number.isSafeInteger(data?.nextId) && data.nextId > 0 &&
+  return Number.isSafeInteger(data?.nextId) && data.nextId > 0 && validProjects(data) &&
     [data.queues?.chat, data.queues?.video, data.running, data.recent, data.history].every(Array.isArray);
 }
 
-// Only a film that explicitly references an unfinished script waits for it.
+// An implicit link is a convenience, never a reason to replace a supplied
+// script or treat a quoted example as an instruction. Explicit IDs bypass this.
+const quotations = /^\s*>[^\n]*|\x60{3}[\s\S]*?\x60{3}|\x60[^\x60]*\x60|“[^”]*”|‘[^’]*’|«[^»]*»|「[^」]*」|"(?:\\.|[^"\\])*"|(?<!\p{L})'[^'\n]*'(?!\p{L})/gmu;
+const supplied = /(?:kịch bản|nội dung|script|story)\s*(?:(?:này\s*)?:|(?:như )?sau(?: đây)?(?!\p{L})|(?:ở |bên )?dưới(?!\p{L})|below\b)|following (?:script|story)/iu;
+const linked = /kịch bản (?:trên|vừa|đó|này|trước|cũ|mới viết)(?!\p{L})|(?:theo|từ) kịch bản\s*$|nội dung (?:vừa|mới) (?:viết|soạn)|(?:above|previous|that|this|last) (?:script|story)\b|script above|what you just wrote/iu;
+const excluded = /(?:^|\s)(?:không|đừng|chớ|bỏ qua|loại bỏ|thay thế|khỏi|do not|don['’]t|ignore|without|skip|disregard|instead of)(?:\s|$)/iu;
+
+function refersToStory(text) {
+  const brief = text.normalize('NFC').replace(quotations, ' … ').replace(/[^\S\n]+/gu, ' ');
+  if (supplied.test(brief)) return false;
+  return brief.split(/[,.!?;\n]/u).some(clause => {
+    const match = linked.exec(clause);
+    if (!match) return false;
+    const before = clause.slice(0, match.index).replace(/không (?:lời|chữ|nhạc|giọng đọc)|without (?:narration|music)/giu, ' ');
+    return !excluded.test(before);
+  });
+}
+
 export function linkStory(data, video, lostStory = false) {
-  if (!/kịch bản (?:trên|vừa|đó|này)|(?:theo|từ) kịch bản|(?:above|previous|that|this) (?:script|story)|script above/iu.test(video.text)) return;
+  if (!refersToStory(video.text)) return;
   const story = [...data.running, ...data.queues.chat].findLast(job => job.mode === 'story');
   if (story) video.waitFor = story.id;
   else if (lostStory) video.missingStory = true;
-  else if (video.profile === 'auto' && data.lastStory) {
-    const previous = data.history.find(turn => turn.id === data.lastStory);
-    if (previous?.profile) video.storyProfile = previous.profile;
+  else if (data.lastStory) {
+    const previous = projectRecord(data, data.lastStory);
+    if (previous?.mode === 'story') attachStory(video, data.lastStory, previous);
   }
 }
 

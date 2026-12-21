@@ -370,3 +370,21 @@ test('queued images hold only an id; cancellation interrupts downloads and faile
   await bot.send('/new');
   assert.doesNotMatch(JSON.stringify(bot.state.data), /full/);
 });
+
+test('known text-only models stop before a photo download or an unsupported visual check', async t => {
+  const { boot, calls, messages, config } = await fixture(t);
+  config.video = true;
+  const bot = boot(async () => [{ id: 'writer', images: false }, { id: 'artist', images: true }]);
+  await bot.send('/model writer');
+  await bot.send('', { caption: '/video Film', photo: [{ file_id: 'ok' }] });
+  await bot.idle();
+  assert.match(messages.at(-1), /chỉ nhận văn bản/);
+  await bot.send('/video Film');
+  await bot.idle();
+  assert.match(messages.at(-1), /VIDEO_REVIEW_MODEL/);
+  assert.deepEqual(calls, []);
+  config.reviewModel = 'artist';
+  await bot.send('/video Film');
+  await bot.idle();
+  assert.equal(calls[0].mode, 'video');
+});

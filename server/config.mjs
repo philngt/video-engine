@@ -1,3 +1,4 @@
+import { runtimeFromEnv } from './runtime.mjs';
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
@@ -59,7 +60,7 @@ export function configFromEnv(env = process.env) {
   const dataDir = join(dir, token.split(':')[0] + '-' + owner);
   const voiceDir = video === 'true' ? voicePaths(undefined, env).root : undefined;
   return {
-    token, owner, bin, model, models, reviewModel, quality, dataDir, video: video === 'true', voiceDir,
+    token, owner, bin, model, models, reviewModel, quality, runtime: runtimeFromEnv(env), dataDir, video: video === 'true', voiceDir,
     videoWorkers: positiveLimit(env, 'VIDEO_WORKERS', 1, 4),
     videoQueueLimit: positiveLimit(env, 'VIDEO_QUEUE_LIMIT', 4, 50),
     chatQueueLimit: positiveLimit(env, 'CHAT_QUEUE_LIMIT', 4, 50),

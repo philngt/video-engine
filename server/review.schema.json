@@ -1,9 +1,9 @@
 {
   "type": "object",
   "properties": {
-    "verdict": { "type": "string", "enum": ["pass", "repair", "unavailable"] },
+    "verdict": { "type": "string", "enum": ["pass", "repair", "inspect", "unavailable"] },
     "observation": { "type": "string" },
-    "staging": { "type": "string", "enum": ["action", "panels", "still", "unclear"] },
+    "staging": { "type": "string", "enum": ["action", "sequence", "composition", "panels", "still", "unclear"] },
     "characterForm": { "type": "string", "enum": ["solid", "stick", "no-human", "unclear"] },
     "evidence": {
       "type": "array",
@@ -17,8 +17,9 @@
         "additionalProperties": false
       }
     },
+    "inspectTimes": { "type": "array", "items": { "type": "number" } },
     "issues": { "type": "array", "items": { "type": "string" } }
   },
-  "required": ["verdict", "observation", "staging", "characterForm", "evidence", "issues"],
+  "required": ["verdict", "observation", "staging", "characterForm", "evidence", "inspectTimes", "issues"],
   "additionalProperties": false
 }

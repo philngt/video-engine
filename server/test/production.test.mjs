@@ -173,7 +173,7 @@ for (const problem of ['malformed', 'abort', 'unavailable']) {
       if (problem === 'unavailable') throw new Error('private');
       return problem === 'malformed' ? 'PASS' : pass;
     } }), problem === 'abort' ? { name: 'AbortError' } : { code: 'VIDEO_REVIEW' });
-    assert.equal(calls, 2);
+    assert.equal(calls, problem === 'abort' ? 2 : 2 + args.quality.repairs);
   });
 }
 
@@ -242,6 +242,7 @@ test('even an approved draft cannot authorize a contradictory final or a malform
 
 test('narrated jobs cannot skip the actual script and never show it to the blind reviewer', options, async t => {
   const { job, args, output } = await setup(t);
+  args.quality.repairs = 1;
   job.text = 'Chuyển cốc.';
   const line = 'Một lời đọc riêng tư.';
   const calls = [];
@@ -326,4 +327,109 @@ test('character review respects object-only films and directly requested styles'
   assert.equal(check('stick', 'Dùng người que trong phim này.', 'requested-stick'), 'pass');
   assert.throws(() => check('solid', 'Suối', 'something-else'), { code: 'VIDEO_REVIEW' });
   assert.throws(() => parseReview(pass.replace('solid', 'unknown'), metrics), { code: 'VIDEO_REVIEW' });
+});
+
+test('moving typography or atmosphere uses its own rubric and still needs visible evidence', () => {
+  for (const [format, staging] of [['atmosphere', 'composition'], ['abstract', 'composition'],
+    ['typography', 'sequence'], ['explainer', 'sequence'], ['walkthrough', 'sequence']]) {
+    const result = { ...JSON.parse(pass), staging, inspectTimes: [] };
+    assert.equal(parseReview(JSON.stringify(result), metrics, false, format).verdict, 'pass');
+    assert.equal(parseReview(JSON.stringify(result), metrics, false, 'narrative').verdict, 'repair');
+    assert.equal(parseReview(JSON.stringify({ ...result, staging: 'still' }), metrics, false, format).verdict, 'repair');
+    assert.throws(() => parseReview(JSON.stringify({ ...result, evidence: [] }), metrics, false, format));
+  }
+});
+
+test('inspection requests accept only bounded in-range timestamps and cannot pass', () => {
+  for (const inspectTimes of [[], [1, 1], [-1], [4], [1, 2, 3, 3.5, 3.9], ['1'], ['read file']]) {
+    const request = { ...JSON.parse(pass), verdict: 'inspect', inspectTimes };
+    assert.throws(() => parseReview(JSON.stringify(request), { ...metrics, duration: 4 }));
+  }
+  assert.throws(() => parseReview(JSON.stringify({ ...JSON.parse(pass), inspectTimes: [1] }), { ...metrics, duration: 4 }));
+  assert.throws(() => parseReview(pass, { ...metrics, focusFrames: [5] }));
+});
+
+test('a transient reviewer and invalid comparison retry only their own call on the same snapshot', options, async t => {
+  const { job, args, output } = await setup(t);
+  args.quality.repairs = 2;
+  const modes = [];
+  let prior;
+  await produceVideo(job, { ...args, agent: async ({ mode, phase, sheet, retryHint }) => {
+    modes.push(mode);
+    if (mode === 'video') return output(phase);
+    if (mode === 'review') {
+      if (modes.length === 2) {
+        prior = sheet;
+        throw new Error('transient');
+      }
+      if (phase === 'draft') {
+        assert.equal(sheet, prior);
+        assert.ok(retryHint);
+      }
+      return pass;
+    }
+    if (modes.length === 4) return '{}';
+    return alignment;
+  } });
+  assert.deepEqual(modes, ['video', 'review', 'review', 'alignment', 'alignment', 'video', 'review', 'alignment']);
+});
+
+for (const requester of ['review', 'alignment']) {
+  test(requester + ' may request more samples without rewriting the movie or sharing the brief with the viewer', options, async t => {
+    const { job, args, output } = await setup(t);
+    job.direction = { format: 'narrative', brief: 'secret brief', effort: 'high' };
+    job.storyText = 'secret story';
+    job.previousBrief = 'secret previous brief';
+    job.referenceSummary = 'secret photo';
+    job.sources = 'secret sources';
+    job.runtime = { test: true };
+    job.history = [{ user: 'unrelated request' }];
+    const film = movie('testsrc2=s=256x144:r=24:d=3');
+    let asked = false, renders = 0;
+    const result = await produceVideo(job, { ...args, agent: async call => {
+      assert.equal(call.runtime, job.runtime);
+      assert.equal(call.effort, 'high');
+      if (call.mode === 'video') {
+        renders++;
+        await writeFile(join(job.jobDir, 'review-times.json'), '[1.25]');
+        return output(call.phase, film);
+      }
+      if (call.mode === 'review') {
+        assert.ok(!JSON.stringify({ ...call, sheet: null }).includes('secret'));
+        if (!asked) assert.ok(call.metrics.times.includes(1.25));
+      } else {
+        for (const key of ['storyText', 'referenceSummary', 'sources', 'previousBrief']) assert.equal(call.comparison[key], job[key]);
+        assert.equal(call.comparison.brief, job.direction.brief);
+        assert.ok(!JSON.stringify(call).includes('unrelated request'));
+      }
+      const answer = call.mode === 'review' ? pass : alignment;
+      if (!asked && call.mode === requester) {
+        asked = true;
+        return JSON.stringify({ ...JSON.parse(answer), verdict: 'inspect', inspectTimes: [0.5] });
+      }
+      if (call.mode === 'alignment') return answer;
+      const { focusFrames, times } = call.metrics;
+      if (asked && call.phase === 'draft') assert.deepEqual(focusFrames.map(n => times[n - 1]), [0.5]);
+      const frames = new Set([1, times.findIndex(time => time >= 1.45) + 1, times.length, ...focusFrames]);
+      return JSON.stringify({ ...JSON.parse(pass), evidence: [...frames].map(frame => ({ frame, visible: 'Cảnh ' + frame })) });
+    } });
+    assert.ok(result.clip);
+    assert.equal(renders, 2);
+    const log = JSON.parse(await readFile(join(job.jobDir, 'qa-draft-1.json')));
+    assert.equal(log.sheet, 'qa-draft-1-focus-1.jpg');
+    assert.ok(!JSON.stringify(log).includes('secret'));
+  });
+}
+
+test('repeated identical rejected output stops before consuming a long repair budget', options, async t => {
+  const { job, args, output } = await setup(t);
+  args.quality.repairs = 6;
+  let renders = 0;
+  await assert.rejects(produceVideo(job, { ...args, agent: async ({ mode, phase }) => {
+    if (mode === 'review') return repair;
+    renders++;
+    return output(phase);
+  } }), { code: 'VIDEO_QUALITY' });
+  assert.equal(renders, 2);
+  assert.match(await readFile(join(job.jobDir, 'qa-draft-2.json'), 'utf8'), /vẫn giống/);
 });

@@ -64,7 +64,7 @@ Bạn cũng có thể nhấn `/adduser` hoặc `/removeuser` trong menu rồi tr
 
 Từng người có lịch sử, model, mã việc, danh sách tác vụ và tín hiệu đang nhập riêng. `/queue`, `/retry`, `/cancel` và `/new` chỉ tác động lên phiên của người gửi. Mọi người dùng chung tài nguyên VPS và hạn mức của tài khoản Codex chạy bot. Chỉ cấp quyền `video` cho người bạn tin tưởng vì agent có thể chạy mã dựng phim trong sandbox. Thu hồi quyền không xóa tin nhắn đã gửi trên Telegram hay thư mục phim trên máy chủ.
 
-Khi nâng cấp từ các bản 0.6.x đến 0.8.x, giữ nguyên cấu hình và thư mục dữ liệu. Chờ tác vụ đang chạy hoàn tất rồi cập nhật một lần bằng tài khoản chạy dịch vụ mẫu.
+Khi nâng cấp từ các bản 0.6.x đến 0.9.x, giữ nguyên cấu hình và thư mục dữ liệu. Kiểm tra [quyền công cụ mới](#quyền-công-cụ-và-mức-suy-luận), nhất là với bot dùng chung. Chờ tác vụ đang chạy hoàn tất rồi cập nhật bằng tài khoản chạy dịch vụ mẫu.
 
 ```bash
 cd ~/video-engine
@@ -91,7 +91,7 @@ Lệnh trên chỉ gọi API menu, không lấy tin nhắn và không khởi ch�
 | Văn bản thông thường | Hỏi đáp, phát triển ý tưởng, sửa lời kể |
 | `/story Viết chuyện 45 giây về một robot đi câu` | Dùng các contract ngữ cảnh và kịch bản của Video Engine |
 | `/video Dựng theo kịch bản trên, giọng Adam` | Khi đã bật, tạo dự án riêng, chạy mã và gửi MP4 |
-| `/profile` | Xem chế độ hiện tại, chọn tự động hoặc một trong năm phong cách |
+| `/profile` | Xem chế độ hiện tại, chọn tự động, tự thiết kế hoặc một trong năm mẫu |
 | `/profile <mã>` hoặc `/profile default` | Đổi phong cách cho các yêu cầu mới hoặc khôi phục mặc định |
 | `/model` | Xem và chọn model bằng các nút Telegram |
 | `/model <mã>` hoặc `/model default` | Chọn bằng mã hoặc khôi phục mặc định |
@@ -134,6 +134,19 @@ CHAT_QUEUE_LIMIT=4
 
 Tăng số luồng dựng sẽ dùng thêm RAM, CPU, ổ đĩa và hạn mức Codex cùng lúc. Nên theo dõi tài nguyên của VPS khi tăng dần. Giữ một tiến trình đọc Telegram cho mỗi token.
 
+## Dựng tiếp và sửa một phim
+
+| Cách gửi | Kết quả |
+| --- | --- |
+| `/video --story 12` | Dựng từ toàn văn kịch bản số 12, kể cả khi đã ra khỏi sáu lượt gần nhất. Nếu đang viết, bot chờ kịch bản này. |
+| `/video --edit 15 Chỉ đổi màu áo và giữ lời đọc` | Tạo bản sửa từ phim số 15 đã giao. Mỗi lần sửa có mã mới. |
+| Trả lời một tin kịch bản của bot bằng `/video` | Chọn đúng kịch bản, kể cả khi được chia thành nhiều tin. |
+| Trả lời video của bot bằng `/video Thêm một khoảng lặng ở cuối` | Sửa phim được trả lời. Có thể kèm `--profile`, `--silent` hoặc `--still`. |
+
+Mã trong `/queue` thuộc về cuộc trò chuyện của bạn. Mã tường minh ưu tiên hơn tin trả lời. Dùng một trong hai cờ `--story` hoặc `--edit` ở đầu đề bài. Bot lưu thông tin liên kết trong `session.json`. Sau `/new` hoặc thu hồi quyền, không thể dùng lại liên kết cũ. Dữ liệu từ trước bản 0.10 chỉ khôi phục được khi còn bản ghi phù hợp.
+
+Bản sửa cần thư mục phim gốc còn trên máy và có `film.md`. Bot chép mã, tư liệu, bản thu vào thư mục mới trước khi dựng. Bot bỏ qua tệp ẩn, bộ công cụ, thư mục frame tạm, ảnh tham chiếu riêng, bản duyệt và MP4 đầu ra cũ. Tệp liên kết và tệp đặc biệt bị từ chối. Giới hạn mỗi lần sao chép là 1 GiB, 8.192 mục, sâu 12 cấp. Nếu cần đọc lại ảnh riêng, trả lời ảnh của bạn bằng `/video --edit 15 ...`. Mỗi bản sửa phải qua lại cả hai giai đoạn kiểm tra.
+
 ## Dựng phim từ ảnh
 
 Chọn model đọc được ảnh bằng `/model`. Bạn có thể dùng một trong ba cách sau khi đã bật dựng phim.
@@ -152,12 +165,13 @@ Bot giữ `file_id` trong hàng chờ, việc đang chạy và bản ghi còn c�
 
 ## Chọn phong cách
 
-Từ bản 0.9, cứ gửi `/story` hoặc `/video` kèm đề bài. Khi chưa có lựa chọn cố định, agent [tự chọn phong cách](../plugins/video-engine/skills/make-video/references/contracts/profile-selection.md) từ nội dung, mục đích kể chuyện, ngữ cảnh liên quan và ảnh gửi kèm. Ví dụ, cùng chủ đề AI, một bản tin phân tích có thể hợp `editorial`, còn một giai thoại hài có thể hợp `storytime`.
+Từ bản 0.10, cứ gửi `/story` hoặc `/video` kèm đề bài. Khi chưa có lựa chọn cố định, agent [tự chọn phong cách](../plugins/video-engine/skills/make-video/references/contracts/profile-selection.md) từ nội dung, mục đích kể chuyện, ngữ cảnh liên quan và ảnh gửi kèm. Ví dụ, cùng chủ đề AI, một bản tin phân tích có thể hợp `editorial`, còn một giai thoại hài có thể hợp `storytime`.
 
 Nhắn `/profile` trong chat riêng rồi chạm vào một nút. Bot lưu lựa chọn theo từng người, độc lập với `/model`. Mọi thành viên được viết kịch bản đều có thể chọn phong cách. Quyền dựng phim vẫn do chủ bot quản lý.
 
 | Chọn bằng lệnh | Gợi ý sử dụng |
 | --- | --- |
+| `/profile custom` | Agent tự thiết kế theo mục tiêu hoặc kết hợp nhiều phong cách. |
 | `/profile auto` | **Mặc định.** Agent chọn lại cho mỗi đề bài. `/profile default` cũng khôi phục chế độ này. |
 | `/profile slice-of-life` | Hoạt hình đời thường, nhân vật đúng tuổi, diễn xuất tự nhiên, hợp chuyện công sở và hài tỉnh bơ. |
 | `/profile editorial` | Minh họa báo chí, mảng hình và màu nhấn để kể chuyện công nghệ, kinh tế, tin tức. |
@@ -166,11 +180,11 @@ Nhắn `/profile` trong chat riêng rồi chạm vào một nút. Bot lưu lựa
 | `/profile cinematic` | Ánh sáng điện ảnh, dàn lớp có chiều sâu, nhịp chậm cho câu chuyện cảm xúc hoặc lịch sử. |
 
 - `/status` và `/help` hiển thị chế độ hiện tại. Lựa chọn cố định từ bản 0.8 được giữ nguyên, kể cả `/profile slice-of-life`. Để chuyển sang tự động, nhắn `/profile auto`. Bot giữ tùy chọn qua `/new` và khi khởi động lại. Thu hồi quyền xóa tùy chọn của thành viên đó.
-- Chế độ được lưu lúc xếp hàng. `--profile` riêng cho tác vụ ưu tiên hơn lựa chọn của phiên. Ví dụ, khi đã cố định `cinematic`, gửi `/video --profile auto Chuyện Tính nhờ AI đoán vé số` để agent chọn riêng cho phim đó. Các phong cách cố định bỏ qua lượt tự chọn.
-- Trong `auto`, model của tác vụ dùng một lượt Codex riêng ở chế độ chỉ đọc sau khi ảnh và kịch bản cần thiết đã sẵn sàng. Khi nối tiếp kịch bản, agent nhận cả mã phong cách của kịch bản nếu có và ưu tiên giữ mã ấy khi đề bài không yêu cầu đổi. Nếu lượt chọn lỗi, quá 45 giây hoặc trả mã không hợp lệ, bot dùng phong cách kịch bản đã liên kết hoặc `slice-of-life`. Nhắn tin thường không tốn lượt chọn.
+- Chế độ được lưu lúc xếp hàng. `--profile` riêng cho tác vụ ưu tiên hơn lựa chọn của phiên. Ví dụ, khi đã cố định `cinematic`, gửi `/video --profile auto Chuyện Tính nhờ AI đoán vé số` để agent chọn riêng cho phim đó. Với mã cố định, agent giữ mã và vẫn lập phương án về cách kể, hình ảnh, nhịp, lời, công cụ và tiêu chí duyệt.
+- Mỗi kịch bản hoặc phim mới dùng một lượt Codex riêng ở chế độ chỉ đọc sau khi ảnh và kịch bản cần thiết đã sẵn sàng. Khi nối tiếp kịch bản, agent nhận cả mã phong cách của kịch bản nếu có và ưu tiên giữ mã ấy khi đề bài không yêu cầu đổi. Nếu lượt chọn lỗi, quá 60 giây cho kịch bản hoặc 120 giây cho phim hoặc trả mã không hợp lệ, bot giữ lựa chọn cố định, dùng phong cách đã liên kết hoặc dự phòng bằng `slice-of-life`. Nhắn tin thường không tốn lượt chọn.
 - Khi chưa quyết định, `/queue` hiển thị `auto`. Sau đó bot lưu mã cụ thể cho tác vụ, hiển thị trong `/queue` và thông báo bắt đầu dựng phim. Các lượt sửa, duyệt và `/retry` giữ nguyên mã đã chốt. Nếu tác vụ bị hủy trước khi có kết quả chọn, khi thử lại bot sẽ chọn lại. Trường `profile` trong `qa-*.json` ghi mã của lượt duyệt.
 - Để đổi riêng một lần, thêm `--profile <mã>` ở đầu đề bài hoặc trong chú thích ảnh. Dùng được cùng `--silent` và `--still` của `/video`. Nếu gửi riêng `/video --profile cinematic`, hãy trả lời câu hỏi của bot bằng đề bài hoặc một ảnh. Đề bài mới vẫn ưu tiên chỉ dẫn cụ thể của người gửi.
-- Các phong cách cùng dùng 2.5D, ít chữ, cà khịa nhẹ khi phù hợp, giọng Adam và ngôn ngữ đang chat. File [visual-profiles.json](../plugins/video-engine/skills/make-video/assets/visual-profiles.json) định nghĩa tạo hình, mỹ thuật, diễn xuất, góc máy và cách kiểm tra. Agent tự viết mã theo từng đề bài.
+- Agent chọn cách dựng 2D, 2.5D, 3D hoặc kết hợp theo cảnh. Có thể dùng typography, mô phỏng, phim thiên về không khí hoặc trừu tượng. Mặc định dự phòng là 2.5D, giọng Adam và ngôn ngữ đang chat. File [visual-profiles.json](../plugins/video-engine/skills/make-video/assets/visual-profiles.json) định nghĩa tạo hình, mỹ thuật, diễn xuất, góc máy và cách kiểm tra. Agent tự viết mã theo từng đề bài.
 
 Ví dụ chọn minh họa báo chí cho kịch bản và dùng giấy cắt cho một phim. Lần sau vẫn dùng minh họa báo chí.
 
@@ -186,9 +200,28 @@ Ví dụ chọn minh họa báo chí cho kịch bản và dùng giấy cắt cho
 
 - `/video Dựng chuyện này` dùng Adam và tiếng Việt khi bạn đang chat tiếng Việt.
 - `/video Dựa vào ảnh, kể bằng tiếng Anh` yêu cầu lời kể tiếng Anh cho phim này. Bạn cũng có thể nhắn `/story Kể chuyện này bằng tiếng Anh` rồi `/video Dựng theo kịch bản trên`. Bot gửi tối đa sáu lượt hội thoại cho agent. Dùng `/new` để bắt đầu lại.
-- `/video --silent Một chiếc lá rơi` bỏ lời đọc cho đúng một phim. Cũng nhận phần kết `, không cần giọng đọc`. Nếu muốn tắt cả nhạc và hiệu ứng, ghi thêm yêu cầu đó.
+- `/video --silent Một chiếc lá rơi` bỏ lời đọc cho đúng một phim. Có thể diễn đạt tự nhiên, chẳng hạn “Không chữ, không lời, có tiếng động”. Các cờ đầu đề bài được ưu tiên. Nếu muốn tắt cả nhạc và hiệu ứng, ghi thêm yêu cầu đó.
 
 Bản VieNeu đi kèm dùng Adam cho tiếng Việt và tiếng Anh. Nếu giọng chưa sẵn sàng hoặc ngôn ngữ yêu cầu chưa được bộ đọc hỗ trợ, bot báo lỗi để bạn xử lý. Xem ngôn ngữ và giọng agent đã chọn trong `film.md`.
+
+## Quyền công cụ và mức suy luận
+
+Các biến trong [mẫu .env](.env.example) do người vận hành đặt. Khởi động lại bot sau khi thay đổi. Các lượt bổ sung dùng hạn mức tài khoản đang đăng nhập Codex. Người được cấp quyền viết kịch bản cũng có thể dùng tra cứu và tư vấn. Tạo ảnh và chạy mã dựng chỉ dành cho tác vụ video được phép.
+
+| Biến | Mặc định | Tác dụng |
+| --- | --- | --- |
+| `VIDEO_RESEARCH` | `links` | Đọc tối đa ba URL HTTPS công khai trong đề bài. `web` thêm tìm kiếm bằng từ khóa công khai do agent đề xuất. `off` tắt tra cứu mới. |
+| `VIDEO_IMAGE_GENERATION` | `true` | Khi cần, dùng một phiên tạo ảnh riêng cho tối đa bốn mô tả. |
+| `VIDEO_SPECIALISTS` | `true` | Cho phép tối đa ba lượt tư vấn độc lập chạy song song theo phân công của model. |
+| `VIDEO_MULTI_AGENT` | `true` | Agent dựng có thể giao việc trong sandbox, tối đa ba agent con đồng thời và một cấp. |
+| `VIDEO_REASONING_EFFORT` | `auto` | Chọn mức suy luận theo kế hoạch của phim. |
+| `VIDEO_REVIEW_EFFORT` | `auto` | Chính sách riêng cho duyệt hình và đối chiếu nội dung. |
+
+Cả hai mức suy luận nhận `auto`, `default` (để CLI chọn), `low`, `medium`, `high` hoặc `xhigh`. Khi có dữ liệu model từ `/model`, server dùng mức được hỗ trợ gần nhất không vượt yêu cầu. Với `auto` và thiếu thông tin, đề xuất `xhigh` được hạ xuống `high`. Nếu chưa có đề xuất, CLI quyết định. Khi bot biết model không nhận ảnh, bot báo trước bước xử lý ảnh hoặc dựng video. Với cấu hình danh sách cố định, hãy chọn model có khả năng tương ứng.
+
+**Nguồn công khai.** Với GitHub, server gọi API công khai không kèm token, đọc README hoặc tệp văn bản theo đường dẫn `blob` và ghi lại mã commit khi đọc thành công. Hỗ trợ mốc như `#L8-L20`. Với trang khác, phiên chỉ đọc riêng dùng công cụ tìm kiếm của Codex. Bot bỏ tham số theo dõi, bỏ qua liên kết có tham số khác và một số địa chỉ riêng tư. Tránh gửi liên kết bí mật. Chỉ bật `web` cho dữ liệu có thể tra cứu công khai. Kết quả được rút gọn và có thể thiếu, hãy kiểm tra nguồn ghi trong hồ sơ phim.
+
+**Ảnh và chuyên gia.** Phiên tạo ảnh chỉ nhận mô tả đã chọn. Bot đọc PNG hoặc JPEG theo mã phiên từ CLI, kiểm tra và mã hóa lại ảnh trong thư mục `assets-*` của phim. Bản gốc có thể còn tại `$CODEX_HOME/generated_images/`. Nếu công cụ, hạn mức hay kết quả không phù hợp, agent có thể tự vẽ bằng mã. Mỗi chuyên gia nhận nhiệm vụ, tóm tắt, phong cách và nguồn liên quan. Phiên tư vấn không được chạy mã hay phê duyệt phim. Môi trường dựng vẫn tắt mạng, ứng dụng kết nối và quyền điều khiển trình duyệt cá nhân. Cài trước công cụ cần thiết như Blender nếu muốn sử dụng.
 
 ## Chọn model
 
@@ -244,22 +277,22 @@ Ví dụ thử trong Telegram
 ## Duyệt hình và sửa cảnh
 
 1. Agent chốt vai trò, hành động và kết quả trong `film.md`. Với phim có lời, giữ lời đọc thực tế trong `lines.txt` UTF-8 tối đa 32 KiB, mỗi câu một dòng. Tạo mã và `draft.mp4` cho toàn bộ phim. Bản nháp có thể chưa ghép tiếng.
-2. Server giải mã, đo khổ hình, fps, độ tĩnh và trích tối đa 24 ô theo thời gian. Hình đen ở mọi mẫu hoặc hoàn toàn tĩnh sẽ bị trả lại. Dùng `--still` ở đầu đề bài khi chủ ý giữ ảnh tĩnh, có thể kết hợp `--silent`. Hình đen vẫn bị chặn.
-3. Phiên đọc hình độc lập chỉ nhận bảng ảnh và số đo. Phiên này không thấy đề bài, kịch bản, ảnh nguồn hay hội thoại riêng. Những chi tiết trong khung hình vẫn hiển thị cho model duyệt. Phim chuyển động phải có bằng chứng từ cả đầu, giữa, cuối và các ô được chỉ định trong đoạn lặp. Nếu chỉ đổi bảng bên cạnh nhân vật, bot yêu cầu dàn lại. Trường `characterForm` mô tả tạo hình người nhìn thấy trên bảng ảnh.
-4. Khi hình đạt, một phiên **chỉ nhận văn bản** dùng model dựng để so sánh nhận xét trên với đề bài hiện tại và `lines.txt`. Không gửi lịch sử, ảnh, mã hoặc đường dẫn dự án vào phiên này. Kiểm tra ai thực hiện hành động và ai nhận kết quả. Thiếu hoặc đảo vai sẽ trả về lượt sửa. Bot đối chiếu các chi tiết quan sát được với phong cách đã chọn cho tác vụ. Hình người que, kể cả nhân vật mặc áo nhưng tay chân là nét đơn, cần sửa trừ khi người gửi trực tiếp chọn kiểu đó cho phim này. Ảnh tư liệu hoặc nội dung cũ không tự thay đổi mặc định. Phim không có người và cảnh cận mặt không cần thêm toàn thân. Phim không lời dùng đề bài làm căn cứ. Nếu cả hai nguồn đều trống, bỏ qua đối chiếu. Với đề nối tiếp hoặc chỉ có ảnh, phép so sánh bị giới hạn bởi những gì có trong lời và đề bài hiện tại.
-5. Agent dùng lại mã và bản thu, sửa theo mốc rồi xuất `final.mp4`. Bot kiểm tra tỷ lệ và thời lượng so với nháp, kiểm tra luồng tiếng rồi lặp lại các bước duyệt. Chỉ gửi đúng bản đã kiểm tra. Bảng ảnh có thể bỏ lỡ cử động ngắn. Server so khớp `narration.wav` với bản trộn. Chưa có bước nhận dạng tiếng nói để kiểm chứng từng chữ trong `lines.txt`. Khi một phiên duyệt không đọc được đầu vào hoặc trả sai cấu trúc, bot dừng trước khi gửi phim.
+2. Server giải mã, đo khổ hình, fps, độ tĩnh và trích tối đa 24 ô trên mỗi bảng. Tám vị trí bao quát phim dài, các ô còn lại ưu tiên biến đổi hình ảnh và tối đa 12 mốc giây gợi ý trong `review-times.json`. Hình đen ở mọi mẫu hoặc hoàn toàn tĩnh sẽ bị trả lại. Dùng `--still` ở đầu đề bài khi chủ ý giữ ảnh tĩnh, có thể kết hợp `--silent`. Hình đen vẫn bị chặn.
+3. Phiên đọc hình độc lập nhận bảng ảnh, số đo và loại phim để chọn tiêu chí. Phiên này không thấy đề bài, kịch bản, ảnh nguồn hay hội thoại riêng. Những chi tiết trong khung hình vẫn hiển thị cho model duyệt. Phim chuyển động phải có bằng chứng từ cả đầu, giữa, cuối và các ô được chỉ định trong đoạn lặp. Nếu chỉ đổi bảng bên cạnh nhân vật, bot yêu cầu dàn lại. Trường `characterForm` mô tả tạo hình người nhìn thấy trên bảng ảnh.
+4. Khi hình đạt, phiên đối chiếu văn bản nhận nhận xét cùng đề bài, tóm tắt mục tiêu, tạo hình, lời đọc, kịch bản liên kết, nguồn và mô tả ảnh liên quan nếu có. Bot đối chiếu đúng diễn biến với phim truyện, thứ tự thao tác với phim hướng dẫn, khả năng đọc với typography và nhịp hoặc biến đổi hình với phim trừu tượng. Cả hai phiên đều có thể yêu cầu xem thêm tối đa bốn mốc mỗi lượt. Bot trích khung lân cận trên cùng bản MP4 và duyệt lại trước khi quyết định có cần dựng lại.
+5. Agent dùng lại mã và bản thu, sửa theo mốc rồi xuất `final.mp4`. Bot kiểm tra tỷ lệ và thời lượng so với nháp, kiểm tra luồng tiếng rồi lặp lại các bước duyệt. Chỉ gửi đúng bản đã kiểm tra. Bảng ảnh có thể bỏ lỡ cử động ngắn. Server so khớp `narration.wav` với bản trộn. Chưa có bước nhận dạng tiếng nói để kiểm chứng từng chữ trong `lines.txt`. Nếu phiên duyệt trả lời sai cấu trúc hoặc thiếu chứng cứ, bot thử lại trong giới hạn. Hết lượt mà chưa xác minh được thì bot dừng trước khi gửi phim.
 
 Mặc định dùng model đang chọn trong phiên riêng cho mỗi lần duyệt. Với model dựng yếu về hình ảnh, đặt `VIDEO_REVIEW_MODEL` thành mã model đọc được ảnh và hỗ trợ đầu ra JSON trong tài khoản. Nếu có `CODEX_MODELS`, mã này phải nằm trong danh sách đó. Chạy `npm run check:video -- --review` để gọi thử đúng một phiên bằng ảnh mẫu tổng hợp, có dùng hạn mức Codex. Phép thử dùng cấu hình trong môi trường, không đọc lựa chọn lưu qua `/model`. Bỏ `--review` để kiểm tra ngoại tuyến.
 
 | Tuỳ chọn trong `.env` | Mặc định | Ý nghĩa |
 | --- | --- | --- |
 | `VIDEO_REVIEW_MODEL` | Trống | Dùng model dựng trong một phiên riêng |
-| `VIDEO_REPAIRS` | 1 | Từ 0 đến 3 lần sửa cho mỗi giai đoạn nháp và cuối |
+| `VIDEO_REPAIRS` | 2 | Từ 0 đến 6 lần sửa mỗi giai đoạn. Có thêm cùng số lượt để thử lại bước duyệt hoặc trích thêm hình. |
 | `VIDEO_TIMEOUT_MINUTES` | 90 | Từ 5 đến 360 phút cho cả phim, kể cả các lượt sửa |
 | `VIDEO_MIN_SHORT_SIDE` | 720 | Từ 144 đến 2160 px cho cạnh ngắn nhất |
 | `VIDEO_MIN_FPS` | 24 | Từ 1 đến 60 fps |
 
-Mục tiêu mặc định là 1080p30, áp dụng cả khổ dọc. Sàn bản nháp là 270 px và 8 fps hoặc thấp hơn nếu đã đặt sàn bản cuối thấp hơn. Dựng và duyệt phim có lời cần sáu lượt Codex nếu đạt ngay, tối đa mười hai lượt với mức sửa mặc định. Tính thêm một lượt khi tự chọn phong cách, tổng cộng là bảy đến mười ba lượt cho phim có lời qua cả hai giai đoạn. Lỗi kỹ thuật được trả về thẳng cho agent dựng.
+Mục tiêu mặc định là 1080p30, áp dụng cả khổ dọc. Sàn bản nháp là 270 px và 8 fps hoặc thấp hơn nếu đã đặt sàn bản cuối thấp hơn. Phim có lời đạt ngay thường cần bảy lượt Codex gồm một lượt lập phương án và hai lượt dựng, mỗi lượt dựng có hai bước duyệt. Tra cứu web, chuyên gia, tạo ảnh, agent con, duyệt bổ sung hoặc sửa sẽ dùng thêm hạn mức. Nếu bản sửa bị trả lại liên tiếp với cùng MP4, lời đọc và mốc kiểm tra, bot dừng vòng sửa lặp.
 
 Trong thư mục phim, xem `qa-draft-1.json`, `qa-final-1.json` và các lượt tiếp theo để biết số đo, nhận xét và lỗi. Có bảng ảnh JPG khi giải mã thành công. Khi sửa, bản MP4 bị trả lại gần nhất nằm ở `previous-draft.mp4` hoặc `previous-final.mp4`. Các tệp này có thể chứa thông tin riêng tư. Lệnh `/cancel` dừng cả công việc đang chạy và các việc đang chờ.
 
@@ -296,9 +329,9 @@ Bot chỉ gửi tệp thường `final.mp4` có video H.264, tối đa 50.000.00
 
 ## Dữ liệu và vận hành
 
-- `CODEX_BIN` có thể là đường dẫn tuyệt đối đến CLI, mặc định dùng [CLI riêng đã xác minh](#sửa-lỗi-khởi-chạy-codex) nếu có, sau đó mới tìm qua PATH. Để tạo câu trả lời, server chạy `codex exec --ephemeral --ignore-user-config`, tắt việc tự đọc AGENTS.md trong thư mục tạm, không bật MCP từ cấu hình cá nhân, chỉ nhận câu trả lời cuối qua `-o`. Token bot không được truyền trong môi trường con.
-- `BOT_DATA_DIR` mặc định là `~/.local/state/video-engine`. Mỗi cặp bot và chủ có thư mục riêng. `session.json` lưu dạng văn bản danh sách thành viên, mức quyền và mốc cập nhật chung. Mỗi phiên giữ mã model và phong cách đã chọn, sáu lượt hoàn tất gần nhất theo thứ tự yêu cầu, thông tin hàng chờ, ngữ cảnh của tác vụ và dữ liệu cần cho thử lại. Người quản trị máy chủ có thể đọc dữ liệu này. Giữ thư mục và các bản sao lưu ở chế độ riêng tư. Dữ liệu phim được giữ tới khi chủ máy dọn thủ công. `/new` không xóa phim hay tin đã gửi trên Telegram.
-- Mặc định chạy một việc văn bản và một phim đồng thời, mỗi hàng chờ thêm tối đa bốn việc. Hết hạn sau 3 phút cho văn bản hoặc mặc định 90 phút cho video. Sau khi khởi động lại, bot tiếp tục việc đang chờ, báo việc đã chạy bị gián đoạn và tránh tự chạy lại việc đó. Nếu mất mạng đúng lúc gửi, bot có thể không xác nhận được kết quả. Giới hạn câu trả lời là 12.000 ký tự, chia nhỏ khi cần.
+- `CODEX_BIN` có thể là đường dẫn tuyệt đối đến CLI, mặc định dùng [CLI riêng đã xác minh](#sửa-lỗi-khởi-chạy-codex) nếu có, sau đó mới tìm qua PATH. Để tạo câu trả lời, server chạy `codex exec --ephemeral --ignore-user-config`, tắt việc tự đọc AGENTS.md trong thư mục tạm, không bật MCP từ cấu hình cá nhân, nhận câu trả lời cuối qua `-o` và riêng bước tạo ảnh đọc thêm mã phiên từ sự kiện CLI. Token bot không được truyền trong môi trường con.
+- `BOT_DATA_DIR` mặc định là `~/.local/state/video-engine`. Mỗi cặp bot và chủ có thư mục riêng. `session.json` lưu dạng văn bản danh sách thành viên, mức quyền và mốc cập nhật chung. Mỗi phiên giữ mã model và phong cách đã chọn, sáu lượt hoàn tất gần nhất theo thứ tự yêu cầu, toàn văn các kịch bản, phương án và liên kết dự án, thông tin hàng chờ, ngữ cảnh của tác vụ và dữ liệu cần cho thử lại. Người quản trị máy chủ có thể đọc dữ liệu này. Giữ thư mục và các bản sao lưu ở chế độ riêng tư. Dữ liệu phim được giữ tới khi chủ máy dọn thủ công. `/new` không xóa phim hay tin đã gửi trên Telegram.
+- Mặc định chạy một việc văn bản và một phim đồng thời, mỗi hàng chờ thêm tối đa bốn việc. Hết hạn sau 3 phút cho chat, 6 phút cho kịch bản hoặc mặc định 90 phút cho video. Sau khi khởi động lại, bot tiếp tục việc đang chờ, báo việc đã chạy bị gián đoạn và tránh tự chạy lại việc đó. Nếu mất mạng đúng lúc gửi, bot có thể không xác nhận được kết quả. Chat và ghi chú sau phim giới hạn 12.000 ký tự. Bot chia kịch bản dài thành nhiều tin, giữ nguyên nội dung đến giới hạn phản hồi CLI 128 KiB. Ngữ cảnh phụ có thể được rút gọn.
 - Để chạy nền bằng systemd của người dùng, đặt repo ở `~/video-engine` hoặc sửa `WorkingDirectory` trong [video-engine-bot.service](video-engine-bot.service). Kiểm tra PATH của Node và Codex, dừng bản đang chạy ở terminal rồi thực hiện các lệnh sau từ thư mục `server`.
 
 ```bash

@@ -48,10 +48,14 @@ test('automatic selection uses a read-only job, a catalog-derived schema and the
   assert.deepEqual(data.history, options.history);
   assert.equal(data.fallbackStyle, 'slice-of-life');
   assert.deepEqual(schema.properties.profile.enum, Object.keys(data.choices));
-  assert.equal(schema.properties.profile.enum.length, 5);
+  assert.equal(schema.properties.profile.enum.length, 6);
   assert.ok(!schema.properties.profile.enum.includes('auto'));
   assert.equal(schema.additionalProperties, false);
-  assert.deepEqual(schema.required, ['profile']);
+  assert.deepEqual(schema.required, Object.keys(schema.properties));
+  assert.ok(schema.properties.profile.enum.includes('custom'));
+  for (const key of ['artDirection', 'style', 'motion', 'narration', 'brief', 'format', 'research', 'assets', 'specialists', 'effort']) {
+    assert.ok(schema.required.includes(key));
+  }
   assert.equal(args[args.indexOf('--model') + 1], options.model);
   assert.equal(args[args.indexOf('--sandbox') + 1], 'read-only');
   assert.notEqual(args[args.indexOf('-C') + 1], options.jobDir);
@@ -147,4 +151,44 @@ test('aborting an active request stops the executable', { ...posix, timeout: 800
   await rejected;
   const { pid } = await readTrace();
   await t.waitFor(() => assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' }));
+});
+
+test('online research, visual assets and local delegation never share privileges', posix, async t => {
+  const { options, readTrace } = await fixture(t);
+  const runtime = { research: 'links', multiAgent: true, imageGeneration: true, specialists: true,
+    effort: 'auto', reviewEffort: 'low' };
+  const opts = { ...options, runtime, effort: 'high', text: '{"urls":[]}' };
+  for (const mode of ['research', 'assets', 'specialist', 'review', 'video']) {
+    await runAgent({ ...opts, mode, sheet: Buffer.from('image') });
+    const { args, input, leaked } = await readTrace();
+    assert.deepEqual(leaked, []);
+    assert.equal(args.includes('web_search="live"'), mode === 'research');
+    assert.equal(args.includes('agents.enabled=true'), mode === 'video');
+    assert.equal(args[args.indexOf('image_generation') - 1], mode === 'assets' ? '--enable' : '--disable');
+    if (mode !== 'video') {
+      assert.equal(args[args.indexOf('shell_tool') - 1], '--disable');
+      assert.doesNotMatch(input, /old-question|old-reply/);
+    }
+    assert.ok(args.includes('model_reasoning_effort="' + (mode === 'review' ? 'low' : 'high') + '"'));
+    assert.equal(args[args.indexOf('apps') - 1], '--disable');
+    assert.equal(args[args.indexOf('browser_use') - 1], '--disable');
+  }
+  for (const mode of ['research', 'assets', 'specialist']) {
+    await assert.rejects(runAgent({ ...opts, mode, runtime: { research: 'off' } }), /Tool disabled/);
+  }
+});
+
+test('large stories stay intact in the CLI prompt with a single copy and bounded unrelated replies', posix, async t => {
+  const { options, readTrace } = await fixture(t);
+  const storyText = 'A'.repeat(38000) + ' Last scene.';
+  const history = [{ user: 'Earlier', assistant: 'B'.repeat(66000) }, { user: 'Pinned story', assistant: storyText }];
+  for (const mode of ['profile', 'video']) {
+    await runAgent({ ...options, mode, storyText, history });
+    const { input } = await readTrace();
+    const data = JSON.parse(input.split('\n').at(-1));
+    assert.equal(data.storyText, storyText);
+    assert.equal(input.split('Last scene.').length, 2);
+    assert.ok(data.history[0].assistant.length < 6100);
+    assert.equal(data.history[1].user, 'Pinned story');
+  }
 });

@@ -112,3 +112,41 @@ test('fail closed for malformed or incomplete bytes, and respect cancellation', 
   setTimeout(() => cancel.abort(), 15);
   await assert.rejects(pending, { name: 'AbortError' });
 });
+
+test('the brief color change missed by a uniform sheet is visible in adaptive review', options, async t => {
+  const sheets = [];
+  for (const color of ['red', 'blue']) {
+    const source = 'color=white:s=256x144:r=30:d=60,drawbox=x=64:y=36:w=128:h=72:color=' +
+      color + ":t=fill:enable='between(t,1,1.3)'";
+    const checked = await analyzeVideo(await clip(t, source), undefined, { minShortSide: 144 });
+    const { metrics, sheet } = checked;
+    assert.deepEqual(checked.issues, []);
+    assert.equal(metrics.times.length, 24);
+    assert.ok(metrics.eventTimes.some(time => time >= 1 && time <= 1.3));
+    assert.ok(metrics.times.some(time => time >= 1 && time <= 1.3));
+    sheets.push(sheet);
+  }
+  assert.ok(!sheets[0].equals(sheets[1]));
+});
+
+test('render hints and follow-up timestamps are supplementary and keep broad coverage', options, async t => {
+  const movie = await clip(t, 'testsrc2=s=256x144:r=30:d=10');
+  const check = await analyzeVideo(movie, undefined, { hints: [0.1, 1.1, 7.1, -1, 999, 'ignore'] });
+  for (const time of [0.1, 1.1, 7.1]) assert.ok(check.metrics.times.includes(time));
+  const { metrics } = await check.focus([2, 3.1, 4, 9]);
+  assert.equal(metrics.times.at(0), 0);
+  assert.equal(metrics.times.at(-1), 9.967);
+  assert.deepEqual(metrics.focusFrames.map(n => metrics.times[n - 1]), [2, 3.1, 4, 9]);
+  for (const n of metrics.focusFrames) {
+    assert.ok(metrics.times[n - 1] - metrics.times[n - 2] < 0.16);
+    assert.ok(metrics.times[n] - metrics.times[n - 1] < 0.16);
+  }
+});
+
+test('a hinted single-frame event counts toward the technical motion check', options, async t => {
+  const movie = await clip(t, "color=white:s=256x144:r=30:d=3,negate=enable='eq(n,31)'");
+  const check = await analyzeVideo(movie, undefined, { hints: [31 / 30], minShortSide: 144 });
+  assert.ok(check.metrics.times.includes(1.033));
+  assert.ok(check.metrics.moved);
+  assert.deepEqual(check.issues, []);
+});

@@ -83,14 +83,14 @@ test('only leading switches waive motion and narration, independently and in eit
 test('quality defaults and overrides stay bounded and local to the configuration', () => {
   const defaults = qualityFromEnv();
   assert.deepEqual(defaults, {
-    targetShortSide: 1080, targetFps: 30, minShortSide: 720, minFps: 24, repairs: 1, timeoutMinutes: 90,
+    targetShortSide: 1080, targetFps: 30, minShortSide: 720, minFps: 24, repairs: 2, timeoutMinutes: 90,
   });
   assert.deepEqual(qualityFromEnv({
     VIDEO_MIN_SHORT_SIDE: '540', VIDEO_MIN_FPS: '12', VIDEO_REPAIRS: '0', VIDEO_TIMEOUT_MINUTES: '180',
   }), { ...defaults, minShortSide: 540, minFps: 12, repairs: 0, timeoutMinutes: 180 });
   const bounds = {
     VIDEO_MIN_SHORT_SIDE: [144, 2160], VIDEO_MIN_FPS: [1, 60],
-    VIDEO_REPAIRS: [0, 3], VIDEO_TIMEOUT_MINUTES: [5, 360],
+    VIDEO_REPAIRS: [0, 6], VIDEO_TIMEOUT_MINUTES: [5, 360],
   };
   for (const [key, [lo, hi]] of Object.entries(bounds)) {
     assert.deepEqual(qualityFromEnv({ [key]: '' }), defaults);

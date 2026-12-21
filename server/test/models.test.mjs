@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { listModels } from '../models.mjs';
+import { discoverModels, listModels } from '../models.mjs';
 
 const posix = { skip: process.platform === 'win32', timeout: 6000 };
 async function fake(t, behavior) {
@@ -42,14 +42,15 @@ for await (const line of createInterface({ input: process.stdin })) {
       assert.equal(params.cursor, undefined);
       send({method:'other/notification'});
       send({id, result: { data: [
-        {id:'one', model:'model-a',inputModalities:['text','image']},
+        {id:'one', model:'model-a',inputModalities:['text','image'],
+          supportedReasoningEfforts:[{reasoningEffort:'low', description:'omit this'}, {reasoningEffort:'high'}, 'high', null, '--bad']},
         {model:'hidden', hidden:true}, {model:'image',inputModalities:['image']},
         {model:'--bad'}, {model:'two words'}, {id:'old-format'},
       ], nextCursor: 'page2' }});
       phase++;
     } else {
       assert.equal(params.cursor, 'page2');
-      send({id, result:{data:[{model:'model-a'}, {model:'model-b'}], nextCursor:null}});
+      send({id, result:{data:[{model:'model-a'}, {model:'model-b', inputModalities:['text'], supportedReasoningEfforts:[]}], nextCursor:null}});
     }
   }
 }`, { mode: 0o700 });
@@ -59,6 +60,15 @@ for await (const line of createInterface({ input: process.stdin })) {
 test('Codex model picker reads all pages and keeps distinct visible text slugs only', posix, async t => {
   const { bin } = await fake(t, 'ok');
   assert.deepEqual(await listModels(bin), ['model-a', 'old-format', 'model-b']);
+});
+
+test('model discovery retains image and effort metadata through duplicate pages and older records', posix, async t => {
+  const { bin } = await fake(t, 'ok');
+  assert.deepEqual(await discoverModels(bin), [
+    { id: 'model-a', images: true, efforts: ['low', 'high'] },
+    { id: 'old-format' },
+    { id: 'model-b', images: false, efforts: [] },
+  ]);
 });
 
 test('discovery rejects RPC failures, malformed data, repeated cursors and oversized replies', posix, async t => {
