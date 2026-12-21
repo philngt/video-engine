@@ -36,7 +36,7 @@ export function helpText(video, admin = true, profile) {
     'Xem mã bằng /queue. Ví dụ, /cancel 12 chỉ hủy việc số 12. Gõ /cancel không kèm mã sẽ hủy tất cả.',
     'Dùng /retry 12 để chạy lại việc số 12 nếu việc đó lỗi, đã hủy hoặc bị gián đoạn.',
     ...(video ? ['Gửi ảnh có chú thích /video kèm đề bài, hoặc trả lời một ảnh của bạn bằng /video.',
-      'Khi nhận việc, bot chỉ gửi phim đã duyệt. Dùng /queue để xem tiến độ hoặc lý do chưa có phim.',
+      'Bot tự đổi cách dựng nếu sửa chưa đạt và chỉ gửi phim đã duyệt. Xem tiến độ bằng /queue hoặc dừng bằng /cancel <mã>.',
       'Dùng /video --story 12 hoặc trả lời tin kịch bản của bot bằng /video để dựng từ toàn bộ kịch bản.',
       'Dùng /video --edit 15 Đổi cảnh cuối hoặc trả lời phim của bot bằng /video Đổi cảnh cuối. Bản cũ được giữ nguyên.',
       'Mã dự án chỉ dùng trong hội thoại này. /new xóa liên kết dự án, các tệp phim vẫn nằm trên máy chủ.',

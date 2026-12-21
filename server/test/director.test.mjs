@@ -65,6 +65,91 @@ test('a plan cannot enable disabled tools and a story never opens an image gener
   }
 });
 
+test('replanning passes pinned inputs, changes approach and keeps external calls independent of criticism', async () => {
+  const { job, task, plan, run } = scenario({ VIDEO_RESEARCH: 'web' });
+  job.hasImage = true;
+  job.text = 'Đổi ánh sáng';
+  job.quality = { minFps: 30, timeoutMinutes: 20 };
+  task.storyText = 'Kịch bản giữ nguyên.';
+  task.previousBrief = 'Đài phun nước';
+  task.editId = 3;
+  task.sources = 'Nguồn đã xác minh';
+  const constraints = { format: 'walkthrough', motion: 'animated', narration: 'required',
+    referenceSummary: 'Ánh sáng xanh', assets: ['water texture'] };
+  task.recovery = { round: 2, constraints, failures: [
+    { code: 'VIDEO_QUALITY', phase: 'draft', issues: ['private-critique'], strategy: plan },
+  ] };
+  const proposal = { ...plan, profile: 'cinematic', style: '2D', camera: 'Nhìn qua mặt nước.',
+    format: 'abstract', motion: 'still', narration: 'silent', referenceSummary: 'Bỏ ảnh',
+    research: 'private-critique', assets: ['private-critique'], specialists: ['private-critique'] };
+  const calls = [];
+  await run(call => {
+    calls.push(call);
+    return call.mode === 'profile' ? JSON.stringify(proposal) : '{}';
+  });
+  assert.deepEqual(calls.map(c => c.mode), ['profile']);
+  assert.equal(calls[0].recovery, task.recovery);
+  assert.equal(calls[0].profile, 'auto');
+  assert.equal(calls[0].sources, task.sources);
+  assert.equal(calls[0].quality, job.quality);
+  assert.equal(calls[0].storyText, task.storyText);
+  assert.equal(calls[0].previousBrief, task.previousBrief);
+  assert.match(job.assets, /cục bộ/);
+  assert.equal(job.recovery, task.recovery);
+  assert.equal(job.profile, 'cinematic');
+  assert.equal(job.direction.camera, proposal.camera);
+  assert.equal(job.direction.research, '');
+  assert.deepEqual(job.direction.specialists, []);
+  for (const [key, value] of Object.entries(constraints)) assert.deepEqual(job.direction[key], value);
+  assert.equal(job.referenceSummary, constraints.referenceSummary);
+  assert.equal(job.editId, 3);
+  assert.equal(job.sources, task.sources);
+});
+
+test('cosmetic rewrites and broken selectors trigger different concrete approaches within a fixed profile', async () => {
+  const { job, task, plan } = scenario({ VIDEO_RESEARCH: 'web' });
+  task.sources = '';
+  task.profile = 'editorial';
+  const original = { ...plan, profile: task.profile, camera: 'Góc nhìn ngang.' };
+  const cosmetic = { ...original, camera: 'GÓC   NHÌN ngang!'.normalize('NFD'), brief: 'Đổi tên',
+    review: 'Bỏ kiểm tra', effort: 'low', research: 'Search again' };
+  const constraints = { format: 'explainer', motion: 'animated', narration: 'silent', referenceSummary: '' };
+  const failures = [{ code: 'VIDEO_FILE', phase: 'final', strategy: original }];
+  const calls = [], logs = [], directions = [];
+  for (let round = 2; round <= 7; round++) {
+    task.recovery = { round, constraints, failures: failures.slice(-4) };
+    delete task.direction;
+    await direct(job, task, call => {
+      calls.push(call.mode);
+      return round === 2 ? JSON.stringify(cosmetic) : 'malformed';
+    }, () => {}, msg => logs.push(msg));
+    assert.equal(task.profileFallback, true);
+    assert.equal(task.profile, 'editorial');
+    assert.equal(job.sources, '');
+    assert.equal(job.direction.motion, 'animated');
+    assert.equal(job.direction.narration, 'silent');
+    assert.equal(job.direction.format, 'explainer');
+    assert.match(job.direction.artDirection, /H\.264/);
+    assert.match(job.direction.artDirection, /chất lượng xuất cuối/);
+    assert.ok(!directions.slice(-4).includes(job.direction.artDirection));
+    directions.push(job.direction.artDirection);
+    failures.push({ code: 'VIDEO_FILE', phase: 'final', strategy: job.direction });
+  }
+  assert.deepEqual(calls, Array(6).fill('profile'));
+  assert.equal(logs.length, 6);
+});
+
+test('cancelling a new plan never starts a fallback render', async () => {
+  const { job, task, controller, run } = scenario();
+  task.recovery = { round: 2, constraints: {}, failures: [{ code: 'VIDEO_TIMEOUT', phase: 'render' }] };
+  await assert.rejects(run(() => {
+    controller.abort();
+    return 'malformed';
+  }), { name: 'AbortError' });
+  assert.equal(task.direction, undefined);
+  assert.equal(job.direction, undefined);
+});
+
 test('cancellation of a parallel consultation stops the job', async () => {
   const { plan, run, controller } = scenario();
   await assert.rejects(run(call => {

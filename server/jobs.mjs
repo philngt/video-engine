@@ -13,6 +13,24 @@ const history = (data, id) => data.history.filter(turn => (turn.id ?? 0) < id)
   .map(({ user, assistant }) => ({ user, assistant }));
 const retryable = job => job && job.status !== 'done' && !job.retriedAs && !job.delivered;
 
+// Keep the original job and its pinned inputs. The renderer gets a clean
+// workspace on the next turn, with a bounded history of what did not work.
+function changePlan(task, rejection) {
+  const { profile, style, brief, artDirection, camera, acting, characterDesign,
+    narration, motion, format, referenceSummary, assets } = task.direction;
+  const strategy = { profile, style, brief, artDirection, camera, acting, characterDesign };
+  const round = (task.recovery?.round ?? 1) + 1;
+  task.recovery = {
+    round,
+    constraints: task.recovery?.constraints ?? { narration, motion, format, referenceSummary, assets },
+    failures: [...(task.recovery?.failures ?? []), { ...rejection, strategy }].slice(-4),
+  };
+  task.profile = task.requestedProfile;
+  for (const key of ['direction', 'profileFallback', 'folder', 'startedAt', 'stage']) delete task[key];
+  // Slow down persistently failing jobs without holding a worker.
+  if (round >= 4) task.readyAt = Date.now() + Math.min(300_000, 15_000 * 2 ** (round - 4));
+}
+
 export function jobId(value) {
   if (!/^#?[1-9]\d*$/.test(value)) return;
   const id = Number(value.replace('#', ''));
@@ -24,7 +42,8 @@ function title(job) {
   const brief = text ? Array.from(text).slice(0, 48).join('') + (Array.from(text).length > 48 ? '…' : '')
     : job.fileId ? 'Ảnh' : '';
   const style = job.mode === 'chat' ? '' : ' · ' + profileMode(job.profile) + (job.profileFallback ? ' (dự phòng)' : '');
-  return '#' + job.id + ' ' + titles[job.mode] + (brief ? ' · ' + brief : '') + style;
+  const plan = job.recovery && !job.status ? ' · phương án ' + job.recovery.round : '';
+  return '#' + job.id + ' ' + titles[job.mode] + (brief ? ' · ' + brief : '') + style + plan;
 }
 
 // Every chat has its own IDs, queues and conversation, but all share the
@@ -36,6 +55,7 @@ export function createScheduler(config) {
   const last = {};
   const workers = new Set();
   const busy = lane => [...workers].filter(entry => entry.lane === lane).length;
+  let timer;
 
   function register(chat) {
     chats.push(chat);
@@ -49,24 +69,31 @@ export function createScheduler(config) {
     };
   }
 
-  function full(lane) {
-    return chats.reduce((n, chat) => n + chat.queues[lane].length, 0) >= limits[lane];
+  function full(lane, task) {
+    const waiting = chats.reduce((n, chat) => n + chat.queues[lane].length, 0);
+    if (waiting < limits[lane]) return false;
+    // A deferred replan may fill the backlog while a worker is idle.
+    // Admit a ready film into that slot, keeping the overall capacity fixed.
+    return lane !== 'video' || Boolean(task?.waitFor) || waiting + busy(lane) >= limits[lane] + slots[lane] ||
+      !chats.some(chat => chat.queues.video.some(job => job.readyAt > Date.now()));
   }
 
-  function next(lane) {
+  function next(lane, now) {
     const first = chats.indexOf(last[lane]) + 1;
     for (let i = 0; i < chats.length; i++) {
       const chat = chats[(first + i) % chats.length];
       if (chat.signal.aborted) continue;
-      const index = chat.queues[lane].findIndex(job => !job.waitFor);
+      const index = chat.queues[lane].findIndex(job => !job.waitFor && !(job.readyAt > now));
       if (index >= 0) return { chat, index };
     }
   }
 
   function schedule() {
+    clearTimeout(timer);
+    const now = Date.now();
     for (const lane of lanes) {
       while (busy(lane) < slots[lane]) {
-        const ready = next(lane);
+        const ready = next(lane, now);
         if (!ready) break;
         const { chat, index } = ready;
         last[lane] = chat;
@@ -80,6 +107,21 @@ export function createScheduler(config) {
           workers.delete(entry);
           chat.fatal(error);
         });
+      }
+    }
+    // A worker finishing will schedule again. Otherwise wake at the earliest
+    // deferred plan, including ones restored from a saved queue at startup.
+    if (busy('video') < slots.video) {
+      let wake = Infinity;
+      for (const chat of chats) {
+        if (chat.signal.aborted) continue;
+        for (const job of chat.queues.video) {
+          if (!job.waitFor && job.readyAt > now) wake = Math.min(wake, job.readyAt);
+        }
+      }
+      if (Number.isFinite(wake)) {
+        timer = setTimeout(schedule, Math.min(300_000, wake - now));
+        timer.unref?.();
       }
     }
   }
@@ -101,8 +143,6 @@ export function jobQueues({ state, config, signal, perform, activity, fatal, per
   function enqueue(input, original) {
     const lane = laneOf(input);
     const queue = data.queues[lane];
-    if (full(lane)) return 'Hàng chờ ' + lane + ' đã đầy. ' +
-      (queue.length ? 'Xem /queue để chọn việc cần hủy.' : 'Hãy thử lại sau.');
     const task = { id: data.nextId, mode: input.mode, text: input.text, model: input.model,
       profile: profileMode(input.profile) };
     if (input.fileId) task.fileId = input.fileId;
@@ -111,7 +151,7 @@ export function jobQueues({ state, config, signal, perform, activity, fatal, per
       task.context = original.context;
       if (original.profileFallback) task.profileFallback = true;
       for (const key of ['storyProfile', 'storyId', 'storyText', 'editId', 'previousBrief', 'previousDirection',
-        'direction', 'previousSources', 'sources']) {
+        'direction', 'previousSources', 'sources', 'requestedProfile', 'recovery']) {
         if (Object.hasOwn(original, key)) task[key] = original[key];
       }
     }
@@ -125,6 +165,8 @@ export function jobQueues({ state, config, signal, perform, activity, fatal, per
         linkStory(data, task);
       }
     }
+    if (full(lane, task)) return 'Hàng chờ ' + lane + ' đã đầy. ' +
+      (queue.length ? 'Xem /queue để chọn việc cần hủy.' : 'Hãy thử lại sau.');
     if (original) {
       original.retriedAs = task.id;
       delete original.context;
@@ -167,7 +209,7 @@ export function jobQueues({ state, config, signal, perform, activity, fatal, per
       delete task.fileId;
       delete task.text;
       for (const key of ['storyText', 'previousBrief', 'previousDirection', 'direction',
-        'previousSources', 'sources', 'messageIds']) delete task[key];
+        'previousSources', 'sources', 'messageIds', 'recovery', 'requestedProfile', 'uploadStarted']) delete task[key];
     }
     if (task.missingStory || task.waitFor) delete task.context;
     data.recent = [task, ...data.recent].slice(0, 20);
@@ -203,6 +245,11 @@ export function jobQueues({ state, config, signal, perform, activity, fatal, per
       delete data.interruptedLegacy;
     }
     for (const task of data.running.splice(0)) {
+      // Resume an automatic replan only when we know upload never started.
+      if (task.mode === 'video' && task.recovery && !task.uploadStarted && !task.delivered) {
+        data.queues.video.push(task);
+        continue;
+      }
       archive(task, 'interrupted');
       if (task.mode !== 'video') {
         notes.push('#' + task.id + ' bị gián đoạn khi server dừng. Kiểm tra kết quả trước khi dùng /retry ' + task.id + '.');
@@ -214,6 +261,7 @@ export function jobQueues({ state, config, signal, perform, activity, fatal, per
 
   async function run(lane, index) {
     const [task] = data.queues[lane].splice(index, 1);
+    delete task.readyAt;
     task.context ??= history(data, task.id);
     task.startedAt = Date.now();
     data.running.push(task);
@@ -231,7 +279,12 @@ export function jobQueues({ state, config, signal, perform, activity, fatal, per
       const answer = await perform(task, controller.signal, stage);
       if (aborted()) return;
       data.running.splice(data.running.indexOf(task), 1);
-      archive(task, answer === undefined ? 'failed' : 'done', answer);
+      if (lane === 'video' && answer?.replan && !task.uploadStarted && !task.delivered) {
+        changePlan(task, answer.replan);
+        // An existing job keeps its place in the system even when the
+        // admission limit is full. Give other ready jobs a turn first.
+        data.queues.video.push(task);
+      } else archive(task, answer === undefined ? 'failed' : 'done', answer);
       save();
     } finally {
       activity.set(task.id, null);
@@ -251,6 +304,7 @@ export function jobQueues({ state, config, signal, perform, activity, fatal, per
         lines.push(title(job) + ' · ' + job.stage + ' · ' + elapsed + 's · ' + modelLabel(job.model));
       }
       queue.forEach((job, i) => lines.push((i + 1) + '. ' + title(job) +
+        (job.readyAt > Date.now() ? ' · thử tiếp sau ' + Math.ceil((job.readyAt - Date.now()) / 1000) + 's' : '') +
         (job.waitFor ? ' · chờ #' + job.waitFor : '') + ' · ' + modelLabel(job.model)));
     }
     if (data.recent.length) lines.push('Gần đây');

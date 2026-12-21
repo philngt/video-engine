@@ -21,38 +21,94 @@ async function consult(job, agent) {
     { assignment: tasks[index], unavailable: true });
 }
 
-// The plan is pinned to the job before starting expensive work. A new
-// /retry receives the same plan, under the operator's current tool policy.
+// A new label, synopsis, review rubric or set of tool requests does not
+// change how a shot will actually be staged.
+function repeatedDirection(plan, failures) {
+  const normalize = value => (value ?? '').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+  return failures.some(({ strategy }) => strategy &&
+    ['style', 'artDirection', 'camera', 'acting', 'characterDesign'].every(key =>
+      normalize(plan[key]) === normalize(strategy[key])));
+}
+
+// When the selector stalls, ask the renderer to design a new implementation
+// around the failed step. Leave the actual shot, medium and tools to it.
+function alternative(options) {
+  const { failures, constraints, round } = options.recovery;
+  const { code, phase } = failures.at(-1);
+  const focus = {
+    VIDEO_NARRATION: 'Dựng nhịp từ bản thu gốc, thử ghép và đối chiếu lời trước khi dựng hình.',
+    VIDEO_SCRIPT: 'Đặt lời đã chốt làm nguồn chung cho bản thu, văn bản và thời gian từng cảnh.',
+    VIDEO_TOO_LARGE: 'Đo dung lượng trên cảnh phức tạp rồi tính lại ngân sách mã hóa cho toàn phim.',
+    VIDEO_FILE: 'Thử một đường xuất H.264 khác và giải mã thử trước khi dựng cả phim.',
+    VIDEO_PLAN: 'Lập hồ sơ cảnh và lệnh dựng lại trong film.md trước khi viết mã.',
+    VIDEO_TIMEOUT: 'Đo thời gian dựng cảnh khó và thay phần tốn thời gian nhất bằng cách tính nhẹ hơn.',
+  }[code] ?? (constraints.motion === 'still'
+    ? 'Dàn lại bố cục và phân cấp thị giác cho một khung tĩnh.'
+    : 'Dàn lại cảnh từ dấu hiệu mà khán giả cần nhìn thấy ở mốc bị trả về.');
+  const probes = [
+    'Thử hai cách thể hiện khác nhau ở phần khó nhất rồi chọn cách có bằng chứng rõ hơn.',
+    'Giảm số lớp phụ, cô lập và dựng lại phần đang gây lỗi bằng kỹ thuật khác.',
+    'Bắt đầu từ kết quả bắt buộc và thiết kế ngược các bước để thể hiện rõ kết quả đó.',
+    'Tách hình, lời và nhịp cần giữ. Dựng thử phần gây lỗi độc lập rồi mới ghép lại.',
+    'Dựng một thử nghiệm nhỏ bằng công cụ khác và so với tiêu chí của cảnh trước khi triển khai rộng.',
+  ];
+  const plan = fallbackDirection({ ...options, profile: options.profile === 'auto' ? 'custom' : options.profile });
+  const check = phase === 'final' ? 'Thử đoạn khó ở chất lượng xuất cuối ngay từ đầu.' : '';
+  const original = plan.artDirection;
+  for (let i = 0; i < probes.length; i++) {
+    plan.artDirection = [focus, probes[(round - 2 + i) % probes.length], check, original]
+      .filter(Boolean).join(' ').slice(0, 1500);
+    if (!repeatedDirection(plan, failures)) break;
+  }
+  return plan;
+}
+
+// Pin one direction for all repairs of a draft and final. A failed approach
+// starts a fresh plan with the original brief and evidence still in force.
 export async function direct(job, task, agent, stage, log) {
   const { bin, model, runtime, signal, hasImage, text, mode, jobDir, history } = job;
   const video = mode === 'video';
+  const recovery = video ? task.recovery : undefined;
   if (!task.direction) {
-    stage('lập phương án');
+    stage(recovery ? 'đổi phương án dựng' : 'lập phương án');
     const { research, imageGeneration, specialists, multiAgent, effort } = runtime;
     const options = { mode: 'profile', targetMode: mode, model, bin, jobDir, text, history, hasImage,
       profile: task.profile, storyProfile: task.storyProfile, storyText: task.storyText,
       previousDirection: task.previousDirection, previousBrief: task.previousBrief,
-      capabilities: { research, imageGeneration: video && imageGeneration, specialists,
+      ...(recovery ? { recovery, sources: task.sources, quality: job.quality } : {}),
+      capabilities: { research: recovery ? 'off' : research, imageGeneration: video && !recovery && imageGeneration,
+        specialists: !recovery && specialists,
         multiAgent: video && multiAgent, effort }, runtime,
       signal: AbortSignal.any([signal, AbortSignal.timeout(video ? 120_000 : 60_000)]) };
     try {
       const answer = await agent(options);
       options.signal.throwIfAborted();
-      task.direction = parseDirection(answer, options);
+      const direction = parseDirection(answer, options);
+      if (!recovery || !repeatedDirection(direction, recovery.failures)) task.direction = direction;
     } catch {
       signal.throwIfAborted();
-      task.direction = fallbackDirection(options);
+    }
+    if (!task.direction) {
+      task.direction = recovery ? alternative(options) : fallbackDirection(options);
       task.profileFallback = true;
       log('Dùng phương án dự phòng cho #' + task.id + '.');
-    }
+    } else delete task.profileFallback;
     task.profile = task.direction.profile;
   }
   signal.throwIfAborted();
+  if (recovery) {
+    // Do not let feedback relax the original checks or initiate new external requests.
+    const { narration, motion, format, referenceSummary, assets = [] } = recovery.constraints;
+    task.direction = { ...task.direction, narration, motion, format, referenceSummary,
+      assets, specialists: [], research: '' };
+    task.sources ??= task.previousSources ?? '';
+    job.recovery = recovery;
+  }
   const direction = task.direction;
   Object.assign(job, { direction, profile: task.profile, storyText: task.storyText, editId: task.editId,
     previousBrief: task.previousBrief, referenceSummary: direction.referenceSummary });
   stage('chuẩn bị tư liệu');
-  if (!task.sources) {
+  if (task.sources === undefined) {
     const material = await prepareSources(job, agent);
     signal.throwIfAborted();
     task.sources = [material, task.previousSources].filter(Boolean).join('\n\n').slice(0, 24_000);
@@ -63,7 +119,7 @@ export async function direct(job, task, agent, stage, log) {
   if (wantsArt || wantsAdvice) stage(wantsArt ? 'chuẩn bị hình ảnh' : 'tham khảo chuyên gia');
   [job.advice, job.assets] = await Promise.all([
     consult(job, agent),
-    wantsArt ? prepareAssets(job, agent) : '',
+    wantsArt ? prepareAssets(job, agent, task) : '',
   ]);
   signal.throwIfAborted();
 }

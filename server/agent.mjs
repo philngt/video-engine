@@ -112,7 +112,7 @@ export async function checkLogin(bin, signal) {
 }
 
 async function productionPrompt({ mode, text, history, hasImage, three, resume, phase, feedback, quality, allowStill,
-  profile, direction, storyText, previousBrief, editId, sources, assets, advice, runtime }) {
+  profile, direction, storyText, previousBrief, editId, sources, assets, advice, runtime, recovery }) {
   if (hasImage && mode !== 'video') throw new Error('Only video jobs accept images');
   const settings = videoProfile(mode === 'chat' ? '' : text, profile, direction);
   if (mode === 'chat' && profile === 'auto') {
@@ -139,7 +139,8 @@ async function productionPrompt({ mode, text, history, hasImage, three, resume, 
     mode === 'video' && runtime?.multiAgent ? 'Có thể giao phần việc độc lập cho agent con nếu công cụ có sẵn. Chia rõ tệp, chờ kết quả và tự kiểm tra trước khi xuất.' : '',
     mode === 'video' ? (phase === 'final' ? 'Lượt final. Xuất final.mp4.' : 'Lượt draft. Xuất draft.mp4 rồi dừng.') : '',
     'Dữ liệu phim và yêu cầu mới (JSON)', JSON.stringify({ history, request: text, phase, feedback, quality,
-      allowStill, direction, storyText, previousBrief, editId, sources, assets, advice }),
+      allowStill, direction, storyText, previousBrief, editId, sources, assets, advice,
+      recovery: mode === 'video' ? recovery : undefined }),
   ].join('\n\n');
 }
 

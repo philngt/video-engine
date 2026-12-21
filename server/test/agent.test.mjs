@@ -120,6 +120,31 @@ for (const mode of ['chat', 'story', 'video']) {
   });
 }
 
+test('only video planning and rendering receive the private history of failed approaches', posix, async t => {
+  const { options, readTrace } = await fixture(t);
+  const recovery = { round: 2, constraints: { motion: 'animated', narration: 'required',
+    format: 'narrative', referenceSummary: '' }, failures: [{ phase: 'draft', code: 'VIDEO_QUALITY',
+    issues: ['private-qa-marker'], strategy: { camera: 'previous-camera-marker' } }] };
+  const runtime = { research: 'links', imageGeneration: true, specialists: true };
+  for (const call of [{ mode: 'profile', targetMode: 'video' }, { mode: 'video', phase: 'draft' },
+    { mode: 'profile', targetMode: 'story' }, { mode: 'story' }, { mode: 'chat' },
+    { mode: 'review', sheet: Buffer.from('image') }, { mode: 'alignment' },
+    { mode: 'assets' }, { mode: 'research' }, { mode: 'specialist' }]) {
+    await runAgent({ ...options, ...call, runtime, recovery });
+    const { input, args } = await readTrace();
+    assert.doesNotMatch(args.join(' '), /private-qa-marker|previous-camera-marker/);
+    if (call.targetMode === 'video' || call.mode === 'video') {
+      const data = JSON.parse(input.split('\n').at(-1));
+      assert.deepEqual(data.recovery, recovery);
+      assert.equal(data.request, options.text);
+      if (call.mode === 'profile') assert.equal(args[args.indexOf('--sandbox') + 1], 'read-only');
+      else assert.ok(args.some(arg => arg.startsWith('permissions.video=') && arg.includes('network={enabled=false}')));
+    } else {
+      assert.doesNotMatch(input, /private-qa-marker|previous-camera-marker/, call.mode);
+    }
+  }
+});
+
 test('the agent receives only the selected visual direction, even on a repair', posix, async t => {
   const { options, readTrace } = await fixture(t);
   for (const profile of ['slice-of-life', 'editorial', 'storytime', 'paper-cutout', 'cinematic']) {

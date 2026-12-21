@@ -45,9 +45,10 @@ export const selectionSchema = {
 };
 
 export function selectionInput({ targetMode, text = '', profile, history, hasImage, storyProfile,
-  storyText, previousBrief, previousDirection, capabilities }) {
+  storyText, previousBrief, previousDirection, capabilities, recovery, sources, quality }) {
   return { targetMode, request: text, profile: profileMode(profile), history, hasImage,
     storyProfile, storyText, previousBrief, previousDirection, capabilities, switches: switches(text),
+    ...(targetMode === 'video' && recovery ? { recovery, sources, quality } : {}),
     choices, fallbackStyle: fallback };
 }
 

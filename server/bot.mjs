@@ -1,11 +1,11 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { chatActivity } from './activity.mjs';
 import { conversation, telegramId } from './state.mjs';
 import { createScheduler, jobId, jobQueues } from './jobs.mjs';
 import { runAgent } from './agent.mjs';
-import { produceVideo } from './production.mjs';
+import { produceVideo, ReplanRequired } from './production.mjs';
 import { MAX_IMAGE_BYTES, splitMessage, validFileId } from './telegram.mjs';
 import { prepareImage } from './image.mjs';
 import { helpText, syncMenu } from './commands.mjs';
@@ -171,7 +171,12 @@ function createChat({ config, api, username, state, signal, chatId, scheduler, m
       dir = await mkdtemp(join(dataDir, video ? 'film-' : 'chat-'));
       folder = dir.slice(dataDir.length + 1);
       request.throwIfAborted();
-      if (video) task.folder = folder;
+      if (video) {
+        task.folder = folder;
+        // The selector resolves "auto" into a concrete profile. Only the
+        // sender's original preference constrains subsequent directions.
+        task.requestedProfile ??= task.profile;
+      }
       if (video && task.editId) {
         stage = 'restore';
         onStage('mở bản sao dự án #' + task.editId);
@@ -188,6 +193,10 @@ function createChat({ config, api, username, state, signal, chatId, scheduler, m
         request.throwIfAborted();
         stage = 'agent';
       }
+      if (video && task.recovery) {
+        await writeFile(join(dir, 'qa-recovery.json'), JSON.stringify(task.recovery, null, 2) + '\n',
+          { signal: request, flag: 'wx', mode: 0o600 });
+      }
       const job = {
         bin, model, profile: task.profile, runtime, quality, voiceDir: config.voiceDir, jobDir: dir, mode: task.mode,
         text: task.text, hasImage, history: task.context, signal: request,
@@ -197,6 +206,7 @@ function createChat({ config, api, username, state, signal, chatId, scheduler, m
         onStage(labels[task.mode]);
       }
       request.throwIfAborted();
+      if (video) stage = 'render';
       const { answer, clip } = video ? await produceVideo(job, {
         agent, quality, reviewModel: config.reviewModel, onStage,
       }) : { answer: await agent(job) };
@@ -225,6 +235,7 @@ function createChat({ config, api, username, state, signal, chatId, scheduler, m
         }
         if (!clip) throw new Error('No reviewed film');
         stage = 'upload';
+        task.uploadStarted = true;
         onStage('gửi video', 'upload_video');
         const sent = await send(() => api.sendVideo(chatId, clip, request), request);
         if (Number.isSafeInteger(sent?.message_id)) task.messageIds = [sent.message_id];
@@ -241,7 +252,27 @@ function createChat({ config, api, username, state, signal, chatId, scheduler, m
       return reply;
     } catch (error) {
       if (signal.aborted || cancel.aborted) return;
+      if (stage === 'render' && !task.uploadStarted) {
+        const round = task.recovery?.round ?? 1;
+        const rejected = error instanceof ReplanRequired ? error.failure : deadline.aborted ? {
+          code: 'VIDEO_TIMEOUT', phase: 'render',
+          issues: ['Phương án vượt thời gian dựng. Giảm chi phí kết xuất, đo thử một cảnh khó trước khi dựng cả phim.'],
+        } : undefined;
+        if (rejected && (!config.videoMaxPlans || round < config.videoMaxPlans)) {
+          // Discard only this attempt's private workspace. Never copy code,
+          // links or pre-rendered outputs from a failed attempt into the next.
+          try {
+            await rm(dir, { recursive: true, force: true });
+            dir = undefined;
+          } catch {
+            return failure('Không dọn được bản dựng cũ.');
+          }
+          log('Video ' + tag + ' · phương án ' + round + ' · ' + rejected.code + ' · đổi phương án.');
+          return { replan: rejected };
+        }
+      }
       if (!video) log('Tác vụ gặp lỗi ở bước ' + stage + '.');
+      if (stage === 'upload') return failure('Chưa xác nhận gửi phim. Kiểm tra chat trước khi thử lại.');
       if (deadline.aborted) return failure('Đã hết thời gian. Hãy thử lại với yêu cầu ngắn hơn.');
       if (stage === 'restore') return failure('Không mở được dự án gốc hoặc tệp quá lớn, thiếu hay không an toàn.');
       if (stage === 'image') return failure('Không tải hoặc xử lý được ảnh. ' + imageHint);
@@ -256,9 +287,7 @@ function createChat({ config, api, username, state, signal, chatId, scheduler, m
           'Chưa có MP4 hợp lệ.';
         return failure(why, (error.code || 'VIDEO_FILE') + ' · ' + why);
       }
-      if (stage === 'upload' || stage === 'reply') {
-        return failure(video ? 'Chưa xác nhận gửi phim. Kiểm tra chat trước khi thử lại.' : 'Chưa xác nhận gửi đủ kết quả.');
-      }
+      if (stage === 'reply') return failure('Chưa xác nhận gửi đủ kết quả.');
       if (video) return failure('Chưa dựng được phim.');
       return failure('Codex chưa trả lời được. Hãy kiểm tra đăng nhập, model và kết nối trên máy chủ.');
     } finally {

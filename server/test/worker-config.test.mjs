@@ -5,6 +5,18 @@ import { configFromEnv } from '../config.mjs';
 
 const env = { TELEGRAM_BOT_TOKEN: '123:' + 'x'.repeat(32), TELEGRAM_OWNER_ID: '42' };
 
+test('the number of fresh plans is unlimited unless the operator sets a positive limit', () => {
+  for (const value of [undefined, '']) {
+    assert.equal(configFromEnv({ ...env, VIDEO_MAX_PLANS: value }).videoMaxPlans, 0);
+  }
+  for (const value of ['1', '12']) {
+    assert.equal(configFromEnv({ ...env, VIDEO_MAX_PLANS: value }).videoMaxPlans, Number(value));
+  }
+  for (const value of ['0', '-1', '1.5', 'a', '9007199254740992']) {
+    assert.throws(() => configFromEnv({ ...env, VIDEO_MAX_PLANS: value }), { message: 'VIDEO_MAX_PLANS' });
+  }
+});
+
 test('queue capacities are independent of video worker count', () => {
   for (const [key, field, fallback, max] of [
     ['VIDEO_WORKERS', 'videoWorkers', 1, 4],

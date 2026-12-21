@@ -195,3 +195,25 @@ writeFileSync(args[args.indexOf('-o') + 1], JSON.stringify({ files: ['ig_123.png
   assert.deepEqual(JSON.parse(prompt.split('\n').at(-1)), { assets: job.direction.assets });
   assert.doesNotMatch(prompt, /private message|private voice|not for image generation/);
 });
+
+test('replanning reuses only the original verified images without calling the image service again', async t => {
+  const { job, cache } = await fixture(t);
+  const task = { id: 1 };
+  const file = 'original.png';
+  await writeFile(join(cache, file), png);
+  const first = await prepareAssets(job, generator([file]), task);
+  const asset = text => join(job.jobDir, text.match(/assets-\w+\/asset-1\.png/)[0]);
+  const expected = await readFile(asset(first));
+  await writeFile(asset(first), 'rejected workspace');
+  const next = { ...job, recovery: { round: 2 } };
+  let calls = 0;
+  const generatorSpy = () => { calls++; };
+  const reused = await prepareAssets(next, generatorSpy, task);
+  assert.deepEqual(await readFile(asset(reused)), expected);
+  assert.doesNotMatch(reused, /019bfa14|original/);
+  // The same job ID in another chat or after restart is a different task.
+  assert.match(await prepareAssets(next, generatorSpy, { id: 1 }), /cục bộ/);
+  await writeFile(join(cache, file), Buffer.concat([png, Buffer.from('changed')]));
+  assert.match(await prepareAssets(next, generatorSpy, task), /cục bộ/);
+  assert.equal(calls, 0);
+});

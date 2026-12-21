@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { createBot } from '../bot.mjs';
 import { alignment, viewer } from '../fixtures/replies.mjs';
+import { fallbackDirection } from '../profile.mjs';
 import { openState } from '../state.mjs';
 import { createTelegram } from '../telegram.mjs';
 
@@ -14,7 +15,7 @@ const privateChat = id => ({ chat: { type: 'private', id }, from: { id, is_bot: 
 const photo = file_id => ({ photo: [{ file_id, width: 320, height: 240 }] });
 
 // Exercise Telegram serialization as well as the bot, keeping menus scoped by chat.
-async function harness(t, { video = true, hold, render, repairs = 0, holdId = false, menuError = false } = {}) {
+async function harness(t, { video = true, hold, plan, render, repairs = 0, holdId = false, menuError = false } = {}) {
   const dataDir = await mkdtemp(join(tmpdir(), 'telegram-members-'));
   const config = { owner, dataDir, models: ['first', 'second'], video,
     quality: { minShortSide: 180, minFps: 24, repairs, timeoutMinutes: 5 } };
@@ -49,7 +50,7 @@ async function harness(t, { video = true, hold, render, repairs = 0, holdId = fa
   async function agent(job) {
     if (job.mode === 'profile') {
       selections.push(job.text);
-      return JSON.stringify({ profile: 'slice-of-life' });
+      return plan ? plan(job) : JSON.stringify({ profile: 'slice-of-life' });
     }
     calls.push(job);
     if (hold && job.text === hold) await gate.promise;
@@ -341,49 +342,127 @@ const filmOptions = { timeout: 20000, skip: !['ffprobe', 'ffmpeg'].every(name =>
   /^\s*fd\s*$/m.test(spawnSync(name, ['-protocols'], { encoding: 'utf8' }).stdout)) ||
   !spawnSync('ffmpeg', ['-encoders'], { encoding: 'utf8' }).stdout?.includes('libx264 ') };
 
-async function memberFilm(t, rejectedDrafts) {
-  const result = spawnSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=320x180:r=24:d=1',
+function clip(hue) {
+  const result = spawnSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=320x180:r=24:d=1,hue=h=' + hue,
     '-threads', '1', '-c:v', 'libx264', '-preset', 'ultrafast', '-movflags', 'empty_moov+frag_keyframe', '-f', 'mp4', '-']);
   assert.equal(result.status, 0);
-  const reviews = [];
-  const h = await harness(t, { repairs: 1, async render(job) {
-    if (job.mode === 'review') {
-      reviews.push(job.phase);
-      if (reviews.length <= rejectedDrafts) return JSON.stringify({
-        ...JSON.parse(viewer()), verdict: 'repair', issues: ['Làm rõ chuyển động của vật.'],
-      });
-      return viewer();
-    }
-    if (job.mode === 'alignment') return alignment;
-    await writeFile(join(job.jobDir, 'film.md'), job.text);
-    await writeFile(join(job.jobDir, job.phase + '.mp4'), result.stdout);
-    return 'Member film ready';
-  } });
-  await h.send(owner, '/adduser ' + guest + ' video');
-  const count = h.texts(owner).length;
-  await h.send(guest, '/video --silent personal');
-  await h.idle();
-  assert.deepEqual(h.texts(guest), []);
-  assert.equal(h.texts(owner).length, count);
-  return { h, reviews, expected: result.stdout };
+  return result.stdout;
 }
 
-test('a repaired film sends only the approved MP4 without a caption to the requesting member', filmOptions, async t => {
-  const { h, reviews, expected } = await memberFilm(t, 1);
-  assert.deepEqual(reviews, ['draft', 'draft', 'final']);
+const motionIssue = 'Làm rõ chuyển động của vật.';
+const endingIssue = 'Cảnh cuối thiếu kết quả hành động.';
+const rejected = (response, issue) => JSON.stringify({ ...JSON.parse(response), verdict: 'repair', issues: [issue] });
+
+async function renderClip(job, bytes) {
+  if (!bytes) return 'VOICE_UNSUPPORTED'; // Fail the test promptly if the bot exceeds the scripted renders.
+  await writeFile(join(job.jobDir, 'film.md'), job.text);
+  await writeFile(join(job.jobDir, job.phase + '.mp4'), bytes);
+  return 'Member film ready';
+}
+
+async function memberFilm(t, options) {
+  const h = await harness(t, options);
+  await h.send(owner, '/adduser ' + guest + ' video');
+  await h.send(guest, '/video --silent personal');
+  return h;
+}
+
+async function assertDelivery(h, expected) {
+  assert.deepEqual(h.texts(guest), []);
+  assert.equal(h.texts(owner).length, 1);
   assert.deepEqual(h.uploads.map(item => item.chat_id), [String(guest)]);
   assert.deepEqual(Buffer.from(await h.uploads[0].video.arrayBuffer()), expected);
   assert.ok(!Object.hasOwn(h.uploads[0], 'caption'));
+}
+
+test('a repaired film sends only the approved MP4 without a caption to the requesting member', filmOptions, async t => {
+  const clips = [0, 30, 60].map(clip);
+  let rendered = 0;
+  const h = await memberFilm(t, { repairs: 1, render(job) {
+    if (job.mode === 'review') return rendered === 1 ? rejected(viewer(), motionIssue) : viewer();
+    if (job.mode === 'alignment') return alignment;
+    return renderClip(job, clips[rendered++]);
+  } });
+  await h.idle();
+  assert.deepEqual(h.calls.filter(c => c.mode === 'review').map(c => c.phase), ['draft', 'draft', 'final']);
+  assert.equal(h.selections.length, 1);
+  await assertDelivery(h, clips.at(-1));
 });
 
-test('exhausted quality checks send nothing and only the requesting member can query the failure', filmOptions, async t => {
-  const { h, reviews } = await memberFilm(t, 2);
-  assert.deepEqual(reviews, ['draft', 'draft']);
+test('draft and final failures trigger fresh plans for the same job until a verified video is sent', filmOptions, async t => {
+  const clips = [0, 30, 60, 90, 120, 150, 180].map(clip);
+  const profiles = ['slice-of-life', 'cinematic', 'paper-cutout'];
+  const plans = [];
+  let rendered = 0;
+  const h = await memberFilm(t, {
+    repairs: 1,
+    plan(job) {
+      const profile = profiles[plans.length];
+      plans.push(structuredClone(job.recovery));
+      return JSON.stringify(fallbackDirection({ profile, text: job.text }));
+    },
+    render(job) {
+      if (job.mode === 'review') return rendered <= 2 ? rejected(viewer(), motionIssue) : viewer();
+      if (job.mode === 'alignment') {
+        return [4, 5].includes(rendered) ? rejected(alignment, endingIssue) : alignment;
+      }
+      return renderClip(job, clips[rendered++]);
+    },
+  });
+  await h.idle();
+  const renders = h.calls.filter(c => c.mode === 'video');
+  assert.deepEqual(renders.map(c => [c.recovery?.round ?? 1, c.phase, c.resume]), [
+    [1, 'draft', false], [1, 'draft', true],
+    [2, 'draft', false], [2, 'final', true], [2, 'final', true],
+    [3, 'draft', false], [3, 'final', true],
+  ]);
+  assert.equal(new Set(renders.map(c => c.jobDir)).size, 3);
+  assert.deepEqual(renders.filter(c => !c.resume).map(c => c.profile), profiles);
+  assert.deepEqual(h.selections, Array(3).fill('--silent personal'));
+  assert.deepEqual(plans.map(p => p?.round), [undefined, 2, 3]);
+  assert.ok(plans[1].failures[0].issues.includes(motionIssue));
+  assert.ok(plans[2].failures[1].issues.includes(endingIssue));
+  assert.deepEqual(plans[2].failures.map(f => [f.phase, f.strategy.profile]), [
+    ['draft', profiles[0]], ['final', profiles[1]],
+  ]);
+  assert.ok(h.calls.filter(c => c.mode === 'review').every(c => !c.recovery));
+  assert.deepEqual(h.calls.slice(-2).map(c => [c.mode, c.phase]), [['review', 'final'], ['alignment', 'final']]);
+  await assertDelivery(h, clips.at(-1));
+  await h.send(guest, '/queue');
+  assert.match(h.texts(guest)[0], /#1 Video .*xong/);
+  assert.doesNotMatch(h.texts(guest)[0], /#2 Video|\/retry 1|film-|qa-|Làm rõ chuyển động|Cảnh cuối thiếu/);
+});
+
+test('the requesting member can inspect and cancel the same job during an automatic replan', filmOptions, async t => {
+  const first = clip(0);
+  let planning;
+  const h = await memberFilm(t, {
+    plan(job) {
+      if (!job.recovery) return JSON.stringify({ profile: 'slice-of-life' });
+      planning = job;
+      return new Promise(resolve => job.signal.addEventListener('abort', () => resolve('late'), { once: true }));
+    },
+    render(job) {
+      if (job.mode === 'review') return rejected(viewer(), motionIssue);
+      return renderClip(job, first);
+    },
+  });
+  await t.waitFor(() => assert.equal(planning?.recovery.round, 2), { timeout: 10000 });
+  assert.deepEqual(h.texts(guest), []);
   assert.deepEqual(h.uploads, []);
   await h.send(guest, '/queue');
   const listing = h.texts(guest).at(-1);
-  assert.match(listing, /#1 Video .*lỗi.*chưa đạt.*\/retry 1/);
-  assert.doesNotMatch(listing, /film-|qa-|\.json|máy chủ|Làm rõ chuyển động/);
+  assert.match(listing, /#1 Video .*phương án 2/);
+  assert.doesNotMatch(listing, /film-|qa-|\.json|máy chủ|Làm rõ chuyển động|\/retry 1/);
   await h.send(owner, '/queue');
-  assert.doesNotMatch(h.texts(owner).at(-1), /#1 Video|chưa đạt|\/retry 1/);
+  assert.doesNotMatch(h.texts(owner).at(-1), /#1 Video|personal|Làm rõ chuyển động/);
+  await h.send(guest, '/cancel 1');
+  await h.idle();
+  assert.ok(planning.signal.aborted);
+  await h.boot();
+  await h.idle();
+  assert.deepEqual(h.texts(guest), [listing, 'Đã hủy #1.']);
+  assert.equal(h.selections.length, 2);
+  assert.deepEqual(h.calls.map(c => c.mode), ['video', 'review']);
+  assert.deepEqual(h.uploads, []);
 });
