@@ -367,13 +367,117 @@ async function memberFilm(t, options) {
   return h;
 }
 
-async function assertDelivery(h, expected) {
-  assert.deepEqual(h.texts(guest), []);
+async function assertDelivery(h, expected, earlierReplies = []) {
+  assert.deepEqual(h.texts(guest), earlierReplies);
   assert.equal(h.texts(owner).length, 1);
   assert.deepEqual(h.uploads.map(item => item.chat_id), [String(guest)]);
   assert.deepEqual(Buffer.from(await h.uploads[0].video.arrayBuffer()), expected);
   assert.ok(!Object.hasOwn(h.uploads[0], 'caption'));
 }
+
+const railTopic = 'Lịch sử đường sắt';
+const railDate = 'Lịch sử đường sắt năm khánh thành';
+const archives = [
+  { url: 'https://museum.example.org/railway', summary: 'Tư liệu trưng bày mô hình tuyến đường.' },
+  { url: 'https://archive.example.org/opening', summary: 'Biên bản khánh thành ghi năm mở tuyến.' },
+];
+
+function archiveSearch(job) {
+  const { question } = JSON.parse(job.text);
+  return JSON.stringify([archives[question === railDate ? 1 : 0]]);
+}
+
+function assess(job, question = '') {
+  const { records } = JSON.parse(job.text);
+  return JSON.stringify({
+    status: question ? 'more' : 'enough', question,
+    assessment: question ? 'Cần đối chiếu năm mở tuyến.' : 'Đã đối chiếu hồ sơ công khai.',
+    sources: records.map(({ id }) => ({ id, reliability: 'primary', reason: 'Hồ sơ lưu trữ gốc.' })),
+  });
+}
+
+test('a story can request additional public evidence before writing and replies only with the script', async t => {
+  const h = await harness(t, {
+    plan: () => JSON.stringify({ ...fallbackDirection(), research: railTopic }),
+    render(job) {
+      if (job.mode === 'research') return archiveSearch(job);
+      if (job.mode === 'sourceReview') {
+        return assess(job, job.text.includes(archives[1].summary) ? '' : railDate);
+      }
+    },
+  });
+  await h.send(owner, '/adduser ' + guest);
+  await h.send(guest, '/story ' + railTopic);
+  await h.idle();
+  assert.deepEqual(h.calls.map(c => c.mode), ['research', 'sourceReview', 'research', 'sourceReview', 'story']);
+  const story = h.calls.at(-1);
+  for (const { url, summary } of archives) {
+    assert.ok(story.sources.includes(url));
+    assert.ok(story.sources.includes(summary));
+  }
+  assert.deepEqual(h.texts(guest), ['Answer ' + railTopic]);
+  assert.deepEqual(h.uploads, []);
+});
+
+test('factual QA triggers new research and a fresh reviewed film before the only delivery', filmOptions, async t => {
+  const clips = [0, 45, 90].map(clip);
+  let rendered = 0;
+  const h = await harness(t, {
+    repairs: 2,
+    plan(job) {
+      const profile = job.recovery ? 'cinematic' : 'editorial';
+      return JSON.stringify({ ...fallbackDirection({ profile, text: job.text }),
+        research: job.recovery ? railDate : railTopic });
+    },
+    render(job) {
+      if (job.mode === 'research') return archiveSearch(job);
+      if (job.mode === 'sourceReview') return assess(job);
+      if (job.mode === 'review') return viewer();
+      if (job.mode === 'alignment') {
+        if (rendered !== 1) return alignment;
+        return JSON.stringify({ ...JSON.parse(alignment), outcome: 'unclear', verdict: 'repair',
+          issues: ['qa-private Chưa xác minh được năm mở tuyến.'], needsResearch: true });
+      }
+      return renderClip(job, clips[rendered++]);
+    },
+  });
+  await h.send(owner, '/adduser ' + guest + ' video');
+  await h.send(guest, 'private-history API_KEY=private-token');
+  await h.idle();
+  const earlierReplies = h.texts(guest);
+  await h.send(guest, '/video --silent ' + railTopic);
+  await h.idle();
+
+  const online = h.calls.filter(c => c.mode === 'research');
+  assert.deepEqual(online.map(c => JSON.parse(c.text)),
+    [railTopic, railDate].map(question => ({ urls: [], question })));
+  assert.doesNotMatch(JSON.stringify(online), /private-history|API_KEY|private-token|qa-private|123:test|film-|khánh thành ghi/);
+  for (const call of online) {
+    assert.equal(call.history, undefined);
+    assert.equal(call.recovery, undefined);
+    assert.equal(call.jobDir, undefined);
+  }
+  const assessments = h.calls.filter(c => c.mode === 'sourceReview').map(c => JSON.parse(c.text));
+  assert.deepEqual(assessments.map(a => a.factCheck), [false, true]);
+  const renders = h.calls.filter(c => c.mode === 'video');
+  assert.deepEqual(renders.map(c => [c.recovery?.round ?? 1, c.phase, c.resume]),
+    [[1, 'draft', false], [2, 'draft', false], [2, 'final', true]]);
+  assert.notEqual(renders[0].jobDir, renders[1].jobDir);
+  assert.equal(renders[1].recovery.failures[0].needsResearch, true);
+  const comparisons = h.calls.filter(c => c.mode === 'alignment');
+  assert.equal(comparisons.length, renders.length);
+  for (const [i, render] of renders.entries()) {
+    assert.ok(render.sources.includes(archives[i ? 1 : 0].summary));
+    assert.equal(comparisons[i].comparison.sources, render.sources);
+  }
+  const viewers = h.calls.filter(c => c.mode === 'review');
+  assert.equal(viewers.length, 3);
+  for (const { sheet, ...input } of viewers) {
+    assert.ok(sheet.length > 0);
+    assert.doesNotMatch(JSON.stringify(input), /example\.org|Tư liệu trưng bày|Biên bản khánh thành|qa-private|private-history/);
+  }
+  await assertDelivery(h, clips.at(-1), earlierReplies);
+});
 
 test('a repaired film sends only the approved MP4 without a caption to the requesting member', filmOptions, async t => {
   const clips = [0, 30, 60].map(clip);

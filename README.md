@@ -33,10 +33,13 @@ Nếu chỉ muốn duyệt ý tưởng trước, hãy nói rõ “Dừng ở sto
 
 Gửi một ảnh có chú thích `/video Dựa vào đoạn chat trong ảnh, dựng một phim hài 30 giây` hoặc trả lời ảnh của bạn bằng `/video` kèm đề bài. Mặc định dùng giọng Adam. Có thể ghi “đọc bằng tiếng Anh” ngay trong chat. Xem [ví dụ với ảnh và lựa chọn ngôn ngữ](server/README.md#dựng-phim-từ-ảnh).
 
-Từ server 0.10, agent [lập phương án cho từng phim](server/README.md#chọn-phong-cách), tự thiết kế hoặc phối hợp phong cách, chọn kỹ thuật theo từng cảnh và có thể nhờ chuyên gia, tra cứu nguồn hoặc tạo ảnh. Xem [cách giới hạn công cụ và mức suy luận](server/README.md#quyền-công-cụ-và-mức-suy-luận). Dùng `/profile` để chọn cố định hoặc `/profile auto` để bật lại chế độ tự chọn. Mỗi người có lựa chọn riêng, kể cả sau khi khởi động lại. Ví dụ, `/profile storytime` chọn phong cách kể chuyện, `/video --profile cinematic Kể chuyện về chuyến tàu cuối ngày` chỉ đổi một lần và `/profile default` khôi phục mặc định.
+Từ server 0.12, `/story` và `/video` mặc định [tự tra cứu và kiểm chứng](server/README.md#tự-tra-cứu-và-kiểm-chứng) khi cần dữ kiện công khai, kể cả khi bạn không gửi đường dẫn. Nếu phát hiện thông tin sai, cũ hoặc thiếu căn cứ khi duyệt phim, bot có thể tìm thêm nguồn rồi dựng lại. Với máy đã cài bản cũ, [kiểm tra `VIDEO_RESEARCH` trước khi khởi động lại](server/README.md#nâng-cấp-server).
 
-Ví dụ dùng kịch bản và sửa phim đã gửi, thay mã bằng số trong `/queue` của bạn.
+Agent [lập phương án cho từng phim](server/README.md#chọn-phong-cách), tự thiết kế hoặc phối hợp phong cách, chọn kỹ thuật theo từng cảnh và có thể nhờ chuyên gia hoặc tạo ảnh. Xem [cách giới hạn công cụ và mức suy luận](server/README.md#quyền-công-cụ-và-mức-suy-luận). Dùng `/profile` để chọn cố định hoặc `/profile auto` để bật lại chế độ tự chọn. Mỗi người có lựa chọn riêng, kể cả sau khi khởi động lại. Ví dụ, `/profile storytime` chọn phong cách kể chuyện, `/video --profile cinematic Kể chuyện về chuyến tàu cuối ngày` chỉ đổi một lần và `/profile default` khôi phục mặc định.
 
+Ví dụ, thay mã bằng số trong `/queue` của bạn khi dùng lại kịch bản hoặc sửa phim đã gửi.
+
+- `/story Viết kịch bản 45 giây giải thích vì sao Mặt Trăng luôn quay cùng một phía về Trái Đất.`
 - `/video Giải thích https://github.com/philngt/contextd cho lập trình viên mới, tự chọn cách kể.`
 - `/video --story 12 Không lời, chỉ giữ tiếng động.`
 - `/video --edit 15 Giữ tạo hình và âm thanh, đổi góc máy ở cảnh cuối.`

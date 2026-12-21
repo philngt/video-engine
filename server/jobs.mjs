@@ -151,7 +151,7 @@ export function jobQueues({ state, config, signal, perform, activity, fatal, per
       task.context = original.context;
       if (original.profileFallback) task.profileFallback = true;
       for (const key of ['storyProfile', 'storyId', 'storyText', 'editId', 'previousBrief', 'previousDirection',
-        'direction', 'previousSources', 'sources', 'requestedProfile', 'recovery']) {
+        'direction', 'previousSources', 'sources', 'requestedProfile', 'recovery', 'investigation']) {
         if (Object.hasOwn(original, key)) task[key] = original[key];
       }
     }
@@ -169,6 +169,7 @@ export function jobQueues({ state, config, signal, perform, activity, fatal, per
       (queue.length ? 'Xem /queue để chọn việc cần hủy.' : 'Hãy thử lại sau.');
     if (original) {
       original.retriedAs = task.id;
+      delete original.investigation;
       delete original.context;
       delete original.fileId;
     }
@@ -209,7 +210,7 @@ export function jobQueues({ state, config, signal, perform, activity, fatal, per
       delete task.fileId;
       delete task.text;
       for (const key of ['storyText', 'previousBrief', 'previousDirection', 'direction',
-        'previousSources', 'sources', 'messageIds', 'recovery', 'requestedProfile', 'uploadStarted']) delete task[key];
+        'previousSources', 'sources', 'messageIds', 'recovery', 'requestedProfile', 'uploadStarted', 'investigation']) delete task[key];
     }
     if (task.missingStory || task.waitFor) delete task.context;
     data.recent = [task, ...data.recent].slice(0, 20);

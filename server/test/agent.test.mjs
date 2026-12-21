@@ -67,6 +67,41 @@ test('automatic selection uses a read-only job, a catalog-derived schema and the
   await assert.rejects(readFile(args[args.indexOf('--output-schema') + 1]), { code: 'ENOENT' });
 });
 
+test('source assessment has a closed schema and only the supplied evidence in an isolated read-only session', posix, async t => {
+  const { options, readTrace } = await fixture(t);
+  const data = { topic: 'Đèn giao thông', factCheck: true, round: 2, incomplete: false, canSearch: true,
+    asked: ['Lịch sử đèn giao thông'], priorEvidence: 'Earlier sources',
+    records: [{ id: 1, url: 'https://example.org/light', summary: 'Tư liệu minh họa' }] };
+  await runAgent({ ...options, mode: 'sourceReview', text: JSON.stringify(data), hasImage: true,
+    runtime: { research: 'web', multiAgent: true, specialists: true, imageGeneration: true },
+    storyText: 'private-script-marker', sheet: Buffer.from('image'), recovery: { issues: ['private-qa-marker'] } });
+  const { args, input, schema, leaked } = await readTrace();
+  assert.deepEqual(JSON.parse(input.split('\n').at(-1)), data);
+  assert.match(input, /Đánh giá nguồn/);
+  assert.doesNotMatch(input, /private-script-marker|private-qa-marker|old-question|old-reply/);
+  assert.doesNotMatch(args.join(' '), /example\.org|Earlier sources/);
+  assert.deepEqual(leaked, []);
+  assert.ok(args.includes('web_search="disabled"') && args.includes('agents.enabled=false'));
+  assert.equal(args[args.indexOf('--sandbox') + 1], 'read-only');
+  assert.ok(!args.includes('--image'));
+  for (const tool of ['shell_tool', 'unified_exec', 'apps', 'view_image', 'browser_use', 'image_generation']) {
+    assert.equal(args[args.indexOf(tool) - 1], '--disable');
+  }
+  const cwd = args[args.indexOf('-C') + 1];
+  assert.notEqual(cwd, options.jobDir);
+  await assert.rejects(readFile(cwd), { code: 'ENOENT' });
+  assert.deepEqual(schema.required, ['status', 'assessment', 'question', 'sources']);
+  assert.deepEqual(schema.properties.status.enum, ['enough', 'more', 'limited']);
+  const row = schema.properties.sources.items;
+  assert.deepEqual(row.required, ['id', 'reliability', 'reason']);
+  assert.equal(row.properties.id.type, 'integer');
+  assert.deepEqual(row.properties.reliability.enum, ['primary', 'independent', 'uncertain', 'discard']);
+  for (const shape of [schema, row]) {
+    assert.equal(shape.additionalProperties, false);
+    assert.deepEqual(shape.required, Object.keys(shape.properties));
+  }
+});
+
 for (const mode of ['chat', 'story', 'video']) {
   test(`${mode} receives text and history via stdin and returns only the final message`, posix, async t => {
     const { options, readTrace } = await fixture(t);
@@ -76,7 +111,8 @@ for (const mode of ['chat', 'story', 'video']) {
       if (old === undefined) delete process.env.TELEGRAM_BOT_TOKEN;
       else process.env.TELEGRAM_BOT_TOKEN = old;
     });
-    assert.equal(await runAgent({ ...options, mode }), 'Trả lời cuối');
+    const sources = mode === 'chat' ? undefined : 'Nguồn kiểm chứng. Chưa xác nhận thời điểm.';
+    assert.equal(await runAgent({ ...options, mode, sources }), 'Trả lời cuối');
     const { args, input, leaked } = await readTrace();
     assert.deepEqual(leaked, []);
     assert.equal(args[0], 'exec');
@@ -89,6 +125,9 @@ for (const mode of ['chat', 'story', 'video']) {
     }
     assert.ok(!input.includes('test-secret'));
     if (mode === 'story' || mode === 'video') {
+      assert.equal(JSON.parse(input.split('\n').at(-1)).sources, sources);
+      assert.ok(!args.join(' ').includes(sources));
+      assert.match(input, /Khi nguồn mâu thuẫn hoặc chưa đủ/);
       assert.ok(input.includes('"style":"2.5D"'));
       assert.ok(input.includes('"characterStyle":"slice-of-life"'));
       assert.match(input, /tay chân đầy đặn/u);
@@ -129,7 +168,7 @@ test('only video planning and rendering receive the private history of failed ap
   for (const call of [{ mode: 'profile', targetMode: 'video' }, { mode: 'video', phase: 'draft' },
     { mode: 'profile', targetMode: 'story' }, { mode: 'story' }, { mode: 'chat' },
     { mode: 'review', sheet: Buffer.from('image') }, { mode: 'alignment' },
-    { mode: 'assets' }, { mode: 'research' }, { mode: 'specialist' }]) {
+    { mode: 'assets' }, { mode: 'research' }, { mode: 'sourceReview', text: '{}' }, { mode: 'specialist' }]) {
     await runAgent({ ...options, ...call, runtime, recovery });
     const { input, args } = await readTrace();
     assert.doesNotMatch(args.join(' '), /private-qa-marker|previous-camera-marker/);

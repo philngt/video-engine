@@ -17,13 +17,14 @@ function failure(code) {
 // Only a rejected render can request another direction. Pass the next
 // planner a compact summary, never a raw QA report or a renderer path.
 export class ReplanRequired extends Error {
-  constructor(phase, code, issues, fingerprint) {
+  constructor(phase, code, issues, fingerprint, needsResearch = false) {
     super(code);
     this.name = 'ReplanRequired';
     this.code = code;
     this.failure = { phase, code, issues: issues.slice(0, 5).map(issue => issue
       .replace(/\S*[/\\]\S*/gu, '[…]').replace(/\s+/gu, ' ').trim().slice(0, 350)) };
     if (fingerprint) this.failure.fingerprint = fingerprint;
+    if (needsResearch) this.failure.needsResearch = true;
   }
 }
 
@@ -191,7 +192,7 @@ export async function produceVideo(job, { agent, quality = qualityFromEnv(), rev
     const budget = { left: quality.repairs };
     const rejected = new Map();
     for (const prior of job.recovery?.failures ?? []) {
-      if (prior.phase === phase && prior.fingerprint) rejected.set(prior.fingerprint, prior.issues ?? []);
+      if (prior.phase === phase && prior.fingerprint) rejected.set(prior.fingerprint, prior);
     }
     const version = phase === 'draft' ? 'bản nháp' : 'bản cuối';
     for (let attempt = 0; attempt <= quality.repairs; attempt++) {
@@ -239,12 +240,12 @@ export async function produceVideo(job, { agent, quality = qualityFromEnv(), rev
       // A repair or a fresh direction must change rejected bytes before
       // another model can judge them, even if the sampling hints changed.
       let digest = check && rejected.size ? await fingerprint(check.clip, signal) : undefined;
-      const previousIssues = rejected.get(digest);
+      const previous = rejected.get(digest);
       const issues = errorCode ? [fixes[errorCode]] : check.issues;
       let verdict, readerFailure;
-      if (previousIssues) {
+      if (previous) {
         const reason = 'Bản sửa vẫn giống bản bị trả về. Đổi cách dựng và xuất lại phim.';
-        verdict = { verdict: 'repair', issues: [...new Set([reason, ...previousIssues])] };
+        verdict = { verdict: 'repair', issues: [...new Set([reason, ...(previous.issues ?? [])])] };
       } else if (issues.length) verdict = { verdict: 'repair', issues };
       else {
         stage('duyệt hình ' + version);
@@ -262,9 +263,13 @@ export async function produceVideo(job, { agent, quality = qualityFromEnv(), rev
         }
       }
       feedback = { phase, ...verdict, sheet: check?.sheetName };
+      // Only the content comparison can flag a public fact for verification.
+      // The director handles that decision separately from the review session.
+      const needsResearch = verdict.alignment?.needsResearch === true || previous?.needsResearch === true;
+      if (needsResearch) feedback.needsResearch = true;
       if (check && verdict.verdict === 'repair') {
         digest ??= await fingerprint(check.clip, signal);
-        rejected.set(digest, feedback.issues);
+        rejected.set(digest, { issues: feedback.issues, needsResearch });
       }
       await output('.json', JSON.stringify({ ...feedback, profile: profileId(job.profile),
         metrics: check?.metrics, reviewRetriesLeft: budget.left }, null, 2) + '\n');
@@ -274,8 +279,8 @@ export async function produceVideo(job, { agent, quality = qualityFromEnv(), rev
         approved = check.metrics;
         break;
       }
-      if (previousIssues || attempt === quality.repairs) {
-        throw new ReplanRequired(phase, errorCode || 'VIDEO_QUALITY', feedback.issues, digest);
+      if (needsResearch || previous || attempt === quality.repairs) {
+        throw new ReplanRequired(phase, errorCode || 'VIDEO_QUALITY', feedback.issues, digest, needsResearch);
       }
     }
   }

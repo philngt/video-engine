@@ -1,5 +1,5 @@
 import { prepareAssets } from './assets.mjs';
-import { prepareSources } from './research.mjs';
+import { gatherEvidence, requiresFactCheck } from './evidence.mjs';
 import { fallbackDirection, parseDirection } from './profile.mjs';
 
 // Public references, requested experts and generated art are optional inputs.
@@ -69,6 +69,7 @@ export async function direct(job, task, agent, stage, log) {
   const { bin, model, runtime, signal, hasImage, text, mode, jobDir, history } = job;
   const video = mode === 'video';
   const recovery = video ? task.recovery : undefined;
+  const factCheck = video && requiresFactCheck(task, runtime);
   if (!task.direction) {
     stage(recovery ? 'đổi phương án dựng' : 'lập phương án');
     const { research, imageGeneration, specialists, multiAgent, effort } = runtime;
@@ -76,7 +77,7 @@ export async function direct(job, task, agent, stage, log) {
       profile: task.profile, storyProfile: task.storyProfile, storyText: task.storyText,
       previousDirection: task.previousDirection, previousBrief: task.previousBrief,
       ...(recovery ? { recovery, sources: task.sources, quality: job.quality } : {}),
-      capabilities: { research: recovery ? 'off' : research, imageGeneration: video && !recovery && imageGeneration,
+      capabilities: { research: recovery && !factCheck ? 'off' : research, imageGeneration: video && !recovery && imageGeneration,
         specialists: !recovery && specialists,
         multiAgent: video && multiAgent, effort }, runtime,
       signal: AbortSignal.any([signal, AbortSignal.timeout(video ? 120_000 : 60_000)]) };
@@ -84,7 +85,8 @@ export async function direct(job, task, agent, stage, log) {
       const answer = await agent(options);
       options.signal.throwIfAborted();
       const direction = parseDirection(answer, options);
-      if (!recovery || !repeatedDirection(direction, recovery.failures)) task.direction = direction;
+      // A factual error may need different evidence with the same art direction.
+      if (!recovery || factCheck || !repeatedDirection(direction, recovery.failures)) task.direction = direction;
     } catch {
       signal.throwIfAborted();
     }
@@ -97,10 +99,11 @@ export async function direct(job, task, agent, stage, log) {
   }
   signal.throwIfAborted();
   if (recovery) {
-    // Do not let feedback relax the original checks or initiate new external requests.
+    // Only factual rejections may request more evidence. All other tool
+    // permissions and the original audio, visual and format constraints hold.
     const { narration, motion, format, referenceSummary, assets = [] } = recovery.constraints;
     task.direction = { ...task.direction, narration, motion, format, referenceSummary,
-      assets, specialists: [], research: '' };
+      assets, specialists: [], research: factCheck ? task.direction.research : '' };
     task.sources ??= task.previousSources ?? '';
     job.recovery = recovery;
   }
@@ -108,11 +111,8 @@ export async function direct(job, task, agent, stage, log) {
   Object.assign(job, { direction, profile: task.profile, storyText: task.storyText, editId: task.editId,
     previousBrief: task.previousBrief, referenceSummary: direction.referenceSummary });
   stage('chuẩn bị tư liệu');
-  if (task.sources === undefined) {
-    const material = await prepareSources(job, agent);
-    signal.throwIfAborted();
-    task.sources = [material, task.previousSources].filter(Boolean).join('\n\n').slice(0, 24_000);
-  }
+  await gatherEvidence(job, task, agent, stage);
+  signal.throwIfAborted();
   job.sources = task.sources;
   const wantsArt = video && runtime.imageGeneration && direction.assets.length;
   const wantsAdvice = runtime.specialists && direction.specialists.length;

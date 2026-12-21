@@ -126,7 +126,9 @@ async function productionPrompt({ mode, text, history, hasImage, three, resume, 
     mode === 'video' || mode === 'story'
       ? 'Bạn quyết định cách kể và cách dựng từng cảnh. Tôn trọng lựa chọn trực tiếp trong request và kịch bản được gắn riêng ở storyText. ' +
         'Dùng visual và direction làm định hướng, điều chỉnh khi cần cho câu chuyện. Chọn lọc ý kiến trong advice. ' +
-        'Chỉ dùng dữ kiện có căn cứ trong sources và tư liệu đã nhận. Nêu rõ nguồn chưa đọc được và giới hạn của bản minh họa. ' +
+        'Đối chiếu từng dữ kiện với sources và tư liệu đã nhận. Tôn trọng đánh giá về độ tin cậy, mốc thời gian và phạm vi của từng nguồn. ' +
+        'Khi nguồn mâu thuẫn hoặc chưa đủ, bỏ khẳng định thiếu căn cứ hoặc nêu rõ điểm chưa chắc chắn. Phân biệt minh họa với sự kiện. ' +
+        'Không bịa số liệu, trích dẫn hoặc nguồn. Nêu rõ nguồn chưa đọc được và giới hạn của bản minh họa. ' +
         'Cho phép cảnh không có người, đồ họa chữ, phim trừu tượng và phối hợp nhiều kỹ thuật. ' +
         'Với light-teasing, cà khịa nhẹ tình huống bằng hành động hoặc câu chốt nếu phù hợp. Tôn trọng yêu cầu riêng và giữ nghiêm túc với đề tài nhạy cảm.'
       : 'Hồ sơ phim chỉ áp dụng khi người dùng muốn làm phim.',
@@ -157,7 +159,7 @@ function promptContext(options) {
   return { ...options, history };
 }
 
-// Selection and both checks run in separate read-only sessions. The blind
+// Selection and checks run in separate read-only sessions. The blind
 // viewer receives pixels and measurements only, never the chosen profile.
 export async function runAgent(options) {
   const { voiceDir, bin = 'codex', model, mode, jobDir, hasImage, signal, resume } = options;
@@ -166,13 +168,15 @@ export async function runAgent(options) {
   const selecting = mode === 'profile';
   const assets = mode === 'assets';
   const research = mode === 'research';
+  const sourceReview = mode === 'sourceReview';
   const specialist = mode === 'specialist';
   const runtime = options.runtime;
   if ((assets && !runtime?.imageGeneration) || (specialist && !runtime?.specialists) ||
       (research && !['links', 'web'].includes(runtime?.research))) throw new Error('Tool disabled');
   let prompt;
-  if (assets || research || specialist) {
-    prompt = await readFile(join(skill, 'references/contracts', mode + '.md'), 'utf8') + '\n' + options.text;
+  if (assets || research || specialist || sourceReview) {
+    const contract = sourceReview ? 'source-review' : mode;
+    prompt = await readFile(join(skill, 'references/contracts', contract + '.md'), 'utf8') + '\n' + options.text;
   } else if (selecting || checking) {
     const contract = selecting ? 'profile-selection' : 'telegram-' + mode;
     const input = selecting ? selectionInput(promptContext(options)) : {
@@ -187,7 +191,7 @@ export async function runAgent(options) {
   const output = await mkdtemp(join(tmpdir(), 'video-engine-reply-'));
   try {
     const file = join(output, 'answer.txt');
-    const cwd = checking || selecting || research || specialist ? output : jobDir;
+    const cwd = checking || selecting || research || specialist || sourceReview ? output : jobDir;
     const delegate = mode === 'video' && runtime?.multiAgent === true;
     const args = ['exec', '--ephemeral', '--ignore-user-config', '--strict-config',
       '--skip-git-repo-check', '--color', 'never', '-C', cwd, '-o', file,
@@ -227,8 +231,9 @@ export async function runAgent(options) {
       await writeFile(schema, JSON.stringify(selectionSchema), { flag: 'wx', mode: 0o600 });
       args.push('--output-schema', schema);
       if (hasImage) args.push('--image', join(jobDir, 'reference.png'));
-    } else if (checking) {
-      args.push('--output-schema', fileURLToPath(new URL('./' + mode + '.schema.json', import.meta.url)));
+    } else if (checking || sourceReview) {
+      const schema = sourceReview ? 'source-review' : mode;
+      args.push('--output-schema', fileURLToPath(new URL('./' + schema + '.schema.json', import.meta.url)));
     }
     if (model) args.push('--model', model);
     await execute(bin, [...args, '-'], cwd, prompt, signal, assets ? options.onAssetThread : undefined);

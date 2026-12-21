@@ -11,7 +11,8 @@ export function runtimeFromEnv(env = {}) {
   }
   const enabled = name => choice(name, ['true', 'false'], 'true') === 'true';
   return {
-    research: choice('VIDEO_RESEARCH', ['off', 'links', 'web'], 'links'),
+    research: choice('VIDEO_RESEARCH', ['off', 'links', 'web'], 'web'),
+    researchRounds: Number(choice('VIDEO_RESEARCH_ROUNDS', ['1', '2', '3', '4', '5', '6', '7', '8'], '3')),
     imageGeneration: enabled('VIDEO_IMAGE_GENERATION'),
     specialists: enabled('VIDEO_SPECIALISTS'),
     multiAgent: enabled('VIDEO_MULTI_AGENT'),

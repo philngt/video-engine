@@ -26,6 +26,28 @@ test('blind verdicts must be consistent and bounded', () => {
   assert.equal(parseReview(repair, metrics).verdict, 'repair');
 });
 
+test('only an explicit alignment repair can request fact checking', async () => {
+  const schema = JSON.parse(await readFile(new URL('../alignment.schema.json', import.meta.url)));
+  assert.ok(schema.required.includes('needsResearch'));
+  assert.deepEqual(schema.properties.needsResearch, { type: 'boolean' });
+  const comparison = { visual: JSON.parse(pass), request: 'Giải thích', duration: 1 };
+  const parse = fields => parseAlignment(JSON.stringify({ ...JSON.parse(alignment), ...fields }), comparison);
+  const gap = { verdict: 'repair', issues: ['Mốc thời gian sai.'], needsResearch: true, inspectTimes: [] };
+  assert.equal(parse({}).needsResearch, false);
+  assert.equal(parse({ needsResearch: false }).verdict, 'pass');
+  assert.equal(parse(gap).needsResearch, true);
+  assert.equal(parse({ ...gap, needsResearch: false }).needsResearch, false);
+  for (const invalid of [
+    { needsResearch: true }, { verdict: 'inspect', inspectTimes: [0.5], needsResearch: true },
+    { ...gap, issues: [] }, { ...gap, extra: 'ignored?' },
+    ...[null, 0, 1, 'false', 'true', {}, []].map(needsResearch => ({ ...gap, needsResearch })),
+  ]) assert.throws(() => parse(invalid), { code: 'VIDEO_REVIEW' });
+  for (const needsResearch of [true, false]) {
+    assert.throws(() => parseReview(JSON.stringify({ ...JSON.parse(repair), needsResearch }), metrics),
+      { code: 'VIDEO_REVIEW' });
+  }
+});
+
 const options = { skip: !['ffprobe', 'ffmpeg'].every(cmd =>
   /^\s*fd\s*$/m.test(spawnSync(cmd, ['-protocols'], { encoding: 'utf8' }).stdout)) ||
   !spawnSync('ffmpeg', ['-encoders'], { encoding: 'utf8' }).stdout?.includes('libx264 ') };
@@ -202,6 +224,48 @@ test('another plan cannot pass a rejected final by changing only its sampling hi
   assert.match(await readFile(join(next.job.jobDir, 'qa-final-1.json'), 'utf8'), /vẫn giống/);
 });
 
+for (const phase of ['draft', 'final']) {
+  test(phase + ' factual gaps are recorded and sent straight to replanning, never to a local repair', options, async t => {
+    const { job, args, output, good } = await setup(t);
+    const calls = [];
+    const issues = ['Ngày ra mắt mâu thuẫn giữa hai nguồn.'];
+    job.sources = 'private evidence';
+    let failure;
+    await assert.rejects(produceVideo(job, { ...args, agent: async call => {
+      calls.push(call.mode);
+      if (call.mode === 'video') return output(call.phase);
+      if (call.mode === 'review') return pass;
+      assert.equal(call.mode, 'alignment');
+      assert.equal(call.comparison.sources, job.sources);
+      if (call.phase !== phase) return alignment;
+      return JSON.stringify({ ...JSON.parse(alignment), verdict: 'repair', outcome: 'contradicted',
+        observation: 'private observation', needsResearch: true, issues, inspectTimes: [] });
+    } }), error => {
+      assert.ok(error instanceof ReplanRequired);
+      failure = error.failure;
+      assert.deepEqual(failure, { code: 'VIDEO_QUALITY', phase, needsResearch: true, issues,
+        fingerprint: createHash('sha256').update(good).digest('hex') });
+      return true;
+    });
+    assert.deepEqual(calls, Array(phase === 'draft' ? 1 : 2).fill(['video', 'review', 'alignment']).flat());
+    const qa = JSON.parse(await readFile(join(job.jobDir, 'qa-' + phase + '-1.json')));
+    assert.equal(qa.needsResearch, true);
+    assert.equal(qa.alignment.needsResearch, true);
+    assert.equal(qa.verdict, 'repair');
+    assert.ok(qa.reviewRetriesLeft > 0);
+    if (phase === 'draft') {
+      const next = await setup(t);
+      next.job.recovery = { failures: [failure] };
+      const attempts = [];
+      await assert.rejects(produceVideo(next.job, { ...next.args, agent: async call => {
+        attempts.push(call.mode);
+        return next.output(call.phase, good);
+      } }), error => error instanceof ReplanRequired && error.failure.needsResearch === true);
+      assert.deepEqual(attempts, ['video']);
+    }
+  });
+}
+
 test('exhausted file and audio checks preserve their failure codes for replanning', options, async t => {
   for (const code of ['VIDEO_PLAN', 'VIDEO_FILE', 'VIDEO_TOO_LARGE', 'VIDEO_SCRIPT', 'VIDEO_NARRATION']) {
     const { job, args, output } = await setup(t);
@@ -324,6 +388,7 @@ test('even an approved draft cannot authorize a contradictory final or a malform
   for (const [reply, code] of [
     [JSON.stringify({ ...JSON.parse(alignment), action: 'missing' }), 'VIDEO_QUALITY'],
     [JSON.stringify({ ...JSON.parse(alignment), verdict: 'repair', issues: ['Sửa kết cảnh.'] }), 'VIDEO_QUALITY'],
+    [JSON.stringify({ ...JSON.parse(alignment), needsResearch: true }), 'VIDEO_ALIGNMENT'],
     [pass, 'VIDEO_ALIGNMENT'], ['OK', 'VIDEO_ALIGNMENT'],
   ]) {
     const { job, args, output } = await setup(t);
