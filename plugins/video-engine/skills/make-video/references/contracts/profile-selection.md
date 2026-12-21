@@ -17,7 +17,9 @@ Nếu có `recovery`, phương án trước đã hết lượt sửa hoặc tạ
 
 Chọn một cách dựng mới giải quyết nguyên nhân. Có thể đổi điểm nhìn, diễn xuất, cách biểu diễn vật thể, nhịp cắt hoặc công cụ dựng. Với lỗi kỹ thuật, tìm đường xuất ít phụ thuộc hơn và cách thử ngay phần khó. Khi nhiều phương án vấp cùng lỗi, xem lại giả định chung của chúng. Ghi cách mới và dấu hiệu để kiểm chứng trong `artDirection`, `camera` hoặc `acting`. Chỉ đổi tên mẫu, màu sắc phụ hoặc câu chữ sẽ để nguyên lỗi cũ.
 
-Giữ đúng đề bài, lựa chọn cố định, kịch bản, nội dung ảnh, thời lượng yêu cầu và phần cần giữ của dự án gốc. Tuân thủ `recovery.constraints` và `quality`. Dùng tư liệu đã chốt trong `sources`. Để trống yêu cầu tra cứu, tạo ảnh và chuyên gia. Giữ `brief` tập trung vào phim cần dựng, tách riêng lịch sử lỗi khỏi nội dung phim và tiêu chí duyệt.
+Giữ đúng đề bài, lựa chọn cố định, kịch bản, nội dung ảnh, thời lượng yêu cầu và phần cần giữ của dự án gốc. Tuân thủ `recovery.constraints` và `quality`. Khi lập lại phương án, để trống yêu cầu tạo ảnh và chuyên gia. Giữ `brief` tập trung vào phim cần dựng, tách riêng lịch sử lỗi khỏi nội dung phim và tiêu chí duyệt.
+
+Chỉ đề xuất `research` cho phương án mới khi **mục cuối cùng** trong `recovery.failures` có `needsResearch` bằng `true` và `capabilities.research` là `web`. Chọn một câu hỏi mới tập trung vào khía cạnh cần xác minh của cùng chủ đề công khai trong đề bài gốc. Không đưa nội dung nhận xét, mô tả lỗi, tư liệu đã đọc hay dữ liệu riêng tư vào truy vấn. Nếu không có câu hỏi an toàn, người gửi giới hạn nguồn hoặc thiếu một trong hai điều kiện trên, bắt buộc để trống `research`. Máy chủ sẽ kiểm chứng riêng trước khi dựng bản nháp mới.
 
 ## Lượt lập phương án trên Telegram
 
@@ -28,6 +30,7 @@ Chỉ trả JSON theo schema, đủ các trường. Không gọi công cụ, t�
 - `profile` và `style` ghi mã và cách thể hiện đã chọn. Viết ngắn gọn `artDirection`, `camera`, `acting`, `characterDesign` và `review` theo phim. Nếu không có người, mô tả hình dáng và biến đổi của chủ thể. Với phim chữ, ghi rõ chữ cần đọc, thời gian đọc và nhịp biến đổi.
 - `narration` chọn `silent` khi không cần lời, `required` khi cần lời, `auto` khi để mặc định. `motion` chọn `still`, `animated` hoặc `auto`. `effort` là đề xuất mức suy luận phù hợp độ khó, mặc định `default`.
 - Các trường sau chỉ là đề xuất cho máy chủ, theo `capabilities`. Dùng chuỗi rỗng hoặc mảng rỗng khi không cần hay không được hỗ trợ. Không chép dữ liệu riêng tư, danh tính cá nhân, nội dung ảnh, lịch sử, mã truy cập, đường dẫn hoặc lệnh vào các đề xuất này.
-  - `research` chỉ dùng khi chế độ là `web` và cần xác minh dữ kiện công khai. Ghi từ khóa chủ đề công khai trong một dòng tối đa 240 ký tự. Liên kết do người gửi cung cấp được máy chủ xử lý riêng.
+  - Trong phương án đầu, khi `capabilities.research` là `web`, chủ động điền `research` cho đề tài cần dữ kiện công khai, kể cả khi người gửi không kèm liên kết. Xác định điều cốt lõi phải kiểm chứng trước khi viết lời hoặc dựng cảnh. Chọn từ khóa về chủ đề công khai trong đề bài hiện tại, thêm mốc thời gian hay phạm vi cần thiết. Viết một dòng tối đa 240 ký tự. Máy chủ xử lý liên kết người gửi cung cấp riêng.
+  - Để trống `research` khi người gửi yêu cầu không tìm kiếm, chỉ muốn dùng tư liệu đã đưa, kể chuyện hư cấu, kể chuyện riêng tư hoặc khi thiếu chủ đề công khai an toàn. Cũng để trống khi chế độ là `links` hoặc `off`. Không lấy từ khóa từ ảnh, lịch sử, kịch bản cũ, nguồn khác hoặc nhận xét kiểm tra. Không gửi nguyên văn đề bài ra ngoài.
   - `assets` đề xuất tối đa bốn hình cần tạo khi `imageGeneration` khả dụng. Mỗi mục mô tả hình bằng ngôn ngữ tự nhiên, tối đa 1.200 ký tự. Chỉ dùng chi tiết chung có thể chia sẻ. Ưu tiên dựng bằng mã khi cần hình học hoặc số liệu chính xác.
   - `specialists` đề xuất tối đa ba nhiệm vụ độc lập khi máy chủ hỗ trợ chuyên gia. Mỗi mục ghi vai trò, câu hỏi cần giải quyết và kết quả mong đợi trong 1.200 ký tự. Các chuyên gia chỉ đọc và góp ý.

@@ -5,10 +5,11 @@
     "action": { "type": "string", "enum": ["supported", "missing", "contradicted", "unclear"] },
     "outcome": { "type": "string", "enum": ["supported", "missing", "contradicted", "unclear"] },
     "style": { "type": "string", "enum": ["match", "mismatch", "requested-stick"] },
+    "needsResearch": { "type": "boolean" },
     "observation": { "type": "string" },
     "inspectTimes": { "type": "array", "items": { "type": "number" } },
     "issues": { "type": "array", "items": { "type": "string" } }
   },
-  "required": ["verdict", "action", "outcome", "style", "observation", "inspectTimes", "issues"],
+  "required": ["verdict", "action", "outcome", "style", "needsResearch", "observation", "inspectTimes", "issues"],
   "additionalProperties": false
 }

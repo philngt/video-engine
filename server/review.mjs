@@ -5,11 +5,11 @@ function requireReview(valid) {
   if (!valid) throw Object.assign(new Error('VIDEO_REVIEW'), { code: 'VIDEO_REVIEW' });
 }
 
-function parse(answer, duration) {
+function parse(answer, duration, alignment = false) {
   let result;
   try { result = JSON.parse(answer); } catch { requireReview(false); }
   const { verdict, observation, issues } = result ?? {};
-  // Older clients omit inspectTimes. Never accept a pass that still asks
+  // Older clients omit inspectTimes and needsResearch. Never accept a pass that still asks
   // for more evidence, or reviewer-supplied paths / commands as timestamps.
   const { inspectTimes = [] } = result ?? {};
   requireReview(['pass', 'repair', 'inspect'].includes(verdict) && note(observation, 600) &&
@@ -18,8 +18,12 @@ function parse(answer, duration) {
     new Set(inspectTimes).size === inspectTimes.length &&
     inspectTimes.every(t => Number.isFinite(t) && t >= 0 && t < duration) &&
     Array.isArray(issues) && issues.length <= 5 && issues.every(s => note(s, 350)) &&
-    (verdict === 'repair') === (issues.length > 0) &&
-    Object.keys(result).length === (Object.hasOwn(result, 'inspectTimes') ? 7 : 6));
+    (verdict === 'repair') === (issues.length > 0));
+  const hasResearch = Object.hasOwn(result, 'needsResearch');
+  requireReview(!hasResearch || (alignment && typeof result.needsResearch === 'boolean' &&
+    (!result.needsResearch || verdict === 'repair')));
+  requireReview(Object.keys(result).length === 6 + Number(Object.hasOwn(result, 'inspectTimes')) + Number(hasResearch));
+  if (alignment && !hasResearch) result.needsResearch = false;
   return result;
 }
 
@@ -83,7 +87,7 @@ export function checkCharacterStyle(result, { visual, profile, request }) {
 }
 
 export function parseAlignment(answer, comparison) {
-  const result = parse(answer, comparison.duration);
+  const result = parse(answer, comparison.duration, true);
   const states = ['supported', 'missing', 'contradicted', 'unclear'];
   requireReview(states.includes(result.action) && states.includes(result.outcome) &&
     ['match', 'mismatch', 'requested-stick'].includes(result.style));

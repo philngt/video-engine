@@ -25,6 +25,10 @@ test('source, specialist and renderer are separated, one failed advisor does not
       assert.deepEqual(JSON.parse(call.text), { urls: [], question: 'Biển' });
       return JSON.stringify([{ url: 'https://example.org/waves', summary: 'Water motion' }]);
     }
+    if (call.mode === 'sourceReview') return JSON.stringify({
+      status: 'enough', assessment: 'Mô tả chuyển động của sóng.', question: '',
+      sources: [{ id: 1, reliability: 'primary', reason: 'Có quan sát trực tiếp.' }],
+    });
     assert.equal(call.mode, 'specialist');
     assert.equal(call.model, job.model);
     assert.equal(call.effort, 'high');
@@ -36,7 +40,7 @@ test('source, specialist and renderer are separated, one failed advisor does not
     gate.resolve('Keep camera flat');
     throw Error('not logged');
   });
-  assert.deepEqual(modes, ['profile', 'research', 'specialist', 'specialist']);
+  assert.deepEqual(modes, ['profile', 'research', 'sourceReview', 'specialist', 'specialist']);
   assert.equal(job.advice[0].advice, 'Keep camera flat');
   assert.equal(job.advice[1].unavailable, true);
   assert.equal(task.direction.narration, 'silent');

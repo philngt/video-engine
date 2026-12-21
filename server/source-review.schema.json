@@ -1,0 +1,23 @@
+{
+  "type": "object",
+  "properties": {
+    "status": { "type": "string", "enum": ["enough", "more", "limited"] },
+    "assessment": { "type": "string" },
+    "question": { "type": "string" },
+    "sources": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer" },
+          "reliability": { "type": "string", "enum": ["primary", "independent", "uncertain", "discard"] },
+          "reason": { "type": "string" }
+        },
+        "required": ["id", "reliability", "reason"],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": ["status", "assessment", "question", "sources"],
+  "additionalProperties": false
+}

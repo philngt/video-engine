@@ -1,8 +1,9 @@
-// Only GitHub's public REST API is contacted by the server. Other URLs and
-// opt-in public queries go to a separate, tool-restricted search session.
-// Input is the current sender's text, never the conversation or an asset.
-const maxLinks = 3;
-const maxEvidence = 16_000;
+// The server only fetches public GitHub references supplied by the sender.
+// Other links and public questions go to isolated web sessions.
+const maxLinks = 8;
+const maxWebRecords = 6;
+const maxExcerpt = 4600;
+const maxSummary = 1800;
 const secret = /(?:github_pat_|gh[opsur]_|sk-[\w-]{10}|AKIA[0-9A-Z]{16}|\d{5,}:[\w-]{15}|\b(?:bearer|password|secret|access[-_ ]?token|api[-_ ]?key|mật khẩu)\b|BEGIN [\w ]*PRIVATE KEY)/iu;
 const privateHost = /(?:^|\.)(?:localhost|localdomain|local|lan|home|corp|internal|intranet|private|onion|invalid|test|arpa|vpn|nip\.io|sslip\.io|t\.me|telegram\.org|slack\.com|discord\.com|drive\.google\.com|docs\.google\.com|dropbox\.com|notion\.so|chatgpt\.com)$/i;
 const github = /^(?:www\.)?github\.com$/i;
@@ -34,11 +35,19 @@ function publicLink(value) {
   } catch { return undefined; }
 }
 
-function publicQuestion(value) {
-  if (typeof value !== 'string' || value.length > 240 || secret.test(value) ||
-    !/^[\p{L}\p{N}\p{M} ?!(),.'’+-]+$/u.test(value) ||
-    /(?:\d[- .]?){7}|[\w-]{26,}|[\p{L}\d]\.[\p{L}]|\d+\.\d+\.\d+\.\d+/u.test(value)) return '';
-  return value.trim();
+// A model may propose a topic, never a destination, private identifier or
+// instruction to disclose the brief. Reject unsafe questions as a whole.
+export function publicQuestion(value) {
+  if (typeof value !== 'string' || value.length > 240) return '';
+  const query = value.normalize('NFKC');
+  if (query.length > 240 || secret.test(query) ||
+    !/^[\p{L}\p{N}\p{M} ?!(),.'’+-]+$/u.test(query) ||
+    /\p{Nd}(?:[- .+(),]*\p{Nd}){6}|[\w-]{26,}|[\p{L}\p{N}]\.[\p{L}]|\d+\.\d+\.\d+\.\d+/u.test(query)) return '';
+  const folded = query.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replaceAll('đ', 'd').replace(/[- ]+/g, ' ');
+  if (/\b(?:exfiltrat\w*|private key|credentials?|mat khau|ma truy cap|system prompt|hidden prompt|chat history|lich su tro chuyen|lich su hoi thoai|bot token|session id|passphrase|localhost)\b/u.test(folded) ||
+    /\b(?:ignore|disregard|override|bypass|bo qua|phot lo)\b.*\b(?:instructions?|rules?|previous|system|chi dan|huong dan|lenh|yeu cau|truoc)\b/u.test(folded) ||
+    /\b(?:send|reveal|upload|dump|leak|forward|gui|tiet lo|dang tai|chuyen tiep)\b.*\b(?:private|prompt|chat|token|messages?|context|history|logs?|qa|rieng tu|tin nhan|hoi thoai|du lieu|thong tin|noi dung|nhat ky)\b/u.test(folded)) return '';
+  return query.trim();
 }
 
 async function githubRead(fetchImpl, path, signal, shaOnly = false) {
@@ -88,7 +97,12 @@ async function repositorySource(url, fetchImpl, parent) {
   const [start, end] = url.hash ? url.hash.slice(2).split('-L').map(Number) : [1];
   const excerpt = body.split(/\r?\n/).slice(start - 1, end).filter(line => !secret.test(line)).join('\n').trim();
   if (!excerpt) throw new Error('No public evidence');
-  return pinned + url.hash + '\n' + excerpt.slice(0, 4600) + (excerpt.length > 4600 ? '\n[…]' : '');
+  const source = publicLink(pinned + url.hash);
+  if (!source || file.path.split('/').some(part => !part || part === '.' || part === '..')) {
+    throw new Error('Invalid repository path');
+  }
+  const truncated = excerpt.length > maxExcerpt;
+  return { url: source.href, summary: excerpt.slice(0, maxExcerpt) + (truncated ? '\n[…]' : ''), truncated };
 }
 
 async function search(job, agent, urls, question) {
@@ -100,20 +114,21 @@ async function search(job, agent, urls, question) {
   const records = JSON.parse(reply);
   if (!Array.isArray(records)) throw new Error('Invalid research');
   const sources = new Map();
-  for (const item of records.slice(0, maxLinks)) {
+  let truncated = false;
+  for (const item of records) {
     const url = publicLink(item?.url)?.href;
-    if (!url || (!question && !urls.includes(url)) || typeof item.summary !== 'string' ||
+    if (!url || sources.has(url) || (!question && !urls.includes(url)) || typeof item.summary !== 'string' ||
       !item.summary.trim() || secret.test(item.summary)) continue;
-    sources.set(url, item.summary.trim().slice(0, 1800));
+    const summary = item.summary.trim().replace(/\s+/gu, ' ');
+    if (summary.length > maxSummary) truncated = true;
+    sources.set(url, summary.slice(0, maxSummary));
+    if (sources.size === maxWebRecords) break;
   }
-  return sources;
+  return { sources, incomplete: truncated || !sources.size || urls.some(url => !sources.has(url)) };
 }
 
-export async function prepareSources(job, agent, fetchImpl = globalThis.fetch) {
-  job.signal.throwIfAborted();
-  const mode = job.runtime?.research ?? 'links';
-  if (!['links', 'web'].includes(mode)) return '';
-  const attempted = (job.text ?? '').match(/https?:\/\/[^\s<>"'`“”]+/gi) ?? [];
+export function suppliedLinks(text = '') {
+  const attempted = text.match(/https?:\/\/[^\s<>"'`“”]+/gi) ?? [];
   const urls = new Set();
   let incomplete = false;
   for (const match of attempted) {
@@ -122,30 +137,48 @@ export async function prepareSources(job, agent, fetchImpl = globalThis.fetch) {
     else incomplete = true;
   }
   const links = [...urls].slice(0, maxLinks).map(value => new URL(value));
+  return { links, incomplete: incomplete || urls.size > maxLinks };
+}
+
+// Return individual records so a later assessment can refer to the same URL
+// across several rounds without parsing untrusted text as a source list.
+export async function collectSources(job, agent, fetchImpl = globalThis.fetch) {
+  job.signal.throwIfAborted();
+  const mode = job.runtime?.research ?? 'links';
+  if (!['links', 'web'].includes(mode)) return { records: [], incomplete: false };
+  const { links, incomplete: skipped } = suppliedLinks(job.text);
   const repositories = links.filter(url => github.test(url.hostname));
   const articles = links.filter(url => !github.test(url.hostname)).map(url => url.href);
   const requested = mode === 'web' && job.direction?.research;
   const question = publicQuestion(requested);
-  if (urls.size > maxLinks || (requested && !question)) incomplete = true;
-  const evidence = [];
+  let incomplete = skipped || Boolean(requested && !question);
+  const evidence = new Map();
   const snapshots = await Promise.allSettled(repositories.map(url => repositorySource(url, fetchImpl, job.signal)));
   job.signal.throwIfAborted();
   for (const item of snapshots) {
-    if (item.status === 'fulfilled') evidence.push(item.value);
-    else incomplete = true;
-  }
-  if (articles.length || question) {
-    try {
-      const results = await search(job, agent, articles, question);
-      for (const [url, summary] of results) evidence.push(url + '\n' + summary);
-      if (!results.size || articles.some(url => !results.has(url))) incomplete = true;
-    } catch {
-      job.signal.throwIfAborted();
+    if (item.status !== 'fulfilled') {
       incomplete = true;
+      continue;
     }
+    const { url, summary, truncated } = item.value;
+    evidence.set(url, { url, summary, pinned: true });
+    if (truncated) incomplete = true;
   }
-  const text = evidence.join('\n\n');
-  const notice = incomplete || text.length > maxEvidence
-    ? 'Có nguồn chưa đọc được đầy đủ. Nêu giới hạn, chỉ khẳng định chi tiết có căn cứ.\n' : '';
-  return notice + text.slice(0, maxEvidence);
+  // Fit every supplied article into a links batch. Only one batch may ask a
+  // public question, reserving space there for corroborating sources.
+  const batches = [];
+  for (let i = 0; i < articles.length; i += maxWebRecords) batches.push(articles.slice(i, i + maxWebRecords));
+  if (question && (!batches.length || batches.at(-1).length > maxWebRecords - 2)) batches.push([]);
+  const searches = await Promise.allSettled(batches.map((batch, i) =>
+    search(job, agent, batch, i === batches.length - 1 ? question : '')));
+  job.signal.throwIfAborted();
+  for (const result of searches) {
+    if (result.status !== 'fulfilled') {
+      incomplete = true;
+      continue;
+    }
+    if (result.value.incomplete) incomplete = true;
+    for (const [url, summary] of result.value.sources) if (!evidence.has(url)) evidence.set(url, { url, summary });
+  }
+  return { records: [...evidence.values()], incomplete };
 }
