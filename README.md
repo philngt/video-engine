@@ -29,7 +29,7 @@ Nếu chỉ muốn duyệt ý tưởng trước, hãy nói rõ “Dừng ở sto
 
 ## Giao việc từ Telegram
 
-[Server Telegram tùy chọn](server/README.md) chạy trên máy đã đăng nhập Codex bằng ChatGPT. Bot tự nạp menu lệnh cho chủ bot. Nhắn riêng để trò chuyện, dùng `/model` để chọn model, gửi `/story` kèm ý tưởng để viết kịch bản, rồi dùng `/video Dựng theo kịch bản trên` khi đã bật dựng phim. Bot gửi MP4 đã kiểm tra vào đúng cuộc trò chuyện. Chế độ mặc định chỉ trả lời văn bản.
+[Server Telegram tùy chọn](server/README.md) chạy trên máy đã đăng nhập Codex bằng ChatGPT. Bot tự nạp menu lệnh cho chủ bot. Nhắn riêng để trò chuyện, dùng `/model` để chọn model, gửi `/story` kèm ý tưởng để viết kịch bản, rồi dùng `/video Dựng theo kịch bản trên` khi đã bật dựng phim. Sau khi nhận việc dựng phim, bot chỉ gửi một MP4 đã duyệt, không kèm chú thích hay tin tiến độ. Dùng `/queue` để xem trạng thái và lý do nếu phim chưa đạt. Mặc định tính năng dựng phim được tắt.
 
 Gửi một ảnh có chú thích `/video Dựa vào đoạn chat trong ảnh, dựng một phim hài 30 giây` hoặc trả lời ảnh của bạn bằng `/video` kèm đề bài. Mặc định dùng giọng Adam. Có thể ghi “đọc bằng tiếng Anh” ngay trong chat. Xem [ví dụ với ảnh và lựa chọn ngôn ngữ](server/README.md#dựng-phim-từ-ảnh).
 

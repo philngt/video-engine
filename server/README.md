@@ -1,6 +1,6 @@
 # Telegram cho Video Engine
 
-Bot có **một chủ tài khoản** và các thành viên do chủ bot cấp quyền. Máy chạy server nhận tin nhắn riêng qua [Telegram Bot API](https://core.telegram.org/bots/api#getupdates), gọi [Codex CLI](https://developers.openai.com/codex/noninteractive/) bằng đầu vào chuẩn và chuyển câu trả lời cuối về Telegram. Với `/video`, bot còn kiểm tra và gửi phim. Máy chủ chủ động kết nối ra ngoài bằng long polling. Bạn không cần tên miền, webhook hay cổng HTTP công khai.
+Bot có **một chủ tài khoản** và các thành viên do chủ bot cấp quyền. Máy chạy server nhận tin nhắn riêng qua [Telegram Bot API](https://core.telegram.org/bots/api#getupdates), gọi [Codex CLI](https://developers.openai.com/codex/noninteractive/) bằng đầu vào chuẩn và trả lời bằng văn bản khi chat hoặc viết kịch bản. Với `/video`, bot chỉ gửi MP4 đã duyệt. Máy chủ chủ động kết nối ra ngoài bằng long polling. Bạn không cần tên miền, webhook hay cổng HTTP công khai.
 
 Server dùng [phiên đăng nhập Codex](https://developers.openai.com/codex/auth/) của tài khoản hệ điều hành đang chạy bot. Chọn **Sign in with ChatGPT** để sử dụng quyền Codex của tài khoản. Lịch sử Telegram được quản lý riêng trên máy này. Bot không mở hoặc đồng bộ các cuộc trò chuyện trên chatgpt.com. Không dán cookie, mật khẩu hoặc token ChatGPT vào Telegram.
 
@@ -107,7 +107,9 @@ Bot kiểm tra ID người gửi trùng với ID cuộc trò chuyện riêng tr�
 
 ## Hàng chờ và tiến độ
 
-Mỗi bot chạy trong một tiến trình. Tin nhắn và `/story` được xử lý lần lượt để giữ mạch trò chuyện. Hàng video độc lập nên bạn có thể nhắn tiếp khi một phim đang dựng. Bot luân phiên giữa những người có việc sẵn sàng trong cùng loại hàng chờ. Giới hạn số luồng và độ dài hàng chờ áp dụng chung cho cả bot. Mã việc và vị trí khi chờ tính riêng trong từng cuộc trò chuyện. Nếu có nhiều luồng dựng, phim hoàn thành trước được gửi trước, kèm mã trên video.
+Mỗi bot chạy trong một tiến trình. Tin nhắn và `/story` được xử lý lần lượt để giữ mạch trò chuyện. Hàng video độc lập nên bạn có thể nhắn tiếp khi một phim đang dựng. Bot luân phiên giữa những người có việc sẵn sàng trong cùng loại hàng chờ. Giới hạn số luồng và độ dài hàng chờ áp dụng chung cho cả bot. Mã việc và vị trí khi chờ tính riêng trong từng cuộc trò chuyện. Nếu có nhiều luồng dựng, phim hoàn thành trước được gửi trước.
+
+Sau khi nhận việc dựng, sửa hoặc chạy lại phim, bot tự kiểm tra và sửa trong giới hạn đã cấu hình. Bạn chỉ nhận **một MP4 đã duyệt**, không kèm chú thích, tin xếp hàng, tiến độ, báo lỗi hay lời tổng kết. Nếu chưa đạt, bot giữ bản dựng trên máy chủ. Gửi `/queue` để xem lý do ngắn gọn và mã thử lại. Trước khi nhận việc, bot vẫn hỏi đề bài còn thiếu hoặc giải thích khi không thể nhận yêu cầu, ví dụ khi hàng chờ đã đầy.
 
 - Gửi `/queue` để xem bước hiện tại của mỗi việc, gồm xử lý ảnh, dựng nháp, kiểm tra, duyệt, sửa, dựng bản cuối và gửi. Hiện bước thực tế thay vì đoán phần trăm. Số giây tính từ lúc bắt đầu xử lý.
 - Trong lúc làm việc bot gửi tín hiệu Telegram đang nhập. Khi có một hoặc nhiều phim đang tải lên, bot ưu tiên tín hiệu tải video. Các luồng dùng chung một nhịp báo. Nếu Telegram giới hạn tần suất, tín hiệu có thể tạm ngắt, công việc vẫn tiếp tục.
@@ -182,7 +184,7 @@ Nhắn `/profile` trong chat riêng rồi chạm vào một nút. Bot lưu lựa
 - `/status` và `/help` hiển thị chế độ hiện tại. Lựa chọn cố định từ bản 0.8 được giữ nguyên, kể cả `/profile slice-of-life`. Để chuyển sang tự động, nhắn `/profile auto`. Bot giữ tùy chọn qua `/new` và khi khởi động lại. Thu hồi quyền xóa tùy chọn của thành viên đó.
 - Chế độ được lưu lúc xếp hàng. `--profile` riêng cho tác vụ ưu tiên hơn lựa chọn của phiên. Ví dụ, khi đã cố định `cinematic`, gửi `/video --profile auto Chuyện Tính nhờ AI đoán vé số` để agent chọn riêng cho phim đó. Với mã cố định, agent giữ mã và vẫn lập phương án về cách kể, hình ảnh, nhịp, lời, công cụ và tiêu chí duyệt.
 - Mỗi kịch bản hoặc phim mới dùng một lượt Codex riêng ở chế độ chỉ đọc sau khi ảnh và kịch bản cần thiết đã sẵn sàng. Khi nối tiếp kịch bản, agent nhận cả mã phong cách của kịch bản nếu có và ưu tiên giữ mã ấy khi đề bài không yêu cầu đổi. Nếu lượt chọn lỗi, quá 60 giây cho kịch bản hoặc 120 giây cho phim hoặc trả mã không hợp lệ, bot giữ lựa chọn cố định, dùng phong cách đã liên kết hoặc dự phòng bằng `slice-of-life`. Nhắn tin thường không tốn lượt chọn.
-- Khi chưa quyết định, `/queue` hiển thị `auto`. Sau đó bot lưu mã cụ thể cho tác vụ, hiển thị trong `/queue` và thông báo bắt đầu dựng phim. Các lượt sửa, duyệt và `/retry` giữ nguyên mã đã chốt. Nếu tác vụ bị hủy trước khi có kết quả chọn, khi thử lại bot sẽ chọn lại. Trường `profile` trong `qa-*.json` ghi mã của lượt duyệt.
+- Khi chưa quyết định, `/queue` hiển thị `auto`. Khi agent chọn xong, bot lưu mã phong cách và hiển thị trong `/queue`. Các lượt sửa, duyệt và `/retry` giữ nguyên mã đã chốt. Nếu tác vụ bị hủy trước khi có kết quả chọn, khi thử lại bot sẽ chọn lại. Trường `profile` trong `qa-*.json` ghi mã của lượt duyệt.
 - Để đổi riêng một lần, thêm `--profile <mã>` ở đầu đề bài hoặc trong chú thích ảnh. Dùng được cùng `--silent` và `--still` của `/video`. Nếu gửi riêng `/video --profile cinematic`, hãy trả lời câu hỏi của bot bằng đề bài hoặc một ảnh. Đề bài mới vẫn ưu tiên chỉ dẫn cụ thể của người gửi.
 - Agent chọn cách dựng 2D, 2.5D, 3D hoặc kết hợp theo cảnh. Có thể dùng typography, mô phỏng, phim thiên về không khí hoặc trừu tượng. Mặc định dự phòng là 2.5D, giọng Adam và ngôn ngữ đang chat. File [visual-profiles.json](../plugins/video-engine/skills/make-video/assets/visual-profiles.json) định nghĩa tạo hình, mỹ thuật, diễn xuất, góc máy và cách kiểm tra. Agent tự viết mã theo từng đề bài.
 
@@ -202,7 +204,7 @@ Ví dụ chọn minh họa báo chí cho kịch bản và dùng giấy cắt cho
 - `/video Dựa vào ảnh, kể bằng tiếng Anh` yêu cầu lời kể tiếng Anh cho phim này. Bạn cũng có thể nhắn `/story Kể chuyện này bằng tiếng Anh` rồi `/video Dựng theo kịch bản trên`. Bot gửi tối đa sáu lượt hội thoại cho agent. Dùng `/new` để bắt đầu lại.
 - `/video --silent Một chiếc lá rơi` bỏ lời đọc cho đúng một phim. Có thể diễn đạt tự nhiên, chẳng hạn “Không chữ, không lời, có tiếng động”. Các cờ đầu đề bài được ưu tiên. Nếu muốn tắt cả nhạc và hiệu ứng, ghi thêm yêu cầu đó.
 
-Bản VieNeu đi kèm dùng Adam cho tiếng Việt và tiếng Anh. Nếu giọng chưa sẵn sàng hoặc ngôn ngữ yêu cầu chưa được bộ đọc hỗ trợ, bot báo lỗi để bạn xử lý. Xem ngôn ngữ và giọng agent đã chọn trong `film.md`.
+Bản VieNeu đi kèm dùng Adam cho tiếng Việt và tiếng Anh. Nếu giọng chưa sẵn sàng hoặc ngôn ngữ yêu cầu chưa được bộ đọc hỗ trợ, bạn có thể xem lỗi bằng `/queue`. Xem ngôn ngữ và giọng agent đã chọn trong `film.md`.
 
 ## Quyền công cụ và mức suy luận
 
@@ -294,7 +296,7 @@ Mặc định dùng model đang chọn trong phiên riêng cho mỗi lần duy�
 
 Mục tiêu mặc định là 1080p30, áp dụng cả khổ dọc. Sàn bản nháp là 270 px và 8 fps hoặc thấp hơn nếu đã đặt sàn bản cuối thấp hơn. Phim có lời đạt ngay thường cần bảy lượt Codex gồm một lượt lập phương án và hai lượt dựng, mỗi lượt dựng có hai bước duyệt. Tra cứu web, chuyên gia, tạo ảnh, agent con, duyệt bổ sung hoặc sửa sẽ dùng thêm hạn mức. Nếu bản sửa bị trả lại liên tiếp với cùng MP4, lời đọc và mốc kiểm tra, bot dừng vòng sửa lặp.
 
-Trong thư mục phim, xem `qa-draft-1.json`, `qa-final-1.json` và các lượt tiếp theo để biết số đo, nhận xét và lỗi. Có bảng ảnh JPG khi giải mã thành công. Khi sửa, bản MP4 bị trả lại gần nhất nằm ở `previous-draft.mp4` hoặc `previous-final.mp4`. Các tệp này có thể chứa thông tin riêng tư. Lệnh `/cancel` dừng cả công việc đang chạy và các việc đang chờ.
+Khi dựng lỗi, nhật ký máy chủ ghi mã việc và tên thư mục `film-*` nếu đã tạo. Trong thư mục phim, xem `qa-draft-1.json`, `qa-final-1.json` và các lượt tiếp theo để biết số đo, nhận xét và lỗi. Có bảng ảnh JPG khi giải mã thành công. Khi sửa, bản MP4 bị trả lại gần nhất nằm ở `previous-draft.mp4` hoặc `previous-final.mp4`. Các tệp này có thể chứa thông tin riêng tư. Lệnh `/cancel` dừng cả công việc đang chạy và các việc đang chờ.
 
 ### Kiểm tra một video có sẵn
 
@@ -308,7 +310,7 @@ npm run --silent check:video -- --file /path/to/film.mp4
 - `quietFraction` là tỷ lệ cặp mẫu liên tiếp thay đổi mạnh trên diện tích nhỏ. `similarLayoutFraction` so màu trung bình theo lưới 8 × 6 với mẫu gần ba giây trước, trả về null khi không có cặp phù hợp. Đây là phép đo gần đúng, độ tương đồng màu cao có thể xuất hiện cả khi diễn xuất tốt.
 - Với phim từ 12 giây có đủ cặp đo, khi ít nhất 60% cặp liên tiếp ít thay đổi và 65% cặp cách ba giây có bố cục tương tự, `layoutRisk` bật. `layoutWindow` ghi khoảng lặp dài nhất theo giây, `layoutFrames` ghi số ô cần xem tính từ 1. Đây là tín hiệu để xem kỹ. Máy quay cố định vẫn có thể đạt nếu nhìn rõ hành động và hệ quả.
 
-### Khi bot báo thiếu lời đọc
+### Khi phim thiếu lời đọc
 
 Từ `server`, chạy `npm run check:voice` bằng cùng tài khoản. Lệnh này thử hai câu qua bộ đọc ngoại tuyến, hiển thị đường dẫn Python và trọng số thực tế. Không cần đăng nhập Codex hoặc cấu hình Telegram.
 
@@ -331,7 +333,7 @@ Bot chỉ gửi tệp thường `final.mp4` có video H.264, tối đa 50.000.00
 
 - `CODEX_BIN` có thể là đường dẫn tuyệt đối đến CLI, mặc định dùng [CLI riêng đã xác minh](#sửa-lỗi-khởi-chạy-codex) nếu có, sau đó mới tìm qua PATH. Để tạo câu trả lời, server chạy `codex exec --ephemeral --ignore-user-config`, tắt việc tự đọc AGENTS.md trong thư mục tạm, không bật MCP từ cấu hình cá nhân, nhận câu trả lời cuối qua `-o` và riêng bước tạo ảnh đọc thêm mã phiên từ sự kiện CLI. Token bot không được truyền trong môi trường con.
 - `BOT_DATA_DIR` mặc định là `~/.local/state/video-engine`. Mỗi cặp bot và chủ có thư mục riêng. `session.json` lưu dạng văn bản danh sách thành viên, mức quyền và mốc cập nhật chung. Mỗi phiên giữ mã model và phong cách đã chọn, sáu lượt hoàn tất gần nhất theo thứ tự yêu cầu, toàn văn các kịch bản, phương án và liên kết dự án, thông tin hàng chờ, ngữ cảnh của tác vụ và dữ liệu cần cho thử lại. Người quản trị máy chủ có thể đọc dữ liệu này. Giữ thư mục và các bản sao lưu ở chế độ riêng tư. Dữ liệu phim được giữ tới khi chủ máy dọn thủ công. `/new` không xóa phim hay tin đã gửi trên Telegram.
-- Mặc định chạy một việc văn bản và một phim đồng thời, mỗi hàng chờ thêm tối đa bốn việc. Hết hạn sau 3 phút cho chat, 6 phút cho kịch bản hoặc mặc định 90 phút cho video. Sau khi khởi động lại, bot tiếp tục việc đang chờ, báo việc đã chạy bị gián đoạn và tránh tự chạy lại việc đó. Nếu mất mạng đúng lúc gửi, bot có thể không xác nhận được kết quả. Chat và ghi chú sau phim giới hạn 12.000 ký tự. Bot chia kịch bản dài thành nhiều tin, giữ nguyên nội dung đến giới hạn phản hồi CLI 128 KiB. Ngữ cảnh phụ có thể được rút gọn.
+- Mặc định chạy một việc văn bản và một phim đồng thời, mỗi hàng chờ thêm tối đa bốn việc. Hết hạn sau 3 phút cho chat, 6 phút cho kịch bản hoặc mặc định 90 phút cho video. Sau khi khởi động lại, bot tiếp tục việc đang chờ và đánh dấu việc đang chạy là gián đoạn trong `/queue` để tránh gửi trùng. Nếu mất mạng đúng lúc gửi, bot có thể không xác nhận được kết quả. Câu trả lời chat và ghi chú nội bộ sau phim giới hạn 12.000 ký tự. Bot chia kịch bản dài thành nhiều tin, giữ nguyên nội dung đến giới hạn phản hồi CLI 128 KiB. Ngữ cảnh phụ có thể được rút gọn.
 - Để chạy nền bằng systemd của người dùng, đặt repo ở `~/video-engine` hoặc sửa `WorkingDirectory` trong [video-engine-bot.service](video-engine-bot.service). Kiểm tra PATH của Node và Codex, dừng bản đang chạy ở terminal rồi thực hiện các lệnh sau từ thư mục `server`.
 
 ```bash

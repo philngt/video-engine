@@ -101,7 +101,7 @@ test('preflight does not remove an existing webhook', posix, async t => {
   await assert.rejects(preflight(config, api, AbortSignal.timeout(4000)), /webhook/);
 });
 
-test('polling through a CLI process and back to Telegram, including a real MP4', posix, async t => {
+test('polling returns the requested story, then only the uncaptioned MP4 for the waiting video', posix, async t => {
   const codecs = spawnSync('ffmpeg', ['-encoders']).stdout?.toString();
   const fd = bin => spawnSync(bin, ['-protocols']).stdout?.toString().match(/^\s*fd\s*$/m);
   if (!codecs?.includes('libx264 ') || !codecs.includes(' aac ') || !fd('ffmpeg') || !fd('ffprobe')) {
@@ -142,14 +142,15 @@ test('polling through a CLI process and back to Telegram, including a real MP4',
       return result(true);
     }
     if (url.endsWith('/sendVideo')) {
-      assert.equal(init.body.get('caption'), 'Video #2');
       const file = init.body.get('video');
-      videos.push([init.body.get('chat_id'), file.type, Buffer.from(await file.arrayBuffer()).toString('ascii', 4, 8)]);
+      videos.push([init.body.get('chat_id'), file.type, Buffer.from(await file.arrayBuffer()).toString('ascii', 4, 8),
+        init.body.get('caption')]);
+      setTimeout(() => control.abort(), 40);
+      return result({ message_id: 11 });
     } else if (url.endsWith('/sendMessage')) {
       const { chat_id, text, reply_markup } = JSON.parse(init.body);
       if (reply_markup?.keyboard) keyboard = reply_markup.keyboard;
       sent.push([chat_id, text]);
-      if (text === 'Đã dựng xong') setTimeout(() => control.abort(), 40);
     }
     return result({ message_id: 10 });
   } });
@@ -169,15 +170,13 @@ test('polling through a CLI process and back to Telegram, including a real MP4',
   assert.match(sent[2][1], /picked/);
   sent.splice(0, 3);
   assert.ok(actions.includes('typing') && actions.includes('upload_video'));
-  assert.match(sent[0][1], /Video #2.*kịch bản #1/);
-  assert.deepEqual(sent[1], [9876, 'Đã viết phim mưa, làm bằng tiếng Anh']);
-  assert.match(sent[2][1], /^Đang dựng film-.*#2/);
-  assert.deepEqual(sent.at(-1), [9876, 'Đã dựng xong']);
-  assert.deepEqual(videos, [['9876', 'video/mp4', 'ftyp']]);
+  assert.deepEqual(sent, [[9876, 'Đã viết phim mưa, làm bằng tiếng Anh']]);
+  assert.deepEqual(videos, [['9876', 'video/mp4', 'ftyp', null]]);
   const state = JSON.parse(await readFile(join(config.dataDir, 'session.json'), 'utf8'));
   assert.equal(state.offset, 12);
   assert.equal(state.history.length, 2);
   assert.deepEqual(state.history.at(-1), { id: 2, user: 'theo kịch bản trên', assistant: 'Đã dựng xong' });
+  assert.deepEqual(state.projects[2].messageIds, [11]);
   assert.deepEqual(state.running, []);
   assert.deepEqual(state.queues, { video: [], chat: [] });
   assert.deepEqual(state.recent.map(item => item.status), ['done', 'done']);

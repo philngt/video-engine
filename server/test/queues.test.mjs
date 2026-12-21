@@ -39,9 +39,9 @@ test('upgrading v1 splits the old FIFO without losing its cursor, model, image I
   const state = openState(dir);
   assert.equal(state.data.offset, prior.offset);
   assert.equal(state.data.selectedModel, prior.selectedModel);
+  assert.equal(state.data.interruptedLegacy, prior.current);
   assert.deepEqual(state.data.history, prior.history);
   assert.deepEqual(state.data.running, []);
-  assert.equal(state.data.interruptedLegacy, true);
   assert.deepEqual(ids(state.data.queues.video), [1, 3]);
   assert.deepEqual(ids(state.data.queues.chat), [2, 4]);
   assert.deepEqual(state.data.queues.video[0], { ...prior.queue[0], id: 1 });
@@ -100,8 +100,38 @@ async function harness(t, limits = {}) {
     assert.ok(call.saved, 'The job must be on disk before the agent starts');
     return call;
   }
-  return { boot, started, calls, messages };
+  return { boot, started, calls, messages, dataDir };
 }
+
+test('legacy startup stays silent for interrupted videos and still reports interrupted stories', async t => {
+  for (const current of ['video', 'story']) {
+    const { dataDir, boot, messages } = await harness(t);
+    await writeFile(join(dataDir, 'session.json'), JSON.stringify({
+      version: 1, offset: 55, current, history: [], queue: [],
+    }));
+    const bot = await boot();
+    if (current === 'video') assert.deepEqual(messages, []);
+    else assert.match(messages[0], /gián đoạn/);
+    await bot.stop();
+    await boot();
+    assert.equal(messages.length, current === 'video' ? 0 : 1);
+  }
+});
+
+test('interrupted video recovery is persisted even when no jobs or notices remain', async t => {
+  const { boot, started, messages, dataDir } = await harness(t);
+  const bot = await boot();
+  await bot.send('/video interrupted');
+  await started('interrupted');
+  await bot.stop();
+  const next = await boot();
+  assert.deepEqual(messages, []);
+  const { running, recent } = openState(dataDir).data;
+  assert.deepEqual(running, []);
+  assert.equal(recent[0].status, 'interrupted');
+  await next.send('/queue');
+  assert.match(messages[0], /#1 Video .*gián đoạn.*\/retry 1/);
+});
 
 test('two busy video workers leave a serial chat/story lane available; each backlog has its own limit', async t => {
   const { boot, started, calls, messages } = await harness(t, {
@@ -114,7 +144,9 @@ test('two busy video workers leave a serial chat/story lane available; each back
   const beta = await started('beta');
   await bot.send('/video gamma');
   await bot.send('/video delta');
+  assert.deepEqual(messages, []);
   await bot.send('/video overflow');
+  assert.match(messages.at(-1), /đầy/);
   await bot.send('question');
   const chat = await started('question');
   await bot.send('/story script');
@@ -172,17 +204,39 @@ test('targeted cancel covers waiting and active jobs; invalid IDs never cancel e
 });
 
 test('a video referring to an unfinished story waits for it, then receives the completed script', async t => {
-  const { boot, started } = await harness(t);
+  const { boot, started, messages } = await harness(t);
   const bot = await boot();
   await bot.send('/story Mèo con');
   const story = await started('Mèo con');
   await bot.send('/video Dựng theo kịch bản trên');
   assert.deepEqual(ids(bot.data.queues.video), [2]);
+  assert.deepEqual(messages, []);
   story.finish();
   const video = await started('Dựng theo kịch bản trên');
   assert.deepEqual(video.history, [{ user: 'Mèo con', assistant: 'Done Mèo con' }]);
   video.finish();
   await bot.idle();
+  assert.deepEqual(messages, ['Done Mèo con']);
+});
+
+test('failed video and retry stay silent while /queue retains the reason across restart', async t => {
+  const { boot, started, messages } = await harness(t);
+  const bot = await boot();
+  await bot.send('/video original');
+  (await started('original')).finish();
+  await bot.idle();
+  await bot.stop();
+  const next = await boot();
+  assert.deepEqual(messages, []);
+  await next.send('/queue');
+  assert.match(messages[0], /#1 Video .*lỗi.*(?:giọng|ngôn ngữ).*\/retry 1/i);
+  assert.doesNotMatch(messages[0], /film-|qa-\*|\.json/);
+  await next.send('/retry 1');
+  (await started('original', 2)).finish();
+  await next.idle();
+  assert.equal(messages.length, 1);
+  await next.send('/queue');
+  assert.match(messages[1], /#2 Video .*lỗi.*\/retry 2/);
 });
 
 test('retry preserves the failed job model and brief; live, successful and already retried jobs cannot duplicate', async t => {
@@ -217,7 +271,7 @@ test('retry preserves the failed job model and brief; live, successful and alrea
 });
 
 test('restart resumes only pending video jobs; interruption needs explicit retry and /new forgets it', async t => {
-  const { boot, started, calls } = await harness(t);
+  const { boot, started, calls, messages } = await harness(t);
   const bot = await boot();
   await bot.send('/video interrupted');
   const first = await started('interrupted');
@@ -234,6 +288,7 @@ test('restart resumes only pending video jobs; interruption needs explicit retry
   pending.finish();
   const retried = await started('interrupted', 2);
   assert.equal(retried.saved.id, 3);
+  assert.deepEqual(messages, []);
   await next.send('/new');
   await next.idle();
   assert.ok(retried.signal.aborted);
@@ -372,13 +427,15 @@ test('a later film can finish before an earlier review without mixing up bytes, 
       assert.equal(state.data.running[0].stage, 'duyệt hình bản nháp');
       assert.equal(uploads.length, 1);
     }, {timeout: 12000});
+    assert.deepEqual(notices, ['OK']);
     await send('/queue');
     assert.match(notices.at(-1), /#1 Video .*duyệt hình bản nháp/);
     gate.resolve();
     await bot.idle();
     assert.equal(folders.size, 2);
+    assert.equal(notices.length, 2);
     assert.deepEqual(uploads, [
-      ['Video #2', movies.get('--silent 180x320')], ['Video #1', movies.get('--silent 320x180')],
+      [undefined, movies.get('--silent 180x320')], [undefined, movies.get('--silent 320x180')],
     ]);
     assert.deepEqual(ids(state.data.history), [1, 2, 3]);
     assert.ok(actions.includes('typing') && actions.includes('upload_video'));

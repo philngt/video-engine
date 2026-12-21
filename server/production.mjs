@@ -148,7 +148,7 @@ async function fingerprint(check, signal) {
   return hash.update(JSON.stringify([check.lines, check.hints])).digest('hex');
 }
 
-export async function produceVideo(job, { agent, quality = qualityFromEnv(), reviewModel, progress, onStage }) {
+export async function produceVideo(job, { agent, quality = qualityFromEnv(), reviewModel, onStage }) {
   const { jobDir, signal } = job;
   const still = allowStill(job.text, job.direction);
   function stage(label) {
@@ -182,7 +182,6 @@ export async function produceVideo(job, { agent, quality = qualityFromEnv(), rev
         } catch (error) {
           if (error.code !== 'ENOENT') throw failure('VIDEO_FILE');
         }
-        await progress(attempt ? 'Đang ' + action + '.' : 'Bản nháp đã qua kiểm tra. Đang dựng bản cuối.');
       }
       signal.throwIfAborted();
       const answer = await agent({ ...job, phase, quality, resume, three, allowStill: still, feedback,

@@ -127,7 +127,10 @@ test('disabled renders never run and missing artifacts never upload', async t =>
   await bot.send('/video demo');
   await bot.idle();
   assert.equal(calls.at(-1).mode, 'video');
-  assert.match(messages.at(-1), /MP4/);
+  assert.equal(messages.length, 1);
+  await bot.send('/queue');
+  assert.match(messages.at(-1), /#1 Video.*lỗi.*Thiếu kế hoạch dựng phim.*\/retry 1/);
+  assert.doesNotMatch(messages.at(-1), /film-|film\.md/);
   assert.deepEqual(videos, []);
 });
 
@@ -306,6 +309,7 @@ test('photo caption, reply to a photo, document and forced replies use an isolat
   await bot.send(undefined, { caption: '/video', document: { file_id: 'doc', file_name: '../nefarious',
     mime_type: 'image/png' } });
   await bot.idle();
+  assert.deepEqual(messages, []);
   for (const caption of ['brief', undefined]) {
     await bot.send('/video');
     const reply_to_message = { message_id: bot.state.data.brief.id };
@@ -323,7 +327,9 @@ test('photo caption, reply to a photo, document and forced replies use an isolat
   }
   assert.deepEqual(videos, []);
   assert.deepEqual(bot.state.data.history, []);
-  assert.match(messages.join(' '), /chọn \/model.*hình ảnh/);
+  assert.doesNotMatch(messages.join(' '), /chọn \/model.*hình ảnh/);
+  await bot.send('/queue');
+  assert.match(messages.at(-1), /chọn \/model.*hình ảnh/);
   await bot.send('/video fresh');
   await bot.idle();
   assert.equal(calls.at(-1).hasImage, false);
@@ -351,11 +357,14 @@ test('queued images hold only an id; cancellation interrupts downloads and faile
   api.downloadImage = () => { throw new Error('secret-url'); };
   await bot.send(undefined, { photo, caption: '/video retry' });
   await bot.idle();
-  assert.match(messages.at(-1), /Không tải/);
+  assert.deepEqual(messages, ['Đã hủy các tác vụ.']);
   api.downloadImage = () => Buffer.from('not an image');
   await bot.send(undefined, { photo, caption: '/video retry' });
   await bot.idle();
-  assert.match(messages.at(-1), /xử lý được ảnh/);
+  assert.equal(messages.length, 1);
+  await bot.send('/queue');
+  assert.match(messages.at(-1), /#3 Video.*Không tải/);
+  assert.match(messages.at(-1), /#4 Video.*xử lý được ảnh/);
   assert.equal(calls.length, 1);
   // Only the retry record needs a Telegram file_id. Never expose it or store the download URL.
   assert.equal(bot.state.data.recent[0].fileId, 'full');
@@ -365,6 +374,7 @@ test('queued images hold only an id; cancellation interrupts downloads and faile
   api.downloadImage = id => { ids.push(id); throw new Error('not available'); };
   await bot.send('/retry 2');
   await bot.idle();
+  assert.equal(messages.length, 2);
   assert.deepEqual(ids, ['full']);
   assert.equal(bot.state.data.recent.find(job => job.id === 2).fileId, undefined);
   await bot.send('/new');
@@ -378,10 +388,13 @@ test('known text-only models stop before a photo download or an unsupported visu
   await bot.send('/model writer');
   await bot.send('', { caption: '/video Film', photo: [{ file_id: 'ok' }] });
   await bot.idle();
-  assert.match(messages.at(-1), /chỉ nhận văn bản/);
   await bot.send('/video Film');
   await bot.idle();
-  assert.match(messages.at(-1), /VIDEO_REVIEW_MODEL/);
+  assert.equal(messages.length, 1);
+  await bot.send('/queue');
+  assert.match(messages.at(-1), /#1 Video.*chỉ nhận văn bản/);
+  assert.match(messages.at(-1), /#2 Video.*Model duyệt chưa hỗ trợ ảnh/);
+  assert.doesNotMatch(messages.at(-1), /VIDEO_REVIEW_MODEL/);
   assert.deepEqual(calls, []);
   config.reviewModel = 'artist';
   await bot.send('/video Film');
