@@ -330,7 +330,8 @@ export async function analyzeVideo(clip, signal, {
   check(clip instanceof Blob && clip.size > 0 && clip.size <= 50_000_000);
   return withSnapshot(clip, signal, async path => {
     const extract = await decode(path, signal, hints);
-    const { sheet, extraSheets, metrics } = await extract(path, recheck);
+    // Mark repaired poses as such even when the reader never requests a second sheet.
+    const { sheet, extraSheets, metrics } = await extract(path, recheck, recheck);
     const focus = times => withSnapshot(clip, signal, source => extract(source, times, recheck));
     signal?.throwIfAborted();
     const side = draft ? Math.min(270, minShortSide) : minShortSide;

@@ -7,7 +7,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] /
                        "plugins/video-engine/skills/make-video/scripts"))
-from character_rig import Anchor, blend_angle, grounded, limb, taper
+from character_rig import Anchor, blend_angle, braced_arm, grounded, limb, support_gap, taper
 
 
 class CharacterRigTest(unittest.TestCase):
@@ -74,6 +74,34 @@ class CharacterRigTest(unittest.TestCase):
         contacts = [((0, 0), 8), ((0, -40), 12)]
         body = grounded((0, 0), 10, 100, contacts, -math.pi/2)
         self.assertAlmostEqual(body((0, -40))[1], 88)
+
+    def test_check_each_support_instead_of_only_the_lowest_outline(self):
+        hip, shoulder = ((0, 0), 10), ((0, -40), 8)
+        body = grounded((0, 0), 10, 100, [hip, shoulder], -math.pi/2)
+        self.assertAlmostEqual(support_gap(body, 100, [hip, shoulder]), 0)
+        self.assertAlmostEqual(support_gap(body, 100, [shoulder]), 2)
+        self.assertAlmostEqual(support_gap(body, 97, [shoulder]), -1)
+        with self.assertRaises(ValueError):
+            support_gap(body, math.nan, [hip])
+
+    def test_forearm_transfers_weight_in_both_directions(self):
+        for sign in (-1, 1):
+            shoulder, free = (2, 1), (2+sign*9, -2)
+            for i in range(21):
+                arm = braced_arm(shoulder, free, 8, 5, floor=9, radius=2,
+                                 weight=i/20, facing=sign)
+                self.assertBones(arm, 8, 5)
+                self.assertAlmostEqual(arm.miss, 0)
+                if i == 0:
+                    self.assertEqual(arm.tip, free)
+            self.assertAlmostEqual(arm.joint[1]+2, 9)
+            self.assertAlmostEqual(arm.tip[1]+2, 9)
+            self.assertAlmostEqual(arm.tip[0]-arm.joint[0], sign*5)
+
+    def test_unreachable_forearm_cannot_claim_support(self):
+        for floor, radius, weight in [(100, 2, 1), (0, 2, 1), (9, -1, 1), (9, 2, 2)]:
+            with self.assertRaises(ValueError):
+                braced_arm((2, 1), (11, -2), 8, 5, floor=floor, radius=radius, weight=weight)
 
     def test_taper_edges_tangent_at_both_disks(self):
         a, b = (10, 5), (-7, 9)

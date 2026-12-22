@@ -40,10 +40,10 @@ const composition = new Set(['atmosphere', 'abstract', 'typography']);
 export const reviewTimes = metrics => metrics.times.concat(...(metrics.extraTimes ?? []));
 
 const poseFix = {
-  anatomy: 'Nối lại khớp, giữ chiều dài chi và xoay đầu theo cổ.',
-  support: 'Đặt lại điểm tựa của cơ thể lên bề mặt chịu lực.',
-  contact: 'Căn điểm cầm và điểm chạm, kiểm tra lớp che khuất.',
-  continuity: 'Kiểm tra nhận diện, bên tay và tư thế qua chuyển động.',
+  anatomy: 'Nối liền đường bao, giữ chiều dài chi, xem lại góc cổ và cổ tay.',
+  support: 'Căn từng điểm tựa theo mặt đỡ khi chuyển trọng lượng.',
+  contact: 'Căn điểm cầm, điểm chạm và thứ tự che khuất.',
+  continuity: 'Giữ nhận diện, sửa khớp lật, trượt hoặc giật giữa hai tư thế.',
 };
 const aspects = Object.keys(poseFix);
 
@@ -83,6 +83,22 @@ export function poseRechecks(result, metrics) {
     .map(row => times[row.frame - 1]);
 }
 
+// A start and an end can both look right while the joints break in between.
+// Check presentation time, not tile order. Extra sheets restart the clock.
+function hasPoseSequence(rows, times, band) {
+  const thirds = [[], [], []];
+  for (const row of rows) {
+    if (row.anatomy !== 'ok') continue;
+    const t = times[row.frame - 1];
+    thirds[band(t)].push({ ms: Math.round(1000 * t), pose: row.visible.trim().replace(/\s+/gu, ' '),
+      continuity: row.continuity === 'ok' });
+  }
+  const [start, middle, end] = thirds;
+  return start.some(a => middle.some(b => b.ms - a.ms >= 250 &&
+    end.some(c => c.ms - b.ms >= 250 && (b.continuity || c.continuity) &&
+      new Set([a.pose, b.pose, c.pose]).size === 3)));
+}
+
 export function parseReview(answer, metrics, still = false, format = 'other', cast = 'none') {
   const result = parse(answer, metrics.duration);
   const { evidence, staging } = result;
@@ -103,11 +119,12 @@ export function parseReview(answer, metrics, still = false, format = 'other', ca
   if (cast !== 'none' && !result.characterChecks.length) {
     return repair(result, 'Chưa thấy nhân vật để kiểm tra. Thể hiện rõ tạo hình và tư thế cần diễn.');
   }
-  if (cast === 'preview' && !still) {
-    const seen = result.characterChecks.map(row => times[row.frame - 1]);
-    if (staging !== 'action' || Math.max(...seen) - Math.min(...seen) < 0.25) {
-      return repair(result, 'Cần thấy hai tư thế khác nhau khi diễn thử. Kiểm tra lúc đổi tư thế và khi chịu lực.');
-    }
+  const last = metrics.times.at(-1);
+  const band = t => last ? Math.min(2, Math.floor(t * 3 / last)) : 0;
+  if (cast === 'preview' && !still &&
+      (staging !== 'action' || !hasPoseSequence(result.characterChecks, times, band))) {
+    return repair(result, 'Cho thấy rõ dáng ban đầu, lúc chuyển tư thế và kết quả ở ba phần của mẫu. ' +
+      'Kiểm tra cấu tạo và chuyển động liên tục qua ba mốc cách nhau ít nhất 0,25 giây.');
   }
   if (cast === 'compare' && result.castMatch !== 'match') {
     return repair(result, 'Dùng lại đúng mẫu đã duyệt. Đối chiếu khuôn mặt, trang phục, tỷ lệ và cách nối khớp. ' +
@@ -123,8 +140,11 @@ export function parseReview(answer, metrics, still = false, format = 'other', ca
     return repair(result, 'Chưa thấy diễn biến rõ. Dàn lại hành động, phản ứng và hệ quả thay vì chỉ đổi nội dung bảng.');
   }
   requireReview(frames.size > 0 && (metrics.focusFrames ?? []).every(n => frames.has(n)));
-  const covered = new Set([...frames, ...result.characterChecks.map(row => row.frame)]);
-  requireReview((metrics.recheckFrames ?? []).every(n => covered.has(n)));
+  // Only earlier pose problems are pinned. A general description of the
+  // scene in evidence cannot establish that those joints were checked.
+  const poses = new Set(result.characterChecks.map(row => row.frame));
+  requireReview((metrics.recheckFrames ?? []).every(n => poses.has(n)));
+  const covered = new Set([...frames, ...poses]);
   let offset = metrics.times.length;
   for (const page of metrics.extraTimes ?? []) {
     requireReview(page.some((_, i) => covered.has(offset + i + 1)));
@@ -132,8 +152,6 @@ export function parseReview(answer, metrics, still = false, format = 'other', ca
   }
   if (!still) {
     // Tiles cluster around short events, so split by presentation time.
-    const last = metrics.times.at(-1);
-    const band = t => last ? Math.min(2, Math.floor(t * 3 / last)) : 0;
     const bands = new Set([...frames].map(n => band(times[n - 1])));
     requireReview(bands.size === new Set(times.map(band)).size &&
       new Set(evidence.map(e => e.visible.trim())).size >= bands.size &&

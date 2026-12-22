@@ -2,16 +2,41 @@
 
 [character_rig.py](../scripts/character_rig.py) chỉ dùng thư viện chuẩn Python. Trong tác vụ Telegram, thêm `make-video/scripts` vào đường tìm mô-đun. Nếu dùng công cụ khác, áp dụng cùng quan hệ hình học. Tính trong cảnh trước khi chiếu qua camera. Trục y hướng xuống, góc tính bằng radian.
 
-## Từ ngồi đến nằm
+## Ngồi, ngả lưng và ngồi dậy
 
-Ví dụ nghiêng thân từ hông, mắt cá vẫn ở trên đệm. Khai báo các đĩa theo **đường bao thực** của hông, vai, đầu. Dùng bán kính 0 cho đỉnh đa giác. `grounded` giữ hoành độ điểm trụ và đặt đáy thấp nhất lên mặt đỡ sau khi xoay. Tính lại khớp ở từng khung, kể cả giữa hai tư thế.
+Dùng `recline` khi nhân vật nhìn sang phải, có gối và một tay chống xuống đệm. Hàm nhận tiến độ tuyến tính từ 0 đến 1, tự làm chậm ở hai đầu. Giảm tiến độ để ngồi dậy. Có thể dựng các khung theo thứ tự tùy ý. Ví dụ dưới đây tính sẵn các khớp để Python hoặc JavaScript dùng chung.
 
 ```python
+import json
 import sys
-from math import pi
+from math import pi, sin
 sys.path.insert(0, "make-video/scripts")
-from character_rig import Anchor, blend_angle, grounded, limb, taper
+from character_rig import Anchor, blend_angle, grounded, limb, recline, taper
 
+def sample(second):
+    t = max(0, min(1, (second-1)/2, (7-second)/2))
+    return recline(t, x=540, floor=560, scale=1, breath=sin(pi*second/2))
+
+with open("poses.json", "w") as out:
+    json.dump([sample(i/30) for i in range(240)], out, allow_nan=False)
+```
+
+- `x` là hoành độ hông, `floor` là mặt đỡ phía gần. Nhân cả kích thước nét vẽ với `scale`. Để đổi hướng, phản chiếu cả nhân vật và đạo cụ quanh trục đã chọn. Giữ nguyên thứ tự gần và xa.
+- `base` và `angle` đặt thân. Nối `neck` tới `nape`, xoay mặt và tóc quanh `head` theo `tilt`. Dùng `breath` trong đoạn từ −1 tới 1 để nâng hạ ngực nhẹ, giữ lưng trên mặt đỡ.
+- `arms` và `legs` đều xếp xa trước, gần sau. Mỗi phần có `root`, `joint`, `tip`, `angle` của bàn tay hoặc giày và sai số tầm với `miss`. Dùng `brace` của tay gần để mở bàn tay khi chống. Vẽ tay xa sau thân và chân, tay gần trên cùng. Nối đường bao hông với đùi, tránh để lộ đĩa khớp.
+- Vẽ mặt gối ở tung độ `pillowTop`. Đặt tâm vùng lún dưới vị trí đầu lúc nằm hẳn. Dùng `pillowCompression` để đổi nếp vải hoặc bóng, tránh cộng thêm độ lún vào tung độ đã tính.
+
+Tỷ lệ của mẫu ở `scale=1` gồm cánh tay 92, cẳng tay 85, đùi 152 và cẳng chân 143. Hông và lưng có bán kính đỡ 38, khuỷu 19, gáy tính từ tâm đầu 76. Gót là cung tròn bán kính 17 quanh (−8, 14) trong hệ mắt cá. Gót xa nằm cao hơn 17 đơn vị trên hình. Đây là thông số minh họa. Với tỷ lệ khác, dùng các phép tính bên dưới theo đường bao của mô hình đã duyệt.
+
+## Tự đặt điểm tựa cho mô hình khác
+
+- `grounded` cố định hoành độ điểm trụ và đặt đáy thấp nhất của đường bao lên mặt đỡ. Dùng bán kính 0 cho các đỉnh đa giác. `support_gap(transform, floor, contacts)` trả khoảng hở có dấu, âm khi xuyên mặt đỡ. Kiểm tra **riêng từng phần** cần tiếp xúc. Đáy chung có thể chạm trong khi vai vẫn lơ lửng.
+- `braced_arm(shoulder, wrist, upper, lower, floor=y, radius=r, weight=w)` chuyển tay từ đích tự do sang tì cẳng tay ngang. Tăng `w` từ 0 đến 1 khi vai hạ xuống. Ở 1, cả khuỷu và cổ tay phải với được tới tung độ `y-r`. Dùng `facing=-1` khi vươn sang trái. Nếu vai quá xa, dàn lại vị trí hoặc thời điểm tì tay.
+- `limited_angle(parent, desired, limit)` giới hạn góc theo cung ngắn, kể cả qua biên ±π. Dùng góc thân làm mốc cho đầu, góc từ khuỷu tới cổ tay làm mốc cho bàn tay. Chọn giới hạn theo nhân vật và động tác.
+
+Ví dụ tối giản với thân cứng, không có gối. Dùng các mô-đun đã nhập ở trên.
+
+```python
 hip, shoulder, head = (0, 0), (0, -46), (4, -74)
 outline = [(hip, 14), (shoulder, 14), (head, 18)]
 

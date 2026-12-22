@@ -14,6 +14,8 @@ Chọn phép thử đúng với hành động. Tự viết vài phép đo ngay t
 | Tay chạm đúng nhưng dài bất thường | Trước khi chiếu qua camera, so khoảng cách vai đến cổ tay với tổng chiều dài hai đoạn tay của nhân vật. Nếu dùng nét cong, lấy tư thế duỗi tay làm mốc. Xem khung vươn xa nhất. Cho nhân vật bước gần hoặc nghiêng người nếu cần, trừ khi cố ý diễn cường điệu. |
 | Vật nổi hoặc xuyên bàn | Đo độ lệch có dấu giữa đáy đã biến đổi và mặt đỡ tại vị trí tiếp xúc. Khi nhấc lên, kiểm tra đúng phía của mặt đỡ. |
 | Chân trượt khi camera chạy | So vị trí chân trụ với cùng điểm trên mặt đất trong thời gian chịu lực, trước phép chiếu camera. Nếu mặt đỡ di chuyển, đo trong hệ của nó. |
+| Người nằm lơ lửng hoặc xuyên đệm | Theo từng giai đoạn chịu lực, đo riêng khoảng hở từ đường bao hông, vai, khuỷu, gót và đầu đến đúng mặt đỡ, tính cả bề dày nét. Dùng mặt gối sau khi lún cho vị trí đầu. Kiểm tra cả lúc giữ dáng qua một nhịp thở nếu có. |
+| Cổ căng, bàn tay gập hoặc khớp bật | Đo góc đầu so với thân, bàn tay so với cẳng tay theo cung ngắn nhất. Đối chiếu với biên độ đã thử trên mô hình và độ thay đổi giữa hai khung liên tiếp. Xem lại lúc tì tay, đổi chiều và thả lỏng. |
 | Đổi tay, nhân đôi vật hoặc nhảy vị trí | Theo dõi cùng một vật, chủ thể giữ và trạng thái ngay hai bên điểm giao. Qua cú cắt, so trạng thái thế giới và hướng nhìn thay vì đòi hai tọa độ màn hình bằng nhau. |
 | Cắt mất hoặc che hành động | Sau phép chiếu, đo phần nhìn thấy của vùng quan trọng. Loại trừ khoảng cố ý ra khỏi hình hoặc bị che có chủ đích. |
 
