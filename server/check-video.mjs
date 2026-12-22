@@ -13,7 +13,8 @@ import { qualityFromEnv } from './profile.mjs';
 import { stageThree } from './three.mjs';
 import { analyzeVideo } from './visual.mjs';
 
-const signal = AbortSignal.timeout(120_000);
+// Offline files need two bounded decode passes plus the metadata probe.
+const signal = AbortSignal.timeout(process.argv[2] === '--file' ? 270_000 : 120_000);
 
 // Take a bounded snapshot before decoding. Never hand a user path to FFmpeg
 // or inspect neighboring files, even if this came from a bot job directory.

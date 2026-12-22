@@ -3,8 +3,9 @@ import { constants } from 'node:fs';
 import { lstat, open, rename, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { readLines, verifyVideo } from './artifact.mjs';
+import { castFingerprint } from './cast.mjs';
 import { allowStill, profileId, qualityFromEnv, videoProfile } from './profile.mjs';
-import { checkCharacterStyle, parseAlignment, parseReview } from './review.mjs';
+import { checkCharacterStyle, parseAlignment, parseReview, poseRechecks, reviewTimes } from './review.mjs';
 import { stageThree } from './three.mjs';
 import { analyzeVideo } from './visual.mjs';
 
@@ -34,12 +35,13 @@ const fixes = {
   VIDEO_FILE: 'Xuất lại đúng MP4 H.264 của lượt này. Kiểm tra giải mã toàn bộ bằng FFmpeg.',
   VIDEO_SCRIPT: 'Cần lines.txt UTF-8, tối đa 32 KiB, chỉ chứa lời đọc thực tế mỗi câu một dòng.',
   VIDEO_PLAN: 'Cần film.md ghi cách dựng lại, diễn biến, mốc thời gian và kiểm tra cảnh khó.',
+  VIDEO_CAST: 'Thiếu mô hình nhân vật hoặc mô hình đã thay đổi. Tạo ở lượt cast, giữ nguyên tệp cast đã duyệt khi dựng phim.',
 };
 
 // Optional, numeric-only hints supplement independent sampling. Never follow
 // a renderer-selected path, read arbitrary text into review, or wait on a FIFO.
-async function readTimes(jobDir) {
-  const path = join(jobDir, 'review-times.json');
+async function readTimes(jobDir, cast) {
+  const path = join(jobDir, cast ? 'cast-times.json' : 'review-times.json');
   let file;
   try {
     if (!(await lstat(path)).isFile()) return [];
@@ -58,24 +60,33 @@ async function readTimes(jobDir) {
   }
 }
 
-async function inspect(job, phase, quality, still, approved) {
+async function inspect(job, phase, quality, still, approved, model, recheck) {
   const { jobDir, text, signal } = job;
-  const draft = phase === 'draft';
+  const cast = phase === 'cast';
+  const draft = phase !== 'final';
+  let modelHash;
+  if (cast || model) {
+    modelHash = await castFingerprint(jobDir, signal).catch(() => { throw failure('VIDEO_CAST'); });
+    if (model && model.hash !== modelHash) throw failure('VIDEO_CAST');
+  }
   const plan = await lstat(join(jobDir, 'film.md')).catch(error => {
     if (error.code !== 'ENOENT') throw error;
   });
   if (!plan?.isFile() || plan.nlink !== 1 || !plan.size) throw failure('VIDEO_PLAN');
   const { requireNarration } = videoProfile(text, job.profile, job.direction);
   const clip = await verifyVideo(jobDir, signal, {
-    draft, requireNarration: !draft && requireNarration,
+    draft, cast, requireNarration: !draft && requireNarration,
   });
-  const lines = requireNarration
+  const lines = !cast && requireNarration
     ? await readLines(jobDir).catch(error => {
       if (error.code && !['ENOENT', 'ERR_ENCODING_INVALID_ENCODED_DATA'].includes(error.code)) throw error;
       throw failure('VIDEO_SCRIPT');
     }) : null;
-  const hints = await readTimes(jobDir);
-  const analysis = await analyzeVideo(clip, signal, { ...quality, draft, allowStill: still, hints });
+  const hints = await readTimes(jobDir, cast);
+  const analysis = await analyzeVideo(clip, signal, { ...quality, draft, allowStill: still, hints, recheck });
+  if (cast && (analysis.metrics.duration < 2 || analysis.metrics.duration > 30)) {
+    analysis.issues.push('Xuất riêng cast.mp4 dài từ 2 đến 30 giây để kiểm tra các tư thế.');
+  }
   if (approved) {
     const { width, height, duration } = analysis.metrics;
     if (Math.abs((width / height) / (approved.width / approved.height) - 1) > 0.02) {
@@ -85,7 +96,7 @@ async function inspect(job, phase, quality, still, approved) {
       analysis.issues.push('Đối chiếu thời lượng với bản nháp đã duyệt (' + approved.duration + ' giây).');
     }
   }
-  return { clip, lines, ...analysis };
+  return { clip, lines, modelHash, castSheet: model?.sheet, ...analysis };
 }
 
 // Reading failures and focused rechecks share a bounded allowance per phase.
@@ -113,24 +124,27 @@ async function review(agent, job, model, phase, still, check, budget, stage, sav
   // Nothing from the script, profile, source material, earlier reviews or
   // unrelated conversation enters the blind session.
   async function evaluate() {
-    const { sheet, metrics, lines } = check;
-    const visual = await read({ model, mode: 'review', sheet, metrics },
-      answer => parseReview(answer, metrics, still, format), 'VIDEO_REVIEW');
+    const { sheet, extraSheets, castSheet, metrics, lines } = check;
+    const cast = phase === 'cast' ? 'preview' : castSheet ? 'compare' : 'none';
+    const visual = await read({ model, mode: 'review', sheet, extraSheets, castSheet, metrics },
+      answer => parseReview(answer, metrics, still, format, cast), 'VIDEO_REVIEW');
     if (visual.verdict !== 'pass') return visual;
     const comparison = {
       request: job.text, lines, visual, profile: videoProfile(job.text, job.profile, direction).visual,
-      times: metrics.times, duration: metrics.duration, layoutWindow: metrics.layoutWindow,
+      times: reviewTimes(metrics), duration: metrics.duration, layoutWindow: metrics.layoutWindow,
+      cast: direction?.cast,
       focusTimes: metrics.focusTimes, format, brief: direction?.brief,
       storyText: job.storyText, sources: job.sources, referenceSummary: job.referenceSummary,
       previousBrief: job.previousBrief,
     };
-    if (!lines && ![job.text, comparison.brief, job.previousBrief, job.storyText, job.sources, job.referenceSummary]
+    if (cast === 'none' && !lines && ![job.text, comparison.brief, job.previousBrief, job.storyText, job.sources, job.referenceSummary]
       .some(t => typeof t === 'string' && t.trim())) {
       return checkCharacterStyle(visual, comparison);
     }
-    stage('đối chiếu nội dung');
+    stage(phase === 'cast' ? 'đối chiếu tạo hình' : 'đối chiếu nội dung');
     const alignment = await read({ mode: 'alignment', model: job.model, comparison },
       answer => parseAlignment(answer, comparison), 'VIDEO_ALIGNMENT');
+    if (phase === 'cast') alignment.needsResearch = false;
     return { ...visual, alignment, verdict: alignment.verdict, issues: alignment.issues };
   }
 
@@ -187,18 +201,21 @@ export async function produceVideo(job, { agent, quality = qualityFromEnv(), rev
     console.warn('Không chuẩn bị được Three.js. Kiểm tra npm run setup:three.');
     return false;
   });
-  let approved, feedback;
-  for (const phase of ['draft', 'final']) {
+  let approved, feedback, model;
+  const phases = job.direction?.cast?.length ? ['cast', 'draft', 'final'] : ['draft', 'final'];
+  let recheck = [];
+  for (const phase of phases) {
+    const cast = phase === 'cast';
     const budget = { left: quality.repairs };
     const rejected = new Map();
     for (const prior of job.recovery?.failures ?? []) {
       if (prior.phase === phase && prior.fingerprint) rejected.set(prior.fingerprint, prior);
     }
-    const version = phase === 'draft' ? 'bản nháp' : 'bản cuối';
+    const version = cast ? 'mẫu nhân vật' : phase === 'draft' ? 'bản nháp' : 'bản cuối';
     for (let attempt = 0; attempt <= quality.repairs; attempt++) {
       const action = attempt ? 'sửa ' + version + ' lần ' + attempt : 'dựng ' + version;
       stage(action);
-      const resume = phase === 'final' || attempt > 0;
+      const resume = phase !== phases[0] || attempt > 0;
       if (resume) {
         // An earlier attempt (including a premature final) must never count as this render.
         const old = join(jobDir, phase + '.mp4');
@@ -224,7 +241,7 @@ export async function produceVideo(job, { agent, quality = qualityFromEnv(), rev
       stage('kiểm tra kỹ thuật ' + version);
       let check, errorCode;
       try {
-        check = await inspect(job, phase, quality, still, approved);
+        check = await inspect(job, phase, quality, still, approved, model, recheck);
       } catch (error) {
         signal.throwIfAborted();
         if (error.code && !Object.hasOwn(fixes, error.code)) throw error;
@@ -236,6 +253,12 @@ export async function produceVideo(job, { agent, quality = qualityFromEnv(), rev
       if (check) {
         await output('.jpg', check.sheet);
         check.sheetName = name + '.jpg';
+        check.extraNames = [];
+        for (const [i, sheet] of check.extraSheets.entries()) {
+          const suffix = '-page-' + (i + 2) + '.jpg';
+          await output(suffix, sheet);
+          check.extraNames.push(name + suffix);
+        }
       }
       // A repair or a fresh direction must change rejected bytes before
       // another model can judge them, even if the sampling hints changed.
@@ -262,7 +285,11 @@ export async function produceVideo(job, { agent, quality = qualityFromEnv(), rev
           verdict = { verdict: 'unavailable', issues: ['Chưa đủ bằng chứng hoặc phản hồi duyệt chưa hợp lệ. Kiểm tra bảng ảnh, mốc cần xem và model duyệt.'] };
         }
       }
-      feedback = { phase, ...verdict, sheet: check?.sheetName };
+      feedback = { phase, ...verdict, sheet: check?.sheetName, extraSheets: check?.extraNames,
+        castSheet: model?.sheetName };
+      if (check && verdict.verdict === 'repair') {
+        recheck = [...new Set([...poseRechecks(verdict, check.metrics), ...recheck])].slice(0, 4);
+      }
       // Only the content comparison can flag a public fact for verification.
       // The director handles that decision separately from the review session.
       const needsResearch = verdict.alignment?.needsResearch === true || previous?.needsResearch === true;
@@ -272,11 +299,15 @@ export async function produceVideo(job, { agent, quality = qualityFromEnv(), rev
         rejected.set(digest, { issues: feedback.issues, needsResearch });
       }
       await output('.json', JSON.stringify({ ...feedback, profile: profileId(job.profile),
-        metrics: check?.metrics, reviewRetriesLeft: budget.left }, null, 2) + '\n');
+        metrics: check?.metrics, modelHash: check?.modelHash, reviewRetriesLeft: budget.left }, null, 2) + '\n');
       if (readerFailure) throw readerFailure;
       if (verdict.verdict === 'pass') {
         if (phase === 'final') return { answer, clip: check.clip };
-        approved = check.metrics;
+        if (cast) {
+          // Keep approved pixels in memory, never reopen a writable QA file.
+          model = { hash: check.modelHash, sheet: check.sheet, sheetName: check.sheetName };
+          recheck = []; // Preview and movie have independent clocks.
+        } else approved = check.metrics;
         break;
       }
       if (needsResearch || previous || attempt === quality.repairs) {

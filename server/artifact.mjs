@@ -137,7 +137,7 @@ function checkMix(voice, mix, duration) {
 }
 
 // jobDir is assigned by the server. Never read an output path from the agent.
-export async function verifyVideo(jobDir, signal, { requireNarration = true, draft = false } = {}) {
+export async function verifyVideo(jobDir, signal, { requireNarration = true, draft = false, cast = false } = {}) {
   let file;
   try {
     signal?.throwIfAborted();
@@ -145,7 +145,7 @@ export async function verifyVideo(jobDir, signal, { requireNarration = true, dra
     const dir = resolve(jobDir);
     requireValid((await lstat(dir)).isDirectory());
     const root = await realpath(dir);
-    const path = join(root, draft ? 'draft.mp4' : 'final.mp4');
+    const path = join(root, cast ? 'cast.mp4' : draft ? 'draft.mp4' : 'final.mp4');
     requireValid((await lstat(path)).isFile());
     file = await open(path, flags);
     const stat = await file.stat();

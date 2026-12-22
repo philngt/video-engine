@@ -91,6 +91,7 @@ Bạn có thể đọc [phiếu cảnh](plugins/video-engine/skills/make-video/a
 | [Không gian](plugins/video-engine/skills/make-video/references/contracts/spatial.md) | Vật nào đang giữ hoặc đỡ vật nào? Điểm nào phải luôn nhìn thấy? |
 | [Tiêu chí chất lượng](plugins/video-engine/skills/make-video/references/contracts/quality-profile.md) | Chi tiết nào cần đọc được, mức nào cần đạt ở bản nháp và bản giao? |
 | [Mỹ thuật](plugins/video-engine/skills/make-video/references/contracts/art-direction.md) | Nét vẽ, ánh sáng và màu nào dẫn mắt đến hành động? |
+| [Mẫu nhân vật](server/README.md#tạo-mẫu-nhân-vật-trước-khi-dựng-phim) | Bot duyệt tư thế thử và đối chiếu mô hình với phim như thế nào? |
 | [Tạo hình](plugins/video-engine/skills/make-video/references/contracts/character-design.md) | Làm sao nhận ra cùng một nhân vật ở các góc khác nhau? |
 | [Chuyển động](plugins/video-engine/skills/make-video/references/contracts/motion-design.md) | Khi nào vật tăng tốc, chạm và dừng? |
 | [Liên tục giữa các cảnh](plugins/video-engine/skills/make-video/references/contracts/scene-continuity.md) | Điều gì phải được giữ qua điểm cắt? |

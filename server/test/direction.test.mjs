@@ -10,7 +10,7 @@ const plan = {
   acting: 'Slow down on the final word.', characterDesign: 'No people.',
   review: 'Check every letter and the reading time.', brief: 'Show the word changing meaning.',
   referenceSummary: 'A bell on blue paper.', narration: 'auto', motion: 'auto', effort: 'high',
-  research: 'history of movable type', assets: ['dry ink texture'], specialists: ['type designer'],
+  research: 'history of movable type', assets: ['dry ink texture'], specialists: ['type designer'], cast: [],
 };
 const parse = (values, options) => parseDirection(JSON.stringify({ ...plan, ...values }), options);
 
@@ -45,6 +45,32 @@ test('a custom hybrid direction survives storage and renders only its visual fie
   assert.equal(data.selectedProfile, 'custom');
   assert.ok(chooseProfile(data, '').markup.keyboard.flat().some(button => button.text === '/profile custom'));
   assert.deepEqual(profileBrief('--profile custom Ink'), { profile: 'custom', text: 'Ink' });
+});
+
+test('the cast is bounded and independent of the fixed visual profile', () => {
+  const cast = ['An đội mũ, quỳ rót nước.', 'Mèo tam thể đeo vòng xanh, cúi đầu uống.'];
+  assert.equal(selectionSchema.properties.cast.maxItems, 8);
+  assert.deepEqual(parse({ cast: cast.map(role => ' ' + role + ' ') }, { profile: 'editorial' }).cast, cast);
+  const full = Array.from({ length: 8 }, (_, i) => i + 'x'.repeat(399));
+  assert.deepEqual(parse({ cast: full }).cast, full);
+  for (const bad of [null, 'An', [{}], ['  '], ['An\0'], ['x'.repeat(401)], [...full, 'Mai'],
+    ['An', ' An '], ['Mèo đen', 'MÈO   đen'.normalize('NFD')]]) {
+    assert.throws(() => parse({ cast: bad }), /Invalid creative direction/);
+  }
+});
+
+test('linked edits inherit absent cast decisions and explicit user changes can replace them', () => {
+  const cast = ['An đeo kính, đứng lên.'];
+  const edit = { text: 'Chỉnh nhạc', previousDirection: { ...plan, cast } };
+  assert.deepEqual(parse({ cast: undefined }).cast, []);
+  assert.deepEqual(parse({ cast: undefined }, edit).cast, cast);
+  assert.deepEqual(parseDirection('{"profile":"editorial"}', edit).cast, cast);
+  assert.deepEqual(fallbackDirection(edit).cast, cast);
+  assert.deepEqual(parse({ cast: [] }, { ...edit, text: 'Bỏ toàn bộ nhân vật' }).cast, []);
+  assert.deepEqual(parse({ cast: ['Mai cầm ô'] }, { ...edit, text: 'Thay An bằng Mai' }).cast, ['Mai cầm ô']);
+  assert.deepEqual(fallbackDirection({ text: '--silent Nhân vật chính: An\nNhân vật: Mèo' }).cast, ['An', 'Mèo']);
+  assert.deepEqual(fallbackDirection({ text: 'Cast: Narrator only\n> Nhân vật: An',
+    history: [{ user: 'Cast: An' }] }).cast, []);
 });
 
 test('a fixed profile and explicit switches win over a conflicting plan', () => {

@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { direct } from '../director.mjs';
+import { jobQueues } from '../jobs.mjs';
+import { conversation } from '../state.mjs';
 import { runtimeFromEnv, reasoningEffort } from '../runtime.mjs';
 import { fallbackDirection } from '../profile.mjs';
 
@@ -141,6 +143,30 @@ test('cosmetic rewrites and broken selectors trigger different concrete approach
   }
   assert.deepEqual(calls, Array(6).fill('profile'));
   assert.equal(logs.length, 6);
+});
+
+test('a queued replan cannot remove or replace the original cast, even on selector failure', async () => {
+  const { job, plan } = scenario({ VIDEO_RESEARCH: 'off', VIDEO_SPECIALISTS: 'false' });
+  const cast = ['Mai đeo kính, leo cầu thang.', 'Chó lông xám chạy theo Mai.'];
+  const proposals = [{ ...plan, cast }, { ...plan, cast: [], camera: 'Low angle' }];
+  const seen = [];
+  const jobs = jobQueues({
+    state: { data: conversation(), save() {} }, config: { video: true }, signal: job.signal,
+    activity: { set() {} }, fatal: assert.fail,
+    async perform(task, signal, stage) {
+      task.requestedProfile ??= task.profile;
+      await direct(job, task, () => JSON.stringify(proposals.shift()) ?? 'malformed', stage, () => {});
+      seen.push({ cast: job.direction.cast, pinned: task.recovery?.constraints.cast, fallback: task.profileFallback });
+      if (seen.length < 3) return { replan: { code: 'VIDEO_QUALITY', phase: 'draft', issues: ['Sửa chân trụ.'] } };
+      return 'OK';
+    },
+  });
+  jobs.enqueue({ mode: 'video', text: job.text });
+  jobs.schedule();
+  await jobs.idle();
+  assert.deepEqual(seen.map(item => item.cast), [cast, cast, cast]);
+  assert.deepEqual(seen.map(item => item.pinned), [undefined, cast, cast]);
+  assert.deepEqual(seen.map(item => item.fallback), [undefined, undefined, true]);
 });
 
 test('cancelling a new plan never starts a fallback render', async () => {

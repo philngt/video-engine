@@ -33,7 +33,9 @@ const enums = {
 };
 const limits = { style: 240, artDirection: 1500, camera: 1000, acting: 1000, characterDesign: 1000,
   review: 1500, brief: 3000, referenceSummary: 1000, research: 240 };
-const lists = { assets: 4, specialists: 3 };
+const lists = { assets: 4, specialists: 3, cast: 8 };
+const roleLimit = 400;
+const roleKey = role => role.normalize('NFC').toLowerCase().replace(/\s+/gu, ' ');
 const properties = {
   ...Object.fromEntries(Object.entries(enums).map(([key, values]) => [key, { type: 'string', enum: values }])),
   ...Object.fromEntries(Object.keys(limits).map(key => [key, { type: 'string' }])),
@@ -66,6 +68,23 @@ function visualFields(profile, overrides) {
   return Object.fromEntries(visualKeys.map(key => [key, overrides?.[key] || base[key]]));
 }
 
+// Without the planner, only use explicitly labelled role lines in the
+// current brief. Never infer a character from a name in general chat.
+function fallbackCast({ text = '', previousDirection }) {
+  const body = text.normalize('NFC').replace(quotation, ' ').trim()
+    .replace(/^(?:(?:--silent|--still)(?:\s+|$)){1,2}/iu, '');
+  const roles = new Map();
+  for (const line of body.split('\n')) {
+    const role = /^\s*(?:nhân vật(?: chính)?|cast|(?:main )?characters?)\s*:\s*(.+)$/iu.exec(line)?.[1].trim();
+    if (!role || role.length > roleLimit || role.includes('\0')) continue;
+    if (/^(?:none|không(?: có)?|no characters?)[.!]?$/iu.test(role)) return [];
+    if (/^(?:người (?:kể chuyện|dẫn chuyện)|narrator)(?:\s|$)/iu.test(role)) continue;
+    roles.set(roleKey(role), role);
+    if (roles.size === lists.cast) break;
+  }
+  return roles.size ? [...roles.values()] : [...(previousDirection?.cast ?? [])];
+}
+
 // Reuse creative choices on a linked edit, never old requests for external work.
 export function fallbackDirection(options = {}) {
   const { profile, storyProfile, previousDirection: previous } = options;
@@ -73,7 +92,7 @@ export function fallbackDirection(options = {}) {
   const same = previous?.profile === id;
   return {
     profile: id, ...visualFields(id, same ? previous : undefined),
-    brief: '', referenceSummary: '', format: previous?.format ?? 'narrative',
+    brief: '', referenceSummary: '', format: previous?.format ?? 'narrative', cast: fallbackCast(options),
     ...resolveIntent(options), effort: 'default', research: '', assets: [], specialists: [],
   };
 }
@@ -84,14 +103,18 @@ export function parseDirection(answer, options = {}) {
   const profile = known(options.profile) ? options.profile : plan.profile;
   // Jobs produced by the original selector only had a profile ID.
   if (Object.keys(plan).length === 1) return fallbackDirection({ ...options, profile });
+  // Earlier complete plans omitted the cast. An explicit [] is meaningful
+  // when the user requests a new version without actors.
+  if (!Object.hasOwn(plan, 'cast')) plan.cast = fallbackCast(options);
   check(Object.keys(plan).length === selectionSchema.required.length);
   for (const [key, values] of Object.entries(enums)) check(values.includes(plan[key]));
   for (const [key, max] of Object.entries(limits)) plan[key] = clean(plan[key], max);
   for (const [key, max] of Object.entries(lists)) {
     check(Array.isArray(plan[key]) && plan[key].length <= max);
-    plan[key] = plan[key].map(item => clean(item, 1200));
+    plan[key] = plan[key].map(item => clean(item, key === 'cast' ? roleLimit : 1200));
     check(plan[key].every(Boolean));
   }
+  check(new Set(plan.cast.map(roleKey)).size === plan.cast.length);
   // A different style proposed by the model cannot replace a fixed profile.
   const overrides = profile === plan.profile ? plan : undefined;
   return { ...plan, profile, ...visualFields(profile, overrides), ...resolveIntent(options, plan),

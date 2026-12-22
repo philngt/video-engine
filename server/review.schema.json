@@ -5,6 +5,24 @@
     "observation": { "type": "string" },
     "staging": { "type": "string", "enum": ["action", "sequence", "composition", "panels", "still", "unclear"] },
     "characterForm": { "type": "string", "enum": ["solid", "stick", "no-human", "unclear"] },
+    "castMatch": { "type": "string", "enum": ["match", "mismatch", "unclear", "not-applicable"] },
+    "characterChecks": {
+      "type": "array",
+      "maxItems": 12,
+      "items": {
+        "type": "object",
+        "properties": {
+          "frame": { "type": "integer" },
+          "visible": { "type": "string" },
+          "anatomy": { "type": "string", "enum": ["ok", "defect", "unclear", "not-visible"] },
+          "support": { "type": "string", "enum": ["ok", "defect", "unclear", "not-visible"] },
+          "contact": { "type": "string", "enum": ["ok", "defect", "unclear", "not-visible"] },
+          "continuity": { "type": "string", "enum": ["ok", "defect", "unclear", "not-visible"] }
+        },
+        "required": ["frame", "visible", "anatomy", "support", "contact", "continuity"],
+        "additionalProperties": false
+      }
+    },
     "evidence": {
       "type": "array",
       "items": {
@@ -20,6 +38,6 @@
     "inspectTimes": { "type": "array", "items": { "type": "number" } },
     "issues": { "type": "array", "items": { "type": "string" } }
   },
-  "required": ["verdict", "observation", "staging", "characterForm", "evidence", "inspectTimes", "issues"],
+  "required": ["verdict", "observation", "staging", "characterForm", "castMatch", "characterChecks", "evidence", "inspectTimes", "issues"],
   "additionalProperties": false
 }

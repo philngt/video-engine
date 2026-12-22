@@ -17,12 +17,15 @@ const retryable = job => job && job.status !== 'done' && !job.retriedAs && !job.
 // workspace on the next turn, with a bounded history of what did not work.
 function changePlan(task, rejection) {
   const { profile, style, brief, artDirection, camera, acting, characterDesign,
-    narration, motion, format, referenceSummary, assets } = task.direction;
+    narration, motion, format, referenceSummary, assets, cast } = task.direction;
   const strategy = { profile, style, brief, artDirection, camera, acting, characterDesign };
   const round = (task.recovery?.round ?? 1) + 1;
+  const constraints = task.recovery?.constraints ?? { narration, motion, format, referenceSummary, assets };
+  // Retain the first nonempty cast, including jobs resumed from older queues.
+  if (!constraints.cast?.length && cast?.length) constraints.cast = [...cast];
   task.recovery = {
     round,
-    constraints: task.recovery?.constraints ?? { narration, motion, format, referenceSummary, assets },
+    constraints,
     failures: [...(task.recovery?.failures ?? []), { ...rejection, strategy }].slice(-4),
   };
   task.profile = task.requestedProfile;
