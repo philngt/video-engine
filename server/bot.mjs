@@ -283,6 +283,7 @@ function createChat({ config, api, username, state, signal, chatId, scheduler, m
           error.code === 'VIDEO_ALIGNMENT' ? 'Chưa đối chiếu được nội dung.' :
           error.code === 'VIDEO_SCRIPT' ? 'Thiếu lời đọc hoặc lời đọc không hợp lệ.' :
           error.code === 'VIDEO_QUALITY' ? 'Hình hoặc nội dung chưa đạt sau các lượt kiểm tra.' :
+          error.code === 'VIDEO_CAST' ? 'Thiếu mô hình nhân vật hoặc tệp đã thay đổi sau khi duyệt.' :
           error.code === 'VIDEO_PLAN' ? 'Thiếu kế hoạch dựng phim.' :
           'Chưa có MP4 hợp lệ.';
         return failure(why, (error.code || 'VIDEO_FILE') + ' · ' + why);

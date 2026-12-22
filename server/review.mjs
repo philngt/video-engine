@@ -22,7 +22,8 @@ function parse(answer, duration, alignment = false) {
   const hasResearch = Object.hasOwn(result, 'needsResearch');
   requireReview(!hasResearch || (alignment && typeof result.needsResearch === 'boolean' &&
     (!result.needsResearch || verdict === 'repair')));
-  requireReview(Object.keys(result).length === 6 + Number(Object.hasOwn(result, 'inspectTimes')) + Number(hasResearch));
+  requireReview(Object.keys(result).length === (alignment ? 6 : 8) +
+    Number(Object.hasOwn(result, 'inspectTimes')) + Number(hasResearch));
   if (alignment && !hasResearch) result.needsResearch = false;
   return result;
 }
@@ -34,10 +35,59 @@ function repair(result, message) {
 const sequence = new Set(['explainer', 'walkthrough', 'typography']);
 const composition = new Set(['atmosphere', 'abstract', 'typography']);
 
-export function parseReview(answer, metrics, still = false, format = 'other') {
+// Frame numbers are one-based in attachment order. Only the overview is
+// guaranteed to contain the first and last frame of the actual movie.
+export const reviewTimes = metrics => metrics.times.concat(...(metrics.extraTimes ?? []));
+
+const poseFix = {
+  anatomy: 'Nối lại khớp, giữ chiều dài chi và xoay đầu theo cổ.',
+  support: 'Đặt lại điểm tựa của cơ thể lên bề mặt chịu lực.',
+  contact: 'Căn điểm cầm và điểm chạm, kiểm tra lớp che khuất.',
+  continuity: 'Kiểm tra nhận diện, bên tay và tư thế qua chuyển động.',
+};
+const aspects = Object.keys(poseFix);
+
+// A filled silhouette says nothing about detached arms or a floating pelvis.
+// A concrete defect takes precedence over both a generic pass and an inspect.
+function checkPoses(result, times) {
+  const { characterChecks: rows, characterForm } = result;
+  requireReview(Array.isArray(rows) && rows.length <= 12 &&
+    ['match', 'mismatch', 'unclear', 'not-applicable'].includes(result.castMatch));
+  const frames = new Set(), problems = [], uncertain = new Set();
+  for (const row of rows) {
+    const { frame, visible } = row ?? {};
+    requireReview(Number.isInteger(frame) && frame >= 1 && frame <= times.length &&
+      !frames.has(frame) && note(visible, 300) && Object.keys(row).length === 6 &&
+      aspects.every(k => ['ok', 'defect', 'unclear', 'not-visible'].includes(row[k])) &&
+      aspects.some(k => row[k] !== 'not-visible'));
+    frames.add(frame);
+    const t = times[frame - 1];
+    const fixes = aspects.filter(k => row[k] === 'defect').map(k => poseFix[k]);
+    if (fixes.length) problems.push((t + 's · ' + fixes.join(' ') + ' ' + visible).slice(0, 350));
+    if (aspects.some(k => row[k] === 'unclear')) uncertain.add(t);
+  }
+  if (problems.length) {
+    return { ...result, verdict: 'repair', inspectTimes: [], issues: [...problems, ...result.issues].slice(0, 5) };
+  }
+  if (result.verdict !== 'pass') return result;
+  if (uncertain.size) return { ...result, verdict: 'inspect', inspectTimes: [...uncertain].slice(0, 4) };
+  if (characterForm === 'unclear') return repair(result, 'Chưa nhìn rõ tạo hình. Làm rõ chủ thể và tư thế trong khung.');
+  if (characterForm !== 'no-human') requireReview(rows.some(row => row.anatomy === 'ok'));
+  return result;
+}
+
+export function poseRechecks(result, metrics) {
+  const times = reviewTimes(metrics);
+  return (result.characterChecks ?? [])
+    .filter(row => aspects.some(k => row[k] === 'defect' || row[k] === 'unclear'))
+    .map(row => times[row.frame - 1]);
+}
+
+export function parseReview(answer, metrics, still = false, format = 'other', cast = 'none') {
   const result = parse(answer, metrics.duration);
   const { evidence, staging } = result;
-  const count = metrics.times.length;
+  const times = reviewTimes(metrics);
+  const count = times.length;
   requireReview(['action', 'sequence', 'composition', 'panels', 'still', 'unclear'].includes(staging) &&
     ['solid', 'stick', 'no-human', 'unclear'].includes(result.characterForm) &&
     Array.isArray(evidence) && evidence.length <= 12);
@@ -48,7 +98,22 @@ export function parseReview(answer, metrics, still = false, format = 'other') {
       !frames.has(frame) && note(visible, 300) && Object.keys(item).length === 2);
     frames.add(frame);
   }
-  if (result.verdict !== 'pass') return result;
+  const checked = checkPoses(result, times);
+  if (checked.verdict !== 'pass') return checked;
+  if (cast !== 'none' && !result.characterChecks.length) {
+    return repair(result, 'Chưa thấy nhân vật để kiểm tra. Thể hiện rõ tạo hình và tư thế cần diễn.');
+  }
+  if (cast === 'preview' && !still) {
+    const seen = result.characterChecks.map(row => times[row.frame - 1]);
+    if (staging !== 'action' || Math.max(...seen) - Math.min(...seen) < 0.25) {
+      return repair(result, 'Cần thấy hai tư thế khác nhau khi diễn thử. Kiểm tra lúc đổi tư thế và khi chịu lực.');
+    }
+  }
+  if (cast === 'compare' && result.castMatch !== 'match') {
+    return repair(result, 'Dùng lại đúng mẫu đã duyệt. Đối chiếu khuôn mặt, trang phục, tỷ lệ và cách nối khớp. ' +
+      result.observation.slice(0, 220));
+  }
+  requireReview(cast === 'compare' || result.castMatch === 'not-applicable');
   const meaningful = staging === 'action' || (staging === 'sequence' && sequence.has(format)) ||
     (staging === 'composition' && composition.has(format));
   if (staging === 'unclear' || (!still && !meaningful)) {
@@ -58,12 +123,19 @@ export function parseReview(answer, metrics, still = false, format = 'other') {
     return repair(result, 'Chưa thấy diễn biến rõ. Dàn lại hành động, phản ứng và hệ quả thay vì chỉ đổi nội dung bảng.');
   }
   requireReview(frames.size > 0 && (metrics.focusFrames ?? []).every(n => frames.has(n)));
+  const covered = new Set([...frames, ...result.characterChecks.map(row => row.frame)]);
+  requireReview((metrics.recheckFrames ?? []).every(n => covered.has(n)));
+  let offset = metrics.times.length;
+  for (const page of metrics.extraTimes ?? []) {
+    requireReview(page.some((_, i) => covered.has(offset + i + 1)));
+    offset += page.length;
+  }
   if (!still) {
     // Tiles cluster around short events, so split by presentation time.
     const last = metrics.times.at(-1);
     const band = t => last ? Math.min(2, Math.floor(t * 3 / last)) : 0;
-    const bands = new Set([...frames].map(n => band(metrics.times[n - 1])));
-    requireReview(bands.size === new Set(metrics.times.map(band)).size &&
+    const bands = new Set([...frames].map(n => band(times[n - 1])));
+    requireReview(bands.size === new Set(times.map(band)).size &&
       new Set(evidence.map(e => e.visible.trim())).size >= bands.size &&
       metrics.layoutFrames.every(n => frames.has(n)));
   }

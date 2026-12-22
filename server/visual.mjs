@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const sampleBytes = 96 * 54 * 3;
+const sheetLimit = 4 * 1024 ** 2;
+const tilesPerSheet = 24;
 const round = n => Math.round(n * 1000) / 1000;
 
 function check(ok) {
@@ -12,7 +14,7 @@ function check(ok) {
 
 // Reopen the private snapshot for each reader. Never pass a job path to a
 // demuxer. fd: is seekable (including MP4s with moov after mdat).
-async function inspect(path, bin, args, signal) {
+async function inspect(path, bin, args, signal, pipeLimits = []) {
   const file = await open(path, 'r');
   try {
     signal?.throwIfAborted();
@@ -23,7 +25,7 @@ async function inspect(path, bin, args, signal) {
         ...(bin === 'ffmpeg' ? ['-nostdin', '-xerror', '-err_detect', 'explode'] : []),
         '-i', 'fd:', ...args,
       ], {
-        env: { PATH: process.env.PATH }, stdio: [file.fd, 'pipe', 'pipe', 'pipe'],
+        env: { PATH: process.env.PATH }, stdio: [file.fd, 'pipe', 'pipe', ...pipeLimits.map(() => 'pipe')],
         signal, timeout: bin === 'ffmpeg' ? 120_000 : 12_000, killSignal: 'SIGKILL',
       });
       const fail = () => {
@@ -41,11 +43,11 @@ async function inspect(path, bin, args, signal) {
         });
         return chunks;
       };
-      const output = collect(child.stdout, 4 * 1024 ** 2);
-      const raw = collect(child.stdio[3], 721 * sampleBytes);
+      const output = [collect(child.stdout, sheetLimit),
+        ...pipeLimits.map((limit, i) => collect(child.stdio[3 + i], limit))];
       child.once('close', code => {
         if (code !== 0 || child.killed || signal?.aborted) fail();
-        else resolve([Buffer.concat(output), Buffer.concat(raw)]);
+        else resolve(output.map(chunks => Buffer.concat(chunks)));
       });
     });
   } finally {
@@ -197,19 +199,56 @@ async function decode(path, signal, hints) {
     '-filter_threads', '1', '-map', '0:' + video.index,
     '-vf', `select='not(mod(n,${step}))+eq(n,${frames - 1})${extra}',scale=96:54:flags=area,format=rgb24`,
     '-fps_mode', 'passthrough', '-threads', '1', '-f', 'rawvideo', 'pipe:3',
-  ], signal);
+  ], signal, [721 * sampleBytes]);
   const { eventTimes, ...motion } = measure(raw, samples, duration);
   const details = {
     width, height, frames, fps: round(fps), duration: round(duration), ...motion,
   };
-  return (source, focus) => contactSheet(source, signal, video.index, timeline, details, valid, eventTimes, focus);
+  const pages = coverage(timeline, duration);
+  return (source, focus, pins) => contactSheet(source, signal, video.index, timeline, details, valid, eventTimes, pages, focus, pins);
+}
+
+// The overview spends many of its tiles on cuts and surrounding frames.
+// Give long films a separate chronological sweep, independent of hints,
+// reviewer requests and motion. Pick real frames near each bin's midpoint.
+function coverage(timeline, duration) {
+  if (duration <= 60 || timeline.length <= tilesPerSheet) return [];
+  const count = tilesPerSheet * Math.min(3, Math.ceil(duration / 180));
+  const step = timeline.at(-1) / count;
+  const indices = [...new Set(Array.from({ length: count }, (_, i) => nearestFrame(timeline, step * (i + 0.5))))];
+  const pages = [];
+  for (let i = 0; i < indices.length; i += tilesPerSheet) pages.push(indices.slice(i, i + tilesPerSheet));
+  return pages;
+}
+
+// Split a single decode into up to four bounded JPEG pipes. Separate
+// streams preserve page order without guessing boundaries inside a JPEG.
+async function renderSheets(path, signal, stream, columns, groups) {
+  const split = groups.map((_, i) => '[in' + i + ']').join('');
+  const filters = [`[0:${stream}]split=${groups.length}${split}`];
+  const outputs = [];
+  for (const [i, indices] of groups.entries()) {
+    const select = indices.map(n => 'eq(n,' + n + ')').join('+');
+    const rows = Math.ceil(indices.length / columns);
+    filters.push(`[in${i}]select='${select}',scale=380:380:force_original_aspect_ratio=decrease:force_divisible_by=2,` +
+      `tile=${columns}x${rows}:nb_frames=${indices.length}:padding=3:color=0x546474[out${i}]`);
+    outputs.push('-map', '[out' + i + ']', '-threads', '1', '-c:v', 'mjpeg', '-q:v', '3',
+      '-frames:v', '1', '-fps_mode', 'passthrough', '-f', 'image2pipe', 'pipe:' + (i ? 2 + i : 1));
+  }
+  const sheets = await inspect(path, 'ffmpeg', [
+    '-filter_complex_threads', '1', '-filter_complex', filters.join(';'), ...outputs,
+  ], signal, groups.slice(1).map(() => sheetLimit));
+  for (const sheet of sheets) {
+    check(sheet.length > 4 && sheet.readUInt16BE() === 0xffd8 && sheet.readUInt16BE(sheet.length - 2) === 0xffd9);
+  }
+  return sheets;
 }
 
 // Keep the beginning, middle and end regardless of any timestamp hints.
 // Each follow-up goes back to the verified bytes, never the renderer’s file.
-async function contactSheet(path, signal, stream, timeline, motion, hints, events, focus = []) {
+async function contactSheet(path, signal, stream, timeline, motion, hints, events, pages, focus = [], pins = []) {
   const { frames, width, height } = motion;
-  const count = Math.min(frames, 24);
+  const count = Math.min(frames, tilesPerSheet);
   const columns = Math.min(count, width >= height ? 4 : 6);
   const nearest = time => nearestFrame(timeline, time);
   const picked = new Set();
@@ -220,14 +259,23 @@ async function contactSheet(path, signal, stream, timeline, motion, hints, event
   add(0);
   add(frames - 1);
   for (let i = 1; i < 7; i++) add(nearest(end * i / 7));
-  const focused = [...new Set(focus.map(nearest))];
+  // A quiet interval may lie entirely between the overview anchors.
+  // Reserve its boundaries before optional hints can consume those slots.
+  const layout = (motion.layoutWindow ?? []).map(nearest);
+  layout.forEach(add);
+  const targets = list => [...new Set(list.filter(t => Number.isFinite(t) && t >= 0 && t < motion.duration)
+    .map(nearest))].slice(0, 4);
+  const focused = targets(focus);
+  const pinned = targets(pins);
   focused.forEach(add);
+  pinned.forEach(add);
   for (const i of focused) {
     add(Math.max(0, Math.min(i - 1, nearest(timeline[i] - 0.12))));
     add(Math.min(frames - 1, Math.max(i + 1, nearest(timeline[i] + 0.12))));
   }
   // Reserve slots for observed changes even with a full list of hints.
-  const moments = [...events.slice(0, 4), ...hints, ...events.slice(4)].map(nearest);
+  const reserved = 4 - layout.length;
+  const moments = [...events.slice(0, reserved), ...hints, ...events.slice(reserved)].map(nearest);
   moments.forEach(add);
   for (const i of moments) {
     add(nearest(timeline[i] - 0.18));
@@ -250,31 +298,18 @@ async function contactSheet(path, signal, stream, timeline, motion, hints, event
     add(next);
   }
   const indices = [...picked].sort((a, b) => a - b);
-  const select = indices.map(n => 'eq(n,' + n + ')').join('+');
-  const [sheet] = await inspect(path, 'ffmpeg', [
-    '-filter_threads', '1', '-map', '0:' + stream, '-vf',
-    `select='${select}',scale=380:380:force_original_aspect_ratio=decrease:force_divisible_by=2,` +
-    `tile=${columns}x${Math.ceil(count / columns)}:nb_frames=${count}:padding=3:color=0x546474`,
-    '-threads', '1', '-c:v', 'mjpeg', '-q:v', '3', '-f', 'image2pipe', 'pipe:1',
-  ], signal);
-  check(sheet.length > 4 && sheet.readUInt16BE() === 0xffd8 && sheet.readUInt16BE(sheet.length - 2) === 0xffd9);
+  const [sheet, ...extraSheets] = await renderSheets(path, signal, stream, columns, [indices, ...pages]);
   const times = indices.map(i => round(timeline[i]));
+  const extraTimes = pages.map(page => page.map(i => round(timeline[i])));
   const focusFrames = focused.map(i => indices.indexOf(i) + 1);
+  const recheckFrames = pinned.map(i => indices.indexOf(i) + 1);
   const focusTimes = focused.map(i => round(timeline[i]));
   const eventTimes = indices.filter(i => moments.includes(i)).map(i => round(timeline[i]));
   // One-based tile numbers. Ask for visible evidence at both ends of
   // the suspect interval, without leaking a script to the first viewer.
-  const layoutFrames = [];
-  if (motion.layoutWindow) {
-    const [start, end] = motion.layoutWindow;
-    const first = times.findIndex(t => t >= start);
-    const last = times.findLastIndex(t => t <= end);
-    if (first >= 0 && last >= first) {
-      layoutFrames.push(first + 1);
-      if (last !== first) layoutFrames.push(last + 1);
-    }
-  }
-  return { sheet, metrics: { ...motion, columns, times, eventTimes, focusTimes, focusFrames, layoutFrames } };
+  const layoutFrames = [...new Set(layout.map(i => indices.indexOf(i) + 1))];
+  return { sheet, extraSheets,
+    metrics: { ...motion, columns, times, extraTimes, eventTimes, focusTimes, focusFrames, recheckFrames, layoutFrames } };
 }
 
 async function withSnapshot(clip, signal, read) {
@@ -289,14 +324,14 @@ async function withSnapshot(clip, signal, read) {
 }
 
 export async function analyzeVideo(clip, signal, {
-  draft = false, minShortSide = 720, minFps = 24, allowStill = false, hints = [],
+  draft = false, minShortSide = 720, minFps = 24, allowStill = false, hints = [], recheck = [],
 } = {}) {
   signal?.throwIfAborted();
   check(clip instanceof Blob && clip.size > 0 && clip.size <= 50_000_000);
   return withSnapshot(clip, signal, async path => {
     const extract = await decode(path, signal, hints);
-    const { sheet, metrics } = await extract(path);
-    const focus = times => withSnapshot(clip, signal, source => extract(source, times));
+    const { sheet, extraSheets, metrics } = await extract(path, recheck);
+    const focus = times => withSnapshot(clip, signal, source => extract(source, times, recheck));
     signal?.throwIfAborted();
     const side = draft ? Math.min(270, minShortSide) : minShortSide;
     const rate = draft ? Math.min(8, minFps) : minFps;
@@ -305,6 +340,6 @@ export async function analyzeVideo(clip, signal, {
     if (metrics.fps < round(rate * 1000 / 1001)) issues.push('Dựng chuyển động ở ít nhất ' + rate + ' fps.');
     if (metrics.blackFraction === 1) issues.push('Toàn bộ khung hình lấy mẫu đều đen. Kiểm tra camera và lớp hình.');
     else if (!allowStill && !metrics.moved) issues.push('Hình gần như tĩnh. Dựng chuyển động cho hành động chính.');
-    return { sheet, metrics, issues, focus };
+    return { sheet, extraSheets, metrics, issues, focus };
   });
 }

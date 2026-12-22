@@ -116,7 +116,7 @@ Mỗi bot chạy trong một tiến trình. Tin nhắn và `/story` được x�
 
 Khi sửa phim vẫn chưa đạt, bot [tự đổi phương án dựng](#tự-đổi-phương-án-dựng) dưới cùng mã việc. Bạn không cần gõ `/retry` cho từng phương án. Bạn chỉ nhận **một MP4 đã duyệt**, không kèm chú thích, tin xếp hàng, tiến độ, báo lỗi hay lời tổng kết. Gửi `/queue` để xem phương án đang chạy, thời gian chờ thử tiếp hoặc lý do nếu bot phải dừng. Trước khi nhận việc, bot vẫn hỏi đề bài còn thiếu hoặc giải thích khi không thể nhận yêu cầu, ví dụ khi hàng chờ đã đầy.
 
-- Gửi `/queue` để xem bước hiện tại của mỗi việc, gồm xử lý ảnh, tra cứu, đánh giá nguồn, dựng nháp, kiểm tra, duyệt, sửa, dựng bản cuối và gửi. Hiện bước thực tế thay vì đoán phần trăm. Số giây tính từ lúc bắt đầu phương án đang chạy.
+- Gửi `/queue` để xem bước hiện tại của mỗi việc, gồm xử lý ảnh, tra cứu, đánh giá nguồn, dựng mẫu nhân vật nếu có, dựng nháp, kiểm tra, duyệt, sửa, dựng bản cuối và gửi. Hiện bước thực tế thay vì đoán phần trăm. Số giây tính từ lúc bắt đầu phương án đang chạy.
 - Trong lúc làm việc bot gửi tín hiệu Telegram đang nhập. Khi có một hoặc nhiều phim đang tải lên, bot ưu tiên tín hiệu tải video. Các luồng dùng chung một nhịp báo. Nếu Telegram giới hạn tần suất, tín hiệu có thể tạm ngắt, công việc vẫn tiếp tục.
 - Trong từng hàng của một người, việc sẵn sàng trước được lấy theo thứ tự gửi. Phim dùng lịch sử tại lúc xếp hàng. Với yêu cầu như `/video Dựng theo kịch bản trên` lúc `/story` đang viết, bot chờ kịch bản rồi mới dựng. Phim độc lập có thể chạy trong lúc đó. Nếu kịch bản bị gián đoạn, hoàn thành lại kịch bản trước khi thử lại phim.
 - `/cancel 12` và `/cancel #12` đều hủy riêng việc số 12. Chỉ dùng `/cancel` khi cần dừng tất cả. Hủy không thu hồi video đã gửi.
@@ -152,7 +152,7 @@ Tăng số luồng dựng sẽ dùng thêm RAM, CPU, ổ đĩa và hạn mức C
 
 Mã trong `/queue` thuộc về cuộc trò chuyện của bạn. Mã tường minh ưu tiên hơn tin trả lời. Dùng một trong hai cờ `--story` hoặc `--edit` ở đầu đề bài. Bot lưu thông tin liên kết trong `session.json`. Sau `/new` hoặc thu hồi quyền, không thể dùng lại liên kết cũ. Dữ liệu từ trước bản 0.10 chỉ khôi phục được khi còn bản ghi phù hợp.
 
-Bản sửa cần thư mục phim gốc còn trên máy và có `film.md`. Bot chép mã, tư liệu, bản thu vào thư mục mới trước khi dựng. Bot bỏ qua tệp ẩn, bộ công cụ, thư mục frame tạm, ảnh tham chiếu riêng, bản duyệt và MP4 đầu ra cũ. Tệp liên kết và tệp đặc biệt bị từ chối. Giới hạn mỗi lần sao chép là 1 GiB, 8.192 mục, sâu 12 cấp. Nếu cần đọc lại ảnh riêng, trả lời ảnh của bạn bằng `/video --edit 15 ...`. Mỗi bản sửa phải qua lại cả hai giai đoạn kiểm tra.
+Bản sửa cần thư mục phim gốc còn trên máy và có `film.md`. Bot chép mã, tư liệu, bản thu vào thư mục mới trước khi dựng. Bot bỏ qua tệp ẩn, bộ công cụ, thư mục frame tạm, ảnh tham chiếu riêng, bản duyệt và MP4 đầu ra cũ. Tệp liên kết và tệp đặc biệt bị từ chối. Giới hạn mỗi lần sao chép là 1 GiB, 8.192 mục, sâu 12 cấp. Nếu cần đọc lại ảnh riêng, trả lời ảnh của bạn bằng `/video --edit 15 ...`. Mỗi bản sửa phải duyệt lại mẫu khi có vai diễn, rồi duyệt nháp và bản cuối.
 
 ## Dựng phim từ ảnh
 
@@ -294,11 +294,24 @@ Ví dụ thử trong Telegram
 
 > /video Dựng 12 giây bằng Three.js. Một máy bay giấy nghiêng cánh qua vòng tròn, làm chuông nhỏ rung lên. Giọng Adam, không chữ.
 
+## Tạo mẫu nhân vật trước khi dựng phim
+
+Agent chọn các vai diễn trong `direction.cast` khi lập phương án. Mỗi mục ghi dấu hiệu nhận diện và hành động cần thử. Danh sách có tối đa tám vai hoặc nhóm, kể cả động vật. Phim chỉ có lời kể ngoài hình, đồ vật, chữ hoặc đồ họa không cần bước này. Có thể nêu rõ nhân vật trong đề bài, ví dụ như sau.
+
+> /video Nhân vật chính: Cậu bé tóc cam, áo xanh, ngồi trên chiếu cạnh lửa trại, ngáp, nằm xuống gối rồi ngồi dậy.
+
+1. Agent dựng [một mẫu ngắn](../plugins/video-engine/skills/make-video/references/contracts/telegram-cast.md) trước khi làm toàn phim. Mẫu dùng chính mô hình sẽ xuất hiện trong các cảnh. Với phim 2D có thể dùng [công cụ tính khớp và điểm tựa](../plugins/video-engine/skills/make-video/references/character-rig.md). Không cần cài thêm gói Python cho công cụ này.
+2. Bot duyệt `cast.mp4` dài 2–30 giây, đọc gợi ý riêng trong `cast-times.json`, kiểm tra tạo hình và động tác theo vai. Nếu mẫu chưa đạt, bot sửa hoặc đổi phương án trước khi dựng nháp. Bản thử không gửi đến Telegram.
+3. Sau khi duyệt, bot giữ bảng hình mẫu trong bộ nhớ và so SHA-256 của các tệp mô hình `cast.*` được hỗ trợ ở cả hai lượt sau. Mô hình không được thay đổi trong cùng phương án. Bot từ chối khi thiếu tệp, khi tệp thay đổi hoặc khi hình thực tế bị đánh giá lệch mẫu. Phép so tệp chỉ xác nhận dữ liệu giữ nguyên. Việc dùng đúng mô hình còn được kiểm tra trên các khung đã lấy mẫu. Bot không thực thi mã mô hình bên ngoài môi trường dựng.
+4. Với `--edit`, tệp mô hình được chép lại, mẫu và kết quả duyệt cũ bị loại. Đổi tạo hình ở bước mẫu khi có yêu cầu. Tự đổi phương án vẫn giữ danh sách vai đã chốt.
+
+Nếu tác vụ cũ hoặc phương án dự phòng thiếu danh sách, bot ưu tiên vai được ghi riêng trên dòng `Nhân vật chính:` hoặc danh sách từ dự án đã liên kết. Nếu không nhận diện được vai, bot bỏ bước mẫu độc lập. Các lượt duyệt phim vẫn kiểm tra nhân vật nhìn thấy trên hình.
+
 ## Duyệt hình và sửa cảnh
 
 1. Agent chốt vai trò, hành động và kết quả trong `film.md`. Với phim có lời, giữ lời đọc thực tế trong `lines.txt` UTF-8 tối đa 32 KiB, mỗi câu một dòng. Tạo mã và `draft.mp4` cho toàn bộ phim. Bản nháp có thể chưa ghép tiếng.
-2. Server giải mã, đo khổ hình, fps, độ tĩnh và trích tối đa 24 ô trên mỗi bảng. Tám vị trí bao quát phim dài, các ô còn lại ưu tiên biến đổi hình ảnh và tối đa 12 mốc giây gợi ý trong `review-times.json`. Hình đen ở mọi mẫu hoặc hoàn toàn tĩnh sẽ bị trả lại. Dùng `--still` ở đầu đề bài khi chủ ý giữ ảnh tĩnh, có thể kết hợp `--silent`. Hình đen vẫn bị chặn.
-3. Phiên đọc hình độc lập nhận bảng ảnh, số đo và loại phim để chọn tiêu chí. Phiên này không thấy đề bài, kịch bản, ảnh nguồn hay hội thoại riêng. Những chi tiết trong khung hình vẫn hiển thị cho model duyệt. Phim chuyển động phải có bằng chứng từ cả đầu, giữa, cuối và các ô được chỉ định trong đoạn lặp. Nếu chỉ đổi bảng bên cạnh nhân vật, bot yêu cầu dàn lại. Trường `characterForm` mô tả tạo hình người nhìn thấy trên bảng ảnh.
+2. Server giải mã, đo khổ hình, fps, độ tĩnh và trích tối đa 24 ô trên mỗi bảng. Bảng chính giữ đầu và cuối phim, hai đầu đoạn ít thay đổi, các mốc cần xem lại, biến đổi hình ảnh và tối đa 12 gợi ý từ `review-times.json` khi còn chỗ. Phim trên 60 giây có thêm tối đa ba bảng lấy mẫu đều theo thời gian, mỗi bảng tối đa 24 ô, độc lập với gợi ý. Số ô tiếp tục qua các bảng theo thứ tự `metrics.times` rồi `metrics.extraTimes`. Hình đen ở mọi mẫu hoặc hoàn toàn tĩnh sẽ bị trả lại. Dùng `--still` ở đầu đề bài khi chủ ý giữ ảnh tĩnh, có thể kết hợp `--silent`. Hình đen vẫn bị chặn.
+3. Phiên đọc hình độc lập nhận bảng ảnh, số đo và loại phim để chọn tiêu chí. Phiên này không thấy đề bài, kịch bản, ảnh nguồn hay hội thoại riêng. Những chi tiết trong khung hình vẫn hiển thị cho model duyệt. Phim chuyển động phải có bằng chứng từ cả đầu, giữa, cuối và các ô được chỉ định trong đoạn lặp. Nếu chỉ đổi bảng bên cạnh nhân vật, bot yêu cầu dàn lại. Trường `characterForm` mô tả tạo hình. Mỗi mục `characterChecks` ghi số ô, bằng chứng về khớp, điểm tựa, tiếp xúc và tính liên tục. Lỗi cụ thể sẽ chặn cả kết luận đạt. Với nghi vấn, bot trích thêm hình trong giới hạn. Bot ưu tiên kiểm tra lại tối đa bốn mốc lỗi sau khi sửa. Khi có mẫu, phiên duyệt còn nhận bảng mẫu cuối cùng, tách khỏi các ô phim. `castMatch` phải xác nhận đúng mẫu.
 4. Khi hình đạt, phiên đối chiếu văn bản nhận nhận xét cùng đề bài, tóm tắt mục tiêu, tạo hình, lời đọc, kịch bản liên kết, nguồn và mô tả ảnh liên quan nếu có. Bot đối chiếu đúng diễn biến với phim truyện, thứ tự thao tác với phim hướng dẫn, khả năng đọc với typography và nhịp hoặc biến đổi hình với phim trừu tượng. Cả hai phiên đều có thể yêu cầu xem thêm tối đa bốn mốc mỗi lượt. Bot trích khung lân cận trên cùng bản MP4 và duyệt lại trước khi quyết định có cần dựng lại.
 5. Agent dùng lại mã và bản thu, sửa theo mốc rồi xuất `final.mp4`. Bot kiểm tra tỷ lệ và thời lượng so với nháp, kiểm tra luồng tiếng rồi lặp lại các bước duyệt. Chỉ gửi đúng bản đã kiểm tra. Bảng ảnh có thể bỏ lỡ cử động ngắn. Server so khớp `narration.wav` với bản trộn. Chưa có bước nhận dạng tiếng nói để kiểm chứng từng chữ trong `lines.txt`. Khi phiên duyệt cần thêm chứng cứ, bot trích thêm hình trong giới hạn. Nếu vẫn chưa rõ, bot yêu cầu dựng lại cảnh đó. Khi công cụ duyệt không hoạt động hoặc liên tiếp trả sai cấu trúc, bot dừng để tránh gửi phim chưa được xác minh.
 
@@ -309,7 +322,7 @@ Mặc định dùng model đang chọn trong phiên riêng cho mỗi lần duy�
 Khi phiên đối chiếu phát hiện dữ kiện sai, lỗi thời hoặc thiếu nguồn và yêu cầu kiểm chứng lại, bot chuyển ngay sang phương án mới. Bot [tra cứu lại](#tự-tra-cứu-và-kiểm-chứng) nếu được phép và còn lượt, rồi dựng lại với tư liệu cập nhật. Nếu hết lượt, bot phải bỏ hoặc nêu rõ phần chưa đủ căn cứ. Lỗi về hình ảnh, chuyển động hoặc kỹ thuật dùng lại nguồn đã có và không tiêu tốn lượt kiểm chứng.
 
 1. Trong cùng phương án, agent dùng lại mã và tư liệu để sửa đúng lỗi. Bot kiểm tra lại sau mỗi lần sửa. Nếu agent xuất lại nguyên MP4 đã bị loại ở bước đó, bot chuyển thẳng sang phương án khác.
-2. Khi hết lượt sửa bản nháp hoặc bản cuối mà phim vẫn chưa đạt, bot ghi lại giai đoạn lỗi, nguyên nhân và cách dựng đã thử. Bot cũng đổi phương án nếu hết thời gian trong lúc dựng hoặc kiểm tra phim.
+2. Khi hết lượt sửa mẫu nhân vật, bản nháp hoặc bản cuối mà phim vẫn chưa đạt, bot ghi lại giai đoạn lỗi, nguyên nhân và cách dựng đã thử. Bot cũng đổi phương án nếu hết thời gian trong lúc dựng hoặc kiểm tra phim.
 3. Model đọc tóm tắt tối đa bốn phương án thất bại gần nhất để chọn cách khác. Ví dụ, nếu cảnh giao hàng bị hiểu nhầm vai, agent có thể đổi góc nhìn để người xem thấy rõ ai trao, ai nhận và điều gì xảy ra sau đó. Nếu khâu xuất tệp gặp lỗi, agent có thể đổi công cụ và thử xuất đoạn khó trước.
 4. Bot tạo thư mục mới, giữ đề bài, kịch bản, ảnh tham chiếu, tư liệu mới nhất, các lựa chọn cố định và yêu cầu âm thanh, chuyển động, chất lượng. Khi sửa phim có sẵn, bot chép lại dự án gốc. Bot dùng lại ảnh tạo sẵn đã xác minh nếu còn trong bộ nhớ đệm và có thể dựng bằng công cụ cục bộ khi thiếu ảnh. Bot không gọi lại dịch vụ tạo ảnh ở mỗi phương án.
 5. Mỗi phương án đều phải qua kiểm tra nháp và bản cuối từ đầu, kể cả khi lần trước chỉ lỗi ở bản cuối. Phiên đọc hình độc lập không nhận lịch sử lỗi. Chỉ bản cuối đã đạt mới được gửi.
@@ -327,9 +340,9 @@ Khi thiếu công cụ bắt buộc, mất quyền, không đọc được ảnh
 | `VIDEO_MIN_SHORT_SIDE` | 720 | Từ 144 đến 2160 px cho cạnh ngắn nhất |
 | `VIDEO_MIN_FPS` | 24 | Từ 1 đến 60 fps |
 
-Mục tiêu mặc định là 1080p30, áp dụng cả khổ dọc. Sàn bản nháp là 270 px và 8 fps hoặc thấp hơn nếu đã đặt sàn bản cuối thấp hơn. Phim có lời đạt ngay thường cần bảy lượt Codex gồm một lượt lập phương án và hai lượt dựng, mỗi lượt dựng có hai bước duyệt. Tra cứu, đánh giá nguồn, chuyên gia, tạo ảnh, agent con, duyệt bổ sung hoặc sửa sẽ dùng thêm hạn mức.
+Mục tiêu mặc định là 1080p30, áp dụng cả khổ dọc. Sàn bản nháp là 270 px và 8 fps hoặc thấp hơn nếu đã đặt sàn bản cuối thấp hơn. Phim có lời đạt ngay thường cần bảy lượt Codex gồm một lượt lập phương án và hai lượt dựng, mỗi lượt dựng có hai bước duyệt. Phim có danh sách vai cần thêm ba lượt cho mẫu nhân vật, gồm dựng, đọc hình và đối chiếu. Tra cứu, đánh giá nguồn, chuyên gia, tạo ảnh, agent con, duyệt bổ sung hoặc sửa sẽ dùng thêm hạn mức.
 
-Bot dọn thư mục tạm của phương án bị thay thế để tránh tích lũy MP4 trên máy chủ. Trong thư mục mới, `qa-recovery.json` lưu tóm tắt các phương án gần nhất bị loại. Khi phải dừng, nhật ký máy chủ ghi mã việc và tên thư mục `film-*` nếu đã tạo. Trong thư mục phim, xem `qa-draft-1.json`, `qa-final-1.json` và các lượt tiếp theo để biết số đo, nhận xét và lỗi. Có bảng ảnh JPG khi giải mã thành công. Khi sửa, bản MP4 bị trả lại gần nhất nằm ở `previous-draft.mp4` hoặc `previous-final.mp4`. Các tệp này có thể chứa thông tin riêng tư. Lệnh `/cancel` dừng cả công việc đang chạy và các việc đang chờ.
+Bot dọn thư mục tạm của phương án bị thay thế để tránh tích lũy MP4 trên máy chủ. Trong thư mục mới, `qa-recovery.json` lưu tóm tắt các phương án gần nhất bị loại. Khi phải dừng, nhật ký máy chủ ghi mã việc và tên thư mục `film-*` nếu đã tạo. Trong thư mục phim, xem `qa-cast-1.json` nếu có, `qa-draft-1.json`, `qa-final-1.json` và các lượt tiếp theo để biết số đo, nhận xét và lỗi. Có bảng ảnh JPG khi giải mã thành công. Khi sửa, bản MP4 bị trả lại gần nhất nằm ở `previous-cast.mp4`, `previous-draft.mp4` hoặc `previous-final.mp4`. Các tệp này có thể chứa thông tin riêng tư. Lệnh `/cancel` dừng cả công việc đang chạy và các việc đang chờ.
 
 ### Kiểm tra một video có sẵn
 

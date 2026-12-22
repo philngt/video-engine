@@ -101,8 +101,9 @@ export async function direct(job, task, agent, stage, log) {
   if (recovery) {
     // Only factual rejections may request more evidence. All other tool
     // permissions and the original audio, visual and format constraints hold.
-    const { narration, motion, format, referenceSummary, assets = [] } = recovery.constraints;
+    const { narration, motion, format, referenceSummary, assets = [], cast } = recovery.constraints;
     task.direction = { ...task.direction, narration, motion, format, referenceSummary,
+      cast: cast?.length ? [...cast] : task.direction.cast ?? [],
       assets, specialists: [], research: factCheck ? task.direction.research : '' };
     task.sources ??= task.previousSources ?? '';
     job.recovery = recovery;

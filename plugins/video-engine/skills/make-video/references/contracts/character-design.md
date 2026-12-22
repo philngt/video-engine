@@ -18,3 +18,9 @@ Với mỗi nhân vật cần nhận ra, chọn dấu hiệu thuộc về hình 
 - Thử dáng nghỉ, lúc vươn xa nhất và khi chịu lực. Kiểm tra [tầm với và tiếp xúc](../spatial-checks.md). Nếu cường điệu để gây cười, ghi lúc bắt đầu và mốc trở lại tỷ lệ gốc.
 
 Giữ bản phác hoặc mô tả nhận diện cạnh [phiếu cảnh](../../assets/shot.md) để đối chiếu khi nhân vật xuất hiện lại.
+
+## Thử mô hình trước khi dựng cảnh
+
+Tách hình học và diện mạo dùng chung khỏi chuyển động của từng cảnh. Dựng mẫu ngắn bằng chính mô hình sẽ dùng trong phim. Thử dáng nghỉ, góc nhìn thứ hai và thao tác khó nhất, kể cả đoạn giữa hai tư thế. Ghi một mốc nhận diện và một mốc chịu lực để so lại trong phim. Nếu xuất hiện lỗi ở nhiều cảnh, sửa tại mô hình và duyệt lại mẫu trước khi dựng dài.
+
+Với hoạt hình 2D, tham khảo [khớp và điểm tựa](../character-rig.md). Khi đứng, đặt chân trụ lên nền. Khi ngồi, đặt hông lên mặt ghế hoặc chiếu. Khi nằm, kiểm tra cả hông, vai, đầu hoặc gối đỡ. Đầu đi theo cổ và thân, mắt mũi đi theo đầu. Tách tay gần và xa để tránh lộ một mẩu chi bị che trông như bàn tay thừa. Phân biệt lúc bay, nhảy, biến hình có chủ đích với mất tiếp xúc ngoài ý muốn.

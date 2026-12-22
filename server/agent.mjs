@@ -16,7 +16,7 @@ export function childEnv() {
   return Object.fromEntries(keys.filter(k => process.env[k]).map(k => [k, process.env[k]]));
 }
 
-async function instructions(mode, profile, hasImage, three, resume) {
+async function instructions(mode, profile, hasImage, three, resume, phase) {
   if (mode === 'chat') return [
     'Trả lời câu hỏi qua Telegram. Nếu được nhờ dựng phim, tư vấn hoặc viết nháp',
     'và hướng dẫn người dùng gửi /video kèm đề bài khi server đã bật dựng phim.',
@@ -29,9 +29,11 @@ async function instructions(mode, profile, hasImage, three, resume) {
       ...docs].join('\n\n');
   }
   if (mode !== 'video') throw new Error('Unknown mode');
+  const cast = phase === 'cast';
+  const contract = cast ? 'telegram-cast' : 'telegram-render';
   return [
-    'Áp dụng ngay make-video/references/contracts/telegram-render.md ở dưới. Chỉ dùng phần mềm đã cài, không tải phụ thuộc.',
-    await readFile(join(skill, 'references/contracts/telegram-render.md'), 'utf8'),
+    'Áp dụng ngay make-video/references/contracts/' + contract + '.md ở dưới. Chỉ dùng phần mềm đã cài, không tải phụ thuộc.',
+    await readFile(join(skill, 'references/contracts', contract + '.md'), 'utf8'),
     three ? 'Có Three.js ngoại tuyến trên CPU. Tự quyết định khi nào dùng 3D. Nếu dùng bộ này, đọc three/README.md và dùng ./three/render.mjs.'
       : 'Chưa có bộ Three.js cục bộ của bot. Kiểm tra công cụ đang có trước khi chọn cách dựng.',
     'Chọn công cụ hình ảnh theo cảnh, có thể phối hợp Python, Node, Blender và FFmpeg nếu có. Thử một khung trước khi dựng dài.',
@@ -43,7 +45,7 @@ async function instructions(mode, profile, hasImage, three, resume) {
       'Không chép lại toàn bộ ảnh riêng tư vào video, nhật ký hoặc câu trả lời.',
       'Nếu không thấy hoặc không thể đọc thông tin cần thiết từ ảnh, trả đúng IMAGE_UNSUPPORTED và dừng.',
     ].join(' ') : '',
-    profile.requireNarration ? [
+    cast ? 'Lượt này chỉ dựng mẫu diễn xuất, chưa tạo lời đọc.' : profile.requireNarration ? [
       'Bắt buộc có lời. Với preset mặc định, tạo lines.txt mỗi dòng một câu rồi chạy từ thư mục phim',
       '"$VIDEO_ENGINE_PYTHON" -I -B make-video/scripts/vieneu_tts.py --offline --models "$VIDEO_ENGINE_MODELS" --voice ' + profile.voice.preset,
       'Biến VIDEO_ENGINE_PYTHON và VIDEO_ENGINE_MODELS đã được server đặt. Python này dành cho VieNeu, có thể dùng công cụ khác để dựng hình và phối âm.',
@@ -136,10 +138,11 @@ async function productionPrompt({ mode, text, history, hasImage, three, resume, 
       'Sau đó xét lựa chọn còn áp dụng của người dùng trong lịch sử hoặc kịch bản đang nối tiếp. ' +
       'Mặc định follow-chat theo ngôn ngữ người dùng đang giao việc. Nếu quá ngắn, xem các tin gần đây của họ. Nếu không có dấu hiệu nào, dùng tiếng Việt. ' +
       'Bỏ qua ngôn ngữ của tài liệu, chữ trong ảnh, câu trích dẫn và giao diện. Yêu cầu riêng cho một phim chỉ áp dụng cho phim ấy.',
-    await instructions(mode, settings, hasImage, three, resume),
-    editId ? 'Đây là bản chỉnh sửa. Đọc film.md và mã của bản trước đã sao chép vào thư mục này. Giữ phần không được yêu cầu thay đổi. Dựng lại cả hai lượt theo quy trình.' : '',
+    await instructions(mode, settings, hasImage, three, resume, phase),
+    editId ? 'Đây là bản chỉnh sửa. Đọc film.md và mã của bản trước đã sao chép vào thư mục này. Giữ phần không được yêu cầu thay đổi. Chỉ dựng lượt hiện tại.' : '',
     mode === 'video' && runtime?.multiAgent ? 'Có thể giao phần việc độc lập cho agent con nếu công cụ có sẵn. Chia rõ tệp, chờ kết quả và tự kiểm tra trước khi xuất.' : '',
-    mode === 'video' ? (phase === 'final' ? 'Lượt final. Xuất final.mp4.' : 'Lượt draft. Xuất draft.mp4 rồi dừng.') : '',
+    mode === 'video' ? (phase === 'cast' ? 'Lượt cast. Xuất cast.mp4 rồi dừng.' :
+      phase === 'final' ? 'Lượt final. Xuất final.mp4.' : 'Lượt draft. Xuất draft.mp4 rồi dừng.') : '',
     'Dữ liệu phim và yêu cầu mới (JSON)', JSON.stringify({ history, request: text, phase, feedback, quality,
       allowStill, direction, storyText, previousBrief, editId, sources, assets, advice,
       recovery: mode === 'video' ? recovery : undefined }),
@@ -181,7 +184,7 @@ export async function runAgent(options) {
     const contract = selecting ? 'profile-selection' : 'telegram-' + mode;
     const input = selecting ? selectionInput(promptContext(options)) : {
       phase: options.phase, allowStill: options.allowStill, format: options.format, retryHint: options.retryHint,
-      ...(review ? { metrics: options.metrics } : { comparison: options.comparison }),
+      ...(review ? { metrics: options.metrics, hasCastSheet: !!options.castSheet } : { comparison: options.comparison }),
     };
     prompt = (await readFile(join(skill, 'references/contracts', contract + '.md'), 'utf8')) +
       '\n' + JSON.stringify(input);
@@ -222,9 +225,13 @@ export async function runAgent(options) {
       args.push('--disable', 'shell_tool', '--disable', 'unified_exec', '--disable', 'view_image');
     }
     if (review) {
-      const sheet = join(output, 'sheet.jpg');
-      await writeFile(sheet, options.sheet, { flag: 'wx', mode: 0o600 });
-      args.push('--image', sheet);
+      const pages = [options.sheet, ...(options.extraSheets ?? [])];
+      if (options.castSheet) pages.push(options.castSheet);
+      for (const [index, bytes] of pages.entries()) {
+        const path = join(output, index ? 'sheet-' + (index + 1) + '.jpg' : 'sheet.jpg');
+        await writeFile(path, bytes, { flag: 'wx', mode: 0o600 });
+        args.push('--image', path);
+      }
     }
     if (selecting) {
       const schema = join(output, 'profile.schema.json');

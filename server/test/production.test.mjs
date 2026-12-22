@@ -644,3 +644,185 @@ test('repeated identical rejected output stops before consuming a long repair bu
   assert.equal(renders, 2);
   assert.match(await readFile(join(job.jobDir, 'qa-draft-2.json'), 'utf8'), /vẫn giống/);
 });
+
+test('a solid figure cannot pass with broken anatomy, support, contact or continuity', () => {
+  const base = JSON.parse(pass);
+  const review = (patch, pages = metrics, cast = 'none') =>
+    parseReview(JSON.stringify({ ...base, ...patch }), pages, false, 'narrative', cast);
+  const row = base.characterChecks[0];
+  const pages = { ...metrics, extraTimes: [[1.2, 3.2], [13.7, 21.9]] };
+  for (const aspect of ['anatomy', 'support', 'contact', 'continuity']) {
+    const bad = { ...row, frame: 27, [aspect]: 'defect', visible: 'Hông lơ lửng.' };
+    const result = review({ characterChecks: [bad] }, pages);
+    assert.equal(result.verdict, 'repair');
+    assert.match(result.issues[0], /13\.7s .*Hông lơ lửng/);
+    const uncertain = review({ characterChecks: [{ ...bad, [aspect]: 'unclear' }] }, pages);
+    assert.equal(uncertain.verdict, 'inspect');
+    assert.deepEqual(uncertain.inspectTimes, [13.7]);
+  }
+  assert.throws(() => review({}, pages), { code: 'VIDEO_REVIEW' });
+  const characterChecks = [25, 28].map(frame => ({ ...row, frame }));
+  assert.equal(review({ characterChecks }, pages).verdict, 'pass');
+  for (const invalid of [undefined, null, [], [row, row], [{ ...row, frame: 0 }], [{ ...row, frame: 25 }],
+    [{ ...row, contact: 'nice' }], [{ ...row, script: 'data' }], [{ ...row, visible: '' }],
+    [{ ...row, anatomy: 'not-visible' }]]) {
+    assert.throws(() => review({ characterChecks: invalid }), { code: 'VIDEO_REVIEW' });
+  }
+  const objects = { characterForm: 'no-human', characterChecks: [] };
+  assert.equal(review(objects).verdict, 'pass');
+  assert.equal(review(objects, metrics, 'preview').verdict, 'repair');
+  assert.equal(review({}, metrics, 'preview').verdict, 'repair');
+  assert.equal(review({ characterChecks: [row, { ...row, frame: 24 }] }, metrics, 'preview').verdict, 'pass');
+  assert.equal(parseReview(pass, metrics, true, 'other', 'preview').verdict, 'pass');
+  assert.equal(review({ characterForm: 'unclear' }).verdict, 'repair');
+  for (const castMatch of ['mismatch', 'unclear', 'not-applicable']) {
+    assert.equal(review({ castMatch }, metrics, 'compare').verdict, 'repair');
+  }
+});
+
+function poseReply(call, changes = {}) {
+  const { times, focusFrames, layoutFrames, extraTimes } = call.metrics;
+  const frames = new Set([1, times.findIndex(t => t >= times.at(-1) / 2) + 1, times.length,
+    ...focusFrames, ...layoutFrames]);
+  const row = JSON.parse(pass).characterChecks[0];
+  let offset = times.length;
+  for (const page of extraTimes) {
+    frames.add(offset + 1);
+    offset += page.length;
+  }
+  return JSON.stringify({ ...JSON.parse(pass), castMatch: call.castSheet ? 'match' : 'not-applicable',
+    characterChecks: [row, { ...row, frame: times.length, visible: 'Hai chân đặt lên nền.' }],
+    evidence: [...frames].map(frame => ({ frame, visible: 'Tư thế ' + frame })), ...changes });
+}
+
+test('approve a reusable cast before drafting and compare the original approved pixels throughout', options, async t => {
+  const { job, args, output, good } = await setup(t);
+  job.direction = { cast: ['A character in a teal shirt.'], format: 'narrative' };
+  const model = join(job.jobDir, 'cast.py');
+  const preview = movie('testsrc2=s=256x144:r=24:d=3');
+  const bad = movie('testsrc2=s=256x144:r=24:d=3,hflip');
+  let castAttempts = 0, approvedSheet;
+  const sequence = [];
+  const result = await produceVideo(job, { ...args, agent: async call => {
+    const { phase, mode } = call;
+    sequence.push(phase + ':' + mode);
+    if (mode === 'video') {
+      if (phase === 'cast') {
+        assert.equal(call.resume, castAttempts > 0);
+        if (castAttempts) {
+          assert.match(call.feedback.issues[0], /điểm tựa/);
+          assert.equal(call.feedback.previous, 'previous-cast.mp4');
+        }
+        await writeFile(model, 'RIG = ' + ++castAttempts);
+        await writeFile(join(job.jobDir, 'cast-times.json'), '[1.25]');
+        await writeFile(join(job.jobDir, 'draft.mp4'), bad);
+        return output(phase, castAttempts === 1 ? bad : preview);
+      }
+      assert.ok(call.resume);
+      if (phase === 'draft') {
+        await assert.rejects(lstat(join(job.jobDir, 'draft.mp4')), { code: 'ENOENT' });
+        assert.equal(call.feedback.phase, 'cast');
+        await writeFile(join(job.jobDir, call.feedback.sheet), 'overwritten');
+      }
+      return output(phase);
+    }
+    if (mode === 'alignment') {
+      assert.deepEqual(call.comparison.cast, job.direction.cast);
+      assert.equal(call.comparison.lines, null);
+      return alignment;
+    }
+    assert.equal(call.direction, undefined);
+    if (phase === 'cast') {
+      assert.equal(call.castSheet, undefined);
+      assert.ok(call.metrics.times.includes(1.25));
+      if (castAttempts === 1) return poseReply(call, {
+        characterChecks: [{ ...JSON.parse(pass).characterChecks[0],
+          frame: call.metrics.times.indexOf(1.25) + 1, support: 'defect' }],
+      });
+      assert.deepEqual(call.metrics.focusTimes, [1.25]);
+      approvedSheet = call.sheet;
+    } else {
+      assert.deepEqual(call.metrics.focusTimes, []);
+      assert.equal(call.castSheet, approvedSheet);
+    }
+    return poseReply(call);
+  } });
+  assert.deepEqual(sequence, ['cast:video','cast:review','cast:video','cast:review','cast:alignment',
+    'draft:video','draft:review','draft:alignment','final:video','final:review','final:alignment']);
+  assert.deepEqual(Buffer.from(await result.clip.arrayBuffer()), good);
+  const reports = await Promise.all(['cast-2', 'draft-1', 'final-1'].map(async s =>
+    JSON.parse(await readFile(join(job.jobDir, 'qa-' + s + '.json')))));
+  assert.match(reports[0].modelHash, /^[0-9a-f]{64}$/);
+  assert.equal(new Set(reports.map(r => r.modelHash)).size, 1);
+});
+
+test('a missing cast source, model drift or a visually replaced character blocks delivery', options, async t => {
+  const sample = movie('testsrc2=s=256x144:r=24:d=3');
+  for (const problem of ['missing', 'modified', 'mismatch']) {
+    const { job, args, output } = await setup(t);
+    args.quality.repairs = 0;
+    job.direction = { cast: ['Người đội mũ'] };
+    const stages = [];
+    await assert.rejects(produceVideo(job, { ...args, agent: async call => {
+      stages.push(call.phase + ':' + call.mode);
+      if (call.mode === 'video') {
+        if ((problem !== 'missing' && call.phase === 'cast') ||
+            (problem === 'modified' && call.phase === 'draft')) {
+          await writeFile(join(job.jobDir, 'cast.mjs'), 'export const name = "' + call.phase + '"');
+        }
+        return output(call.phase, sample);
+      }
+      if (call.mode === 'alignment') return alignment;
+      return poseReply(call, problem === 'mismatch' && call.phase === 'final' ? { castMatch: 'mismatch' } : {});
+    } }), error => {
+      assert.ok(error instanceof ReplanRequired);
+      assert.equal(error.code, problem === 'mismatch' ? 'VIDEO_QUALITY' : 'VIDEO_CAST');
+      return true;
+    });
+    assert.equal(stages.at(-1), { missing: 'cast:video', modified: 'draft:video', mismatch: 'final:review' }[problem]);
+  }
+});
+
+test('supplementary pages reach reviewers, repair targets are checked again on draft and final', options, async t => {
+  const { job, args, output } = await setup(t);
+  args.quality.minFps = 8;
+  const films = ['', ',hflip'].map(filter => movie("color=white:s=256x144:r=8:d=63,drawbox=x=30:y=10:w=60:h=60:c=red:t=fill:enable='lt(mod(t,4),2)'" + filter));
+  let target;
+  await produceVideo(job, { ...args, agent: async call => {
+    if (call.mode === 'video') {
+      if (call.feedback?.verdict === 'repair') {
+        assert.deepEqual(call.feedback.extraSheets, ['qa-draft-1-page-2.jpg']);
+        assert.ok((await readFile(join(job.jobDir, call.feedback.extraSheets[0]))).length > 100);
+      }
+      return output(call.phase, films[Number(call.resume)]);
+    }
+    if (call.mode === 'alignment') {
+      assert.equal(call.comparison.times.length, 48);
+      assert.equal(call.comparison.times[30], target);
+      return alignment;
+    }
+    assert.equal(call.extraSheets.length, 1);
+    if (!target) {
+      target = call.metrics.extraTimes[0][6];
+      return poseReply(call, { characterChecks: [{ ...JSON.parse(pass).characterChecks[0],
+        frame: 31, contact: 'defect' }] });
+    }
+    assert.deepEqual(call.metrics.focusTimes, [target]);
+    return poseReply(call);
+  } });
+});
+
+test('a narrated job rejects a truncated cast before requesting the voice track or rendering a draft', options, async t => {
+  const { job, args, output } = await setup(t);
+  args.quality.repairs = 0;
+  job.text = 'Làm phim hoạt hình có lời kể';
+  job.direction = { cast: ['Cậu bé ngồi đọc sách.'], narration: 'required' };
+  const calls = [];
+  await assert.rejects(produceVideo(job, { ...args, agent: async call => {
+    calls.push([call.mode, call.phase]);
+    await writeFile(join(job.jobDir, 'cast.py'), 'rig = 1');
+    return output(call.phase);
+  } }), error => error instanceof ReplanRequired && error.failure.phase === 'cast' &&
+    error.code === 'VIDEO_QUALITY' && /cast.mp4/.test(error.failure.issues[0]));
+  assert.deepEqual(calls, [['video', 'cast']]);
+});

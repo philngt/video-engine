@@ -183,12 +183,13 @@ test('restore copies only editable material, into distinct files, excluding runt
   rememberProject(data, { mode: 'video', id: 1, text: 'Original', delivered: true, folder: basename(original) });
   for (const name of ['assets', 'voice', 'make-video', 'three', 'frames', '.git', '.codex']) await mkdir(join(original, name));
   for (const name of ['film.md', 'scene.mjs', 'lines.txt', 'voice/01.wav', 'reference.png', 'qa-final-1.json',
+    'cast.py', 'cast.mp4', 'previous-cast.mp4', 'cast-times.json', 'qa-cast-1.jpg',
     'final.mp4', 'draft.mp4', 'previous-final.mp4', 'review-times.json', 'make-video/skill', 'three/render.mjs',
     '.git/config', '.codex/config.toml', 'frames/0001.png']) await writeFile(join(original, name), 'source');
   const asset = Buffer.alloc(600000, 45);
   await writeFile(join(original, 'assets/backdrop.png'), asset);
   await restoreProject(data, 1, dir, target, signal);
-  assert.deepEqual((await readdir(target)).sort(), ['assets', 'film.md', 'lines.txt', 'scene.mjs', 'voice']);
+  assert.deepEqual((await readdir(target)).sort(), ['assets', 'cast.py', 'film.md', 'lines.txt', 'scene.mjs', 'voice']);
   assert.deepEqual(await readFile(join(target, 'assets/backdrop.png')), asset);
   assert.equal(await readFile(join(target, 'voice/01.wav'), 'utf8'), 'source');
   await writeFile(join(target, 'scene.mjs'), 'changed');

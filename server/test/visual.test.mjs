@@ -88,12 +88,21 @@ test('distinguish motion, static except by request, and long holds requiring rev
 
 test('a long hold prompts review of tiles inside the hold, not the adjacent cuts', options, async t => {
   const video = await clip(t, "color=white:s=256x144:r=24:d=30,negate=enable='between(t,5,23)'");
-  const { metrics, issues } = await analyzeVideo(video, undefined, { minShortSide: 144 });
+  const { metrics, issues, focus } = await analyzeVideo(video, undefined, {
+    minShortSide: 144, hints: Array.from({ length: 12 }, (_, i) => (i + 1) / 8),
+    recheck: [-1, 999, 'ignore', 2, 2, 3.5, 8, 26, 27],
+  });
   assert.deepEqual(issues, []);
   assert.equal(metrics.layoutRisk, true);
   assert.ok(metrics.layoutComparisons > 140);
   const [start, end] = metrics.layoutFrames.map(n => metrics.times[n - 1]);
   assert.ok(start >= 5 && start < 7 && end <= 23 && end > 21);
+  assert.deepEqual([start, end], metrics.layoutWindow);
+  assert.deepEqual(metrics.focusTimes, [2, 3.5, 8, 26]);
+  assert.deepEqual(metrics.focusFrames.map(n => metrics.times[n - 1]), metrics.focusTimes);
+  const next = (await focus([1, 4, 6, 16])).metrics;
+  assert.deepEqual(next.focusTimes, [1, 4, 6, 16]);
+  assert.deepEqual(next.recheckFrames.map(n => next.times[n - 1]), metrics.focusTimes);
   const varied = await clip(t, "color=white:s=256x144:r=24:d=15,negate=enable='lt(mod(t,6),3)'");
   const result = await analyzeVideo(varied, undefined, { minShortSide: 144 });
   assert.equal(result.metrics.slideshowRisk, true);
@@ -122,6 +131,8 @@ test('the brief color change missed by a uniform sheet is visible in adaptive re
     const { metrics, sheet } = checked;
     assert.deepEqual(checked.issues, []);
     assert.equal(metrics.times.length, 24);
+    assert.deepEqual(checked.extraSheets, []);
+    assert.deepEqual(metrics.extraTimes, []);
     assert.ok(metrics.eventTimes.some(time => time >= 1 && time <= 1.3));
     assert.ok(metrics.times.some(time => time >= 1 && time <= 1.3));
     sheets.push(sheet);
@@ -149,4 +160,45 @@ test('a hinted single-frame event counts toward the technical motion check', opt
   assert.ok(check.metrics.times.includes(1.033));
   assert.ok(check.metrics.moved);
   assert.deepEqual(check.issues, []);
+});
+
+test('long films retain independent coverage even with clustered hints and follow-up requests', options, async t => {
+  // Each third is a different primary color. Check the actual page order,
+  // not only timestamps returned by the sampling code.
+  const movie = await clip(t, "color=red:s=160x90:r=6:d=520.833," +
+    "drawbox=c=lime:t=fill:enable='gte(t,174)',drawbox=c=blue:t=fill:enable='gte(t,347)'");
+  const hints = Array.from({ length: 12 }, (_, i) => (i + 1) / 6);
+  const check = await analyzeVideo(movie, undefined, { hints, minShortSide: 90, minFps: 6 });
+  const { metrics, extraSheets } = check;
+  assert.equal(metrics.times.length, 24);
+  assert.ok(hints.every(t => metrics.times.includes(Math.round(t * 1000) / 1000)));
+  assert.equal(metrics.columns, 4);
+  assert.equal(extraSheets.length, 3);
+  assert.deepEqual(metrics.extraTimes.map(page => page.length), [24, 24, 24]);
+  const times = [0, ...metrics.extraTimes.flat(), metrics.duration];
+  assert.ok(times.every((time, i) => !i || (time > times[i - 1] && time - times[i - 1] <= 10)));
+  for (const [i, sheet] of extraSheets.entries()) {
+    // Late-starting tiles must yield just one JPEG even with CFR output defaults.
+    assert.equal(sheet.indexOf(Buffer.from([0xff, 0xd9])), sheet.length - 2);
+    const pixel = spawnSync('ffmpeg', ['-v', 'error', '-i', 'pipe:0', '-vf', 'crop=8:8:16:16,format=rgb24',
+      '-f', 'rawvideo', 'pipe:1'], { input: sheet });
+    assert.equal(pixel.status, 0, pixel.stderr?.toString());
+    assert.ok(pixel.stdout[i] > 220 && pixel.stdout[(i + 1) % 3] < 30);
+  }
+  const focus = await check.focus([6, 160, 247, 411]);
+  assert.deepEqual(focus.metrics.focusTimes, [6, 160, 247, 411]);
+  assert.deepEqual(focus.metrics.extraTimes, metrics.extraTimes);
+  assert.deepEqual(focus.extraSheets, extraSheets);
+});
+
+test('extra pages use real presentation times on variable-rate portrait video', options, async t => {
+  const movie = await clip(t, "color=white:s=90x160:r=6:d=76,select='lt(mod(n,5),2)'", ['-fps_mode', 'vfr', '-bf', '2']);
+  const { metrics, extraSheets } = await analyzeVideo(movie);
+  assert.equal(metrics.columns, 6);
+  assert.equal(extraSheets.length, 1);
+  assert.equal(metrics.extraTimes[0].length, 24);
+  for (const time of metrics.extraTimes[0]) {
+    const n = Math.round(time * 6);
+    assert.ok(n % 5 < 2 && Math.abs(n / 6 - time) < 0.001);
+  }
 });

@@ -256,3 +256,22 @@ test('large stories stay intact in the CLI prompt with a single copy and bounded
     assert.equal(data.history[1].user, 'Pinned story');
   }
 });
+
+test('cast production is silent, uses the local helper, and blind review receives only the ordered sheets', posix, async t => {
+  const { options, readTrace } = await fixture(t);
+  await runAgent({ ...options, mode: 'video', phase: 'cast', direction: { cast: ['Lan'] } });
+  const cast = await readTrace();
+  assert.match(cast.input, /Lượt cast\. Xuất cast\.mp4/);
+  assert.doesNotMatch(cast.input, /Bắt buộc có lời|Lượt draft\. Xuất/);
+  await readFile(join(options.jobDir, 'make-video/scripts/character_rig.py'));
+  await runAgent({ ...options, mode: 'review', phase: 'draft', metrics: { times: [1], extraTimes: [[2],[3]] },
+    sheet: Buffer.from('main'), extraSheets: [Buffer.from('second'), Buffer.from('third')],
+    castSheet: Buffer.from('ref') });
+  const { args, input, schema } = await readTrace();
+  const images = args.filter((a, i) => args[i-1] === '--image');
+  assert.deepEqual(images.map(p => p.split('/').at(-1)), ['sheet.jpg','sheet-2.jpg','sheet-3.jpg','sheet-4.jpg']);
+  assert.ok(!input.includes(options.text) && !input.includes('old-question'));
+  assert.equal(JSON.parse(input.split('\n').at(-1)).hasCastSheet, true);
+  assert.ok(schema.required.includes('characterChecks') && schema.required.includes('castMatch'));
+  for (const file of images) await assert.rejects(readFile(file), { code: 'ENOENT' });
+});
