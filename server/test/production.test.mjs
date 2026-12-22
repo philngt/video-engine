@@ -672,7 +672,7 @@ test('a solid figure cannot pass with broken anatomy, support, contact or contin
   assert.equal(review(objects).verdict, 'pass');
   assert.equal(review(objects, metrics, 'preview').verdict, 'repair');
   assert.equal(review({}, metrics, 'preview').verdict, 'repair');
-  assert.equal(review({ characterChecks: [row, { ...row, frame: 24 }] }, metrics, 'preview').verdict, 'pass');
+  assert.equal(review({ characterChecks: [row, { ...row, frame: 24 }] }, metrics, 'preview').verdict, 'repair');
   assert.equal(parseReview(pass, metrics, true, 'other', 'preview').verdict, 'pass');
   assert.equal(review({ characterForm: 'unclear' }).verdict, 'repair');
   for (const castMatch of ['mismatch', 'unclear', 'not-applicable']) {
@@ -680,18 +680,60 @@ test('a solid figure cannot pass with broken anatomy, support, contact or contin
   }
 });
 
+test('moving cast approval requires distinct poses through the transition in presentation order', () => {
+  // The middle pose is on a later sheet. A very short preview still has room
+  // for three observations, even if some thumbnails have the same timestamp.
+  const tiles = { duration: 2, times: [0, 0.61, 0.7, 1, 1.3, 1.875], extraTimes: [[1, 1.24]], layoutFrames: [] };
+  const base = JSON.parse(viewer(6));
+  const check = (frame, visible, patch) => ({ ...base.characterChecks[0], frame, visible, ...patch });
+  const start = check(1, 'Ngồi thẳng trên thảm.');
+  const middle = check(7, 'Khuỷu tì xuống thảm.');
+  const end = check(6, 'Gáy tựa gối.');
+  const verdict = (characterChecks, patch) => parseReview(
+    JSON.stringify({ ...base, characterChecks, ...patch }), tiles, false, 'other', 'preview').verdict;
+  assert.equal(verdict([end, middle, start]), 'pass');
+  assert.equal(verdict([start, check(3, 'Lưng nghiêng.'), end, middle]), 'pass');
+  for (const rows of [
+    [start, middle, check(8, 'Đầu gần gối.')], // nothing in the final third
+    [start, { ...middle, anatomy: 'not-visible' }, end],
+    [start, { ...middle, visible: '  Gáy   tựa gối. ' }, end],
+    [start, ...[middle, end].map(row => ({ ...row, continuity: 'not-visible' }))],
+    [check(2, 'Ngồi trên thảm.'), check(3, 'Tay đưa ra.'), end],
+  ]) assert.equal(verdict(rows), 'repair');
+  assert.equal(verdict([start, { ...middle, anatomy: 'defect' }, end]), 'repair');
+  assert.equal(verdict([start, { ...middle, support: 'unclear' }, end]), 'inspect');
+  assert.equal(verdict([check(1, 'Mèo khom chân.'), check(7, 'Lưng cong khi nhảy.'),
+    check(6, 'Hai chân trước chạm đất.')], { characterForm: 'no-human' }), 'pass');
+});
+
+test('pose repairs require a character check on the pinned tile, ordinary inspections only need evidence', () => {
+  const base = JSON.parse(pass);
+  const focused = { ...metrics, focusFrames: [12] };
+  const pinned = { ...focused, recheckFrames: [12] };
+  assert.equal(parseReview(pass, focused).verdict, 'pass');
+  assert.throws(() => parseReview(pass, pinned), { code: 'VIDEO_REVIEW' });
+  const row = { ...base.characterChecks[0], frame: 12, support: 'ok', visible: 'Cả hai gót tì lên thảm.' };
+  const verify = patch => parseReview(JSON.stringify({ ...base, characterChecks: [{ ...row, ...patch }] }), pinned);
+  assert.equal(verify({}).verdict, 'pass');
+  assert.equal(verify({ support: 'defect' }).verdict, 'repair');
+  assert.equal(verify({ continuity: 'unclear' }).verdict, 'inspect');
+  const poster = JSON.stringify({ ...base, staging: 'still', characterChecks: [row] });
+  assert.equal(parseReview(poster, pinned, true, 'other', 'preview').verdict, 'pass');
+});
+
 function poseReply(call, changes = {}) {
-  const { times, focusFrames, layoutFrames, extraTimes } = call.metrics;
-  const frames = new Set([1, times.findIndex(t => t >= times.at(-1) / 2) + 1, times.length,
-    ...focusFrames, ...layoutFrames]);
+  const { times, focusFrames, recheckFrames, layoutFrames, extraTimes } = call.metrics;
+  const mid = times.findIndex(t => t >= times.at(-1) / 2) + 1;
+  const frames = new Set([1, mid, times.length, ...focusFrames, ...layoutFrames]);
   const row = JSON.parse(pass).characterChecks[0];
+  const poses = new Set([1, mid, times.length, ...recheckFrames]);
   let offset = times.length;
   for (const page of extraTimes) {
     frames.add(offset + 1);
     offset += page.length;
   }
   return JSON.stringify({ ...JSON.parse(pass), castMatch: call.castSheet ? 'match' : 'not-applicable',
-    characterChecks: [row, { ...row, frame: times.length, visible: 'Hai chân đặt lên nền.' }],
+    characterChecks: [...poses].map(frame => ({ ...row, frame, support: 'ok', visible: 'Tư thế ' + frame })),
     evidence: [...frames].map(frame => ({ frame, visible: 'Tư thế ' + frame })), ...changes });
 }
 
@@ -740,6 +782,7 @@ test('approve a reusable cast before drafting and compare the original approved 
           frame: call.metrics.times.indexOf(1.25) + 1, support: 'defect' }],
       });
       assert.deepEqual(call.metrics.focusTimes, [1.25]);
+      assert.deepEqual(call.metrics.recheckFrames, [call.metrics.times.indexOf(1.25) + 1]);
       approvedSheet = call.sheet;
     } else {
       assert.deepEqual(call.metrics.focusTimes, []);
@@ -808,6 +851,7 @@ test('supplementary pages reach reviewers, repair targets are checked again on d
         frame: 31, contact: 'defect' }] });
     }
     assert.deepEqual(call.metrics.focusTimes, [target]);
+    assert.deepEqual(call.metrics.recheckFrames, [call.metrics.times.indexOf(target) + 1]);
     return poseReply(call);
   } });
 });

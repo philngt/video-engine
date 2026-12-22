@@ -100,6 +100,7 @@ test('a long hold prompts review of tiles inside the hold, not the adjacent cuts
   assert.deepEqual([start, end], metrics.layoutWindow);
   assert.deepEqual(metrics.focusTimes, [2, 3.5, 8, 26]);
   assert.deepEqual(metrics.focusFrames.map(n => metrics.times[n - 1]), metrics.focusTimes);
+  assert.deepEqual(metrics.recheckFrames, metrics.focusFrames);
   const next = (await focus([1, 4, 6, 16])).metrics;
   assert.deepEqual(next.focusTimes, [1, 4, 6, 16]);
   assert.deepEqual(next.recheckFrames.map(n => next.times[n - 1]), metrics.focusTimes);
