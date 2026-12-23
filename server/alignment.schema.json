@@ -5,11 +5,12 @@
     "action": { "type": "string", "enum": ["supported", "missing", "contradicted", "unclear"] },
     "outcome": { "type": "string", "enum": ["supported", "missing", "contradicted", "unclear"] },
     "style": { "type": "string", "enum": ["match", "mismatch", "requested-stick"] },
+    "castFrames": { "type": "array", "maxItems": 8, "items": { "type": "integer", "minimum": 1 } },
     "needsResearch": { "type": "boolean" },
     "observation": { "type": "string" },
     "inspectTimes": { "type": "array", "items": { "type": "number" } },
     "issues": { "type": "array", "items": { "type": "string" } }
   },
-  "required": ["verdict", "action", "outcome", "style", "needsResearch", "observation", "inspectTimes", "issues"],
+  "required": ["verdict", "action", "outcome", "style", "castFrames", "needsResearch", "observation", "inspectTimes", "issues"],
   "additionalProperties": false
 }

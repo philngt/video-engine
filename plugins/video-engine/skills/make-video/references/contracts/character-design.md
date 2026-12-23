@@ -1,11 +1,17 @@
 # Tạo hình nhân vật
 
+## Tạo hình riêng cho từng vai
+
+1. So các vai cạnh nhau ở cùng cỡ hình và góc nhìn. Ghi trong hồ sơ từng vai một nét nhận ra từ xa như độ xuôi vai, lưng, dáng đứng và một nét cận như tỷ lệ hàm, khoảng mắt, dáng mí hoặc sống mũi. Dùng tuổi, sinh hoạt và tư liệu để chọn dáng. Tránh suy tính cách từ ngoại hình.
+2. Thử bỏ tóc, màu áo và phụ kiện trên bản nháp. Nếu các vai cần phân biệt vẫn như cùng một khuôn, đổi cấu trúc và dáng nghỉ từ mô hình. Với vai giống nhau có chủ ý, giữ nét chung và chọn cử chỉ phân biệt nếu cần. Với động vật hoặc vai che mặt, dùng đường bao, tư thế, tỷ lệ và nhịp riêng.
+3. Tách tỷ lệ cố định khỏi biểu cảm. Khi mặt hiện rõ, thử nét nghỉ, chuyển ánh nhìn và phản ứng đúng tình huống từ hai góc cần dùng. Cho mắt xa hẹp lại khi quay, giữ dấu riêng đúng phía, cắt tròng mắt theo mí và giữ ánh nhìn vào cùng mục tiêu. Với mặt người 2D, dùng [các điểm vẽ mặt](../character-face.md) hoặc phép dựng tương đương. Chọn chất liệu và ánh sáng theo cảnh. Tránh tô cùng một bộ tam giác sáng tối lên mọi khuôn mặt.
+
 ## Hoạt hình minh họa 2.5D
 
 Theo `visual.characterDesign`, tạo nhân vật người có hình khối và đường bao rõ. Giữ đúng độ tuổi trong câu chuyện, tránh mặc định kiểu chibi mắt to, đầu lớn. Đọc nét mặt qua dáng mắt, mày và miệng. Dùng tóc, đường hàm, tỷ lệ vai và kiểu trang phục để phân biệt nhân vật. Giữ cảm giác cùng một người khi đổi góc. Phim chỉ có vật thể, động vật hoặc giao diện không cần thêm người.
 
 1. Vẽ một dáng nghỉ và một dáng làm việc, xem cả hai ở cỡ điện thoại. Đặt cổ giữa đầu và thân, cho vai nối vào tay áo. Tạo khối cánh tay thu dần về cổ tay, bàn tay có lòng bàn tay và ngón cái khi cầm vật. Cho chân và giày có bề rộng nếu nằm trong khung.
-2. Khi dùng khung xương, lấy khớp để tính chuyển động rồi vẽ đường bao hai bên đoạn chi. Chồng mảng tại khuỷu, gối và cổ tay để không hở khi gập. Nối đường bao từ hông xuống đùi, chỉnh gấu áo khi ngồi để hông không trông như một khối tròn rời. Ẩn đường tính và chấm khớp trước khi xuất cả nháp lẫn bản cuối.
+2. Khi dùng khung xương, lấy khớp để tính chuyển động rồi vẽ đường bao hai bên đoạn chi. Dùng [sleeve](../character-rig.md#vẽ-khối-liên-tục) hoặc hợp các mảng cùng chất liệu trước khi viền. Nếp vải ngắn ở phía gập cho thấy hướng khuỷu. Tránh viền kín quanh từng đoạn tay khiến vai và khuỷu trông như các viên bi. Nối đường bao từ hông xuống đùi, chỉnh gấu áo khi ngồi để hông không trông như một khối tròn rời. Ẩn đường tính và chấm khớp trước khi xuất cả nháp lẫn bản cuối.
 3. Soi dáng xa nhất và lúc co tay. Nếu còn thân hoặc tay chân dạng que, sửa đường bao và khớp nối. Tránh chỉ tăng độ dày nét, gắn áo vào đầu tròn hay dùng chấm tròn làm bàn tay. Với cảnh cận mặt, chỉ kiểm tra phần thấy được.
 
 ## Nhận diện và chuyển động
@@ -21,7 +27,7 @@ Giữ bản phác hoặc mô tả nhận diện cạnh [phiếu cảnh](../../as
 
 ## Thử mô hình trước khi dựng cảnh
 
-Tách hình học và diện mạo dùng chung khỏi chuyển động của từng cảnh. Dựng mẫu ngắn bằng chính mô hình sẽ dùng trong phim. Thử dáng nghỉ, góc nhìn thứ hai và thao tác khó nhất. Xem cả lúc chuyển trọng tâm và khi giữ tư thế cuối. Ghi một mốc nhận diện và một mốc chịu lực để so lại trong phim. Nếu xuất hiện lỗi ở nhiều cảnh, sửa tại mô hình và duyệt lại mẫu trước khi dựng dài.
+Tách hình học và diện mạo dùng chung khỏi chuyển động của từng cảnh. Dựng mẫu ngắn bằng chính mô hình sẽ dùng trong phim. Thử dáng nghỉ, góc nhìn thứ hai và thao tác khó nhất. Xem cả lúc chuyển trọng tâm và khi giữ tư thế cuối. Ghi cho từng vai một mốc nhận diện và một mốc chịu lực nếu có để so lại trong phim. Nếu xuất hiện lỗi ở nhiều cảnh, sửa tại mô hình và duyệt lại mẫu trước khi dựng dài.
 
 Với hoạt hình 2D có khớp, dùng [khớp và điểm tựa](../character-rig.md) hoặc phép tính tương đương. Khi đứng, đặt chân trụ lên nền. Khi ngồi, đặt hông lên mặt ghế hoặc chiếu. Đầu đi theo cổ và thân, mắt mũi đi theo đầu. Phân biệt lúc bay, nhảy, biến hình có chủ đích với mất tiếp xúc ngoài ý muốn.
 

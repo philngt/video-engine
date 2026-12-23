@@ -121,6 +121,52 @@ def taper(a, b, r0, r1):
     return edge(a, r0, 1), edge(b, r1, 1), edge(b, r1, -1), edge(a, r0, -1)
 
 
+class Sleeve(NamedTuple):
+    bridges: Tuple[Tuple[Point, ...], ...]
+    disks: Tuple[Tuple[Point, float], ...]
+
+    def fill(self, draw, color):
+        """Fill one opaque layer or mask with a Pillow-compatible drawing API."""
+        for shape in self.bridges:
+            draw.polygon(shape, fill=color)
+        for (x, y), r in self.disks:
+            draw.ellipse((x-r, y-r, x+r, y+r), fill=color)
+
+
+def sleeve(chain, radii, *, expand=0.0, fullness=(0.0, 0.0)):
+    """Union of tapered spans, including at a full fold. Never stroke each part.
+
+    Supply a Limb or one arm/leg from recline(), and three endpoint radii.
+    Optional fullness adds volume a third of the way along each bone.
+    Fill an expanded copy first for a continuous exterior outline.
+    """
+    if isinstance(chain, dict):
+        points = chain["root"], chain["joint"], chain["tip"]
+    else:
+        points = chain.root, chain.joint, chain.tip
+    start, middle, end = radii
+    upper, lower = fullness
+    if not (min(start, middle, end) > 0 and min(upper, lower, expand) >= 0 and
+            all(map(isfinite, (start, middle, end, upper, lower, expand)))):
+        raise ValueError("invalid sleeve dimensions")
+
+    # Dilation distributes over the union. Adding the same width to every
+    # radius preserves the tangent directions, even where the spans overlap.
+    disks = [(points[0], start + expand)]
+    for b, radius, extra in zip(points[1:], (middle, end), (upper, lower)):
+        a, r = disks[-1]
+        radius += expand
+        if extra:
+            disks.append((_mix(a, b, 1/3), (2*r + radius)/3 + extra))
+        disks.append((b, radius))
+    bridges = []
+    for (a, r0), (b, r1) in zip(disks, disks[1:]):
+        shape = taper(a, b, r0, r1)
+        if shape:  # One disk may already contain its neighbor.
+            bridges.append(shape)
+    return Sleeve(tuple(bridges), tuple(disks))
+
+
 def limited_angle(parent, desired, limit):
     """Restrict a wrist, neck or other child to ±limit around its parent."""
     if not all(map(isfinite, (parent, desired, limit))) or not 0 <= limit <= pi:

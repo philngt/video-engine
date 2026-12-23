@@ -7,8 +7,8 @@ export function viewer(count = 24) {
   return JSON.stringify({
     verdict: 'pass', observation: 'Vật màu xanh di chuyển qua bên trái.', staging: 'action', characterForm: 'solid',
     castMatch: 'not-applicable',
-    characterChecks: [{ frame: 1, visible: 'Vai nối tay áo, bàn tay nắm quai.',
-      anatomy: 'ok', support: 'not-visible', contact: 'ok', continuity: 'ok' }],
+    characterChecks: [{ frame: 1, visible: 'Người mặt dài, vai xuôi, mắt nhìn xuống. Vai nối tay áo, bàn tay nắm quai.',
+      identityCount: 1, identity: 'ok', face: 'ok', anatomy: 'ok', support: 'not-visible', contact: 'ok', continuity: 'ok' }],
     evidence: [
       { frame: 1, visible: 'Cốc ở bên phải.' },
       { frame: Math.ceil(count / 2), visible: 'Tay nắm quai cốc.' },
