@@ -203,3 +203,27 @@ test('extra pages use real presentation times on variable-rate portrait video', 
     assert.ok(n % 5 < 2 && Math.abs(n / 6 - time) < 0.001);
   }
 });
+
+test('cast sheets use spare tile area for detail without changing frame numbers or the square budget', options, async t => {
+  function tileSize(sheet, columns) {
+    const probe = spawnSync('ffprobe', ['-v', 'error', '-show_entries', 'stream=width,height',
+      '-of', 'json', '-i', 'pipe:0'], { input: sheet });
+    assert.equal(probe.status, 0, probe.stderr.toString());
+    const [grid] = JSON.parse(probe.stdout).streams;
+    const rows = 24 / columns;
+    return [(grid.width - 3 * (columns - 1)) / columns, (grid.height - 3 * (rows - 1)) / rows];
+  }
+  for (const shape of ['640x360', '360x640', '512x512']) {
+    const movie = await clip(t, 'testsrc2=s=' + shape + ':r=12:d=2');
+    const normal = await analyzeVideo(movie, undefined, { draft: true });
+    const preview = await analyzeVideo(movie, undefined, { draft: true, cast: true });
+    assert.deepEqual(preview.metrics.times, normal.metrics.times);
+    const { columns } = preview.metrics;
+    assert.equal(Math.max(...tileSize(normal.sheet, columns)), 380);
+    const [w, h] = tileSize(preview.sheet, columns);
+    assert.equal(Math.max(w, h), shape === '512x512' ? 380 : 506);
+    assert.ok(w * h <= 380 ** 2);
+    const focus = await preview.focus([.5]);
+    assert.deepEqual(tileSize(focus.sheet, columns), [w, h]);
+  }
+});

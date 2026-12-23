@@ -1,6 +1,6 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "video-engine",
-  "version": "1.15.0",
+  "version": "1.16.0",
   "description": "Turn a brief or repository into an animated film. The agent develops the story, chooses a renderer, writes project-specific code and reviews the animation."
 }

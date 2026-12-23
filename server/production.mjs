@@ -83,7 +83,7 @@ async function inspect(job, phase, quality, still, approved, model, recheck) {
       throw failure('VIDEO_SCRIPT');
     }) : null;
   const hints = await readTimes(jobDir, cast);
-  const analysis = await analyzeVideo(clip, signal, { ...quality, draft, allowStill: still, hints, recheck });
+  const analysis = await analyzeVideo(clip, signal, { ...quality, draft, cast, allowStill: still, hints, recheck });
   if (cast && (analysis.metrics.duration < 2 || analysis.metrics.duration > 30)) {
     analysis.issues.push('Xuất riêng cast.mp4 dài từ 2 đến 30 giây để kiểm tra các tư thế.');
   }
@@ -130,7 +130,7 @@ async function review(agent, job, model, phase, still, check, budget, stage, sav
       answer => parseReview(answer, metrics, still, format, cast), 'VIDEO_REVIEW');
     if (visual.verdict !== 'pass') return visual;
     const comparison = {
-      request: job.text, lines, visual, profile: videoProfile(job.text, job.profile, direction).visual,
+      phase, request: job.text, lines, visual, profile: videoProfile(job.text, job.profile, direction).visual,
       times: reviewTimes(metrics), duration: metrics.duration, layoutWindow: metrics.layoutWindow,
       cast: direction?.cast,
       focusTimes: metrics.focusTimes, format, brief: direction?.brief,

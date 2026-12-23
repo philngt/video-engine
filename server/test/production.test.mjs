@@ -7,10 +7,11 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { viewer, alignment } from '../fixtures/replies.mjs';
 import { produceVideo, ReplanRequired } from '../production.mjs';
-import { parseAlignment, parseReview } from '../review.mjs';
+import { parseAlignment, parseReview, poseRechecks } from '../review.mjs';
 import { qualityFromEnv } from '../profile.mjs';
 
 const pass = viewer();
+const castPass = castFrames => JSON.stringify({ ...JSON.parse(alignment), castFrames });
 const metrics = { times: Array.from({ length: 24 }, (_, i) => i), layoutFrames: [] };
 const repair = JSON.stringify({ ...JSON.parse(pass), verdict: 'repair', observation: 'Tay rời khỏi vật trong lúc nhấc.',
   issues: ['0.5s: Căn bàn tay theo quai cốc.'] });
@@ -645,25 +646,29 @@ test('repeated identical rejected output stops before consuming a long repair bu
   assert.match(await readFile(join(job.jobDir, 'qa-draft-2.json'), 'utf8'), /vẫn giống/);
 });
 
-test('a solid figure cannot pass with broken anatomy, support, contact or continuity', () => {
+test('a solid figure cannot pass with defects in identity, expression, anatomy, support, contact or continuity', () => {
   const base = JSON.parse(pass);
   const review = (patch, pages = metrics, cast = 'none') =>
     parseReview(JSON.stringify({ ...base, ...patch }), pages, false, 'narrative', cast);
   const row = base.characterChecks[0];
   const pages = { ...metrics, extraTimes: [[1.2, 3.2], [13.7, 21.9]] };
-  for (const aspect of ['anatomy', 'support', 'contact', 'continuity']) {
+  for (const aspect of ['identity', 'face', 'anatomy', 'support', 'contact', 'continuity']) {
     const bad = { ...row, frame: 27, [aspect]: 'defect', visible: 'Hông lơ lửng.' };
     const result = review({ characterChecks: [bad] }, pages);
     assert.equal(result.verdict, 'repair');
     assert.match(result.issues[0], /13\.7s .*Hông lơ lửng/);
+    assert.deepEqual(poseRechecks(result, pages), [13.7]);
     const uncertain = review({ characterChecks: [{ ...bad, [aspect]: 'unclear' }] }, pages);
     assert.equal(uncertain.verdict, 'inspect');
     assert.deepEqual(uncertain.inspectTimes, [13.7]);
+    assert.deepEqual(poseRechecks(uncertain, pages), [13.7]);
   }
   assert.throws(() => review({}, pages), { code: 'VIDEO_REVIEW' });
   const characterChecks = [25, 28].map(frame => ({ ...row, frame }));
   assert.equal(review({ characterChecks }, pages).verdict, 'pass');
   for (const invalid of [undefined, null, [], [row, row], [{ ...row, frame: 0 }], [{ ...row, frame: 25 }],
+    [{ ...row, identityCount: 9 }], [{ ...row, identityCount: .5 }],
+    [{ ...row, identity: undefined }], [{ ...row, face: 'fine' }],
     [{ ...row, contact: 'nice' }], [{ ...row, script: 'data' }], [{ ...row, visible: '' }],
     [{ ...row, anatomy: 'not-visible' }]]) {
     assert.throws(() => review({ characterChecks: invalid }), { code: 'VIDEO_REVIEW' });
@@ -675,8 +680,57 @@ test('a solid figure cannot pass with broken anatomy, support, contact or contin
   assert.equal(review({ characterChecks: [row, { ...row, frame: 24 }] }, metrics, 'preview').verdict, 'repair');
   assert.equal(parseReview(pass, metrics, true, 'other', 'preview').verdict, 'pass');
   assert.equal(review({ characterForm: 'unclear' }).verdict, 'repair');
+  assert.equal(review({ castMatch: 'match', characterChecks: [{ ...row, identityCount: 0 }] },
+    metrics, 'compare').verdict, 'repair');
   for (const castMatch of ['mismatch', 'unclear', 'not-applicable']) {
     assert.equal(review({ castMatch }, metrics, 'compare').verdict, 'repair');
+  }
+});
+
+test('identity can be established by silhouette, even for a faceless still or an animal', async () => {
+  const schema = JSON.parse(await readFile(new URL('../review.schema.json', import.meta.url)));
+  const row = schema.properties.characterChecks.items;
+  for (const field of ['identity', 'face']) {
+    assert.ok(row.required.includes(field));
+    assert.deepEqual(row.properties[field], row.properties.anatomy);
+  }
+  const base = JSON.parse(pass);
+  const check = (characterForm, identity, face) => parseReview(JSON.stringify({ ...base, characterForm,
+    characterChecks: [{ ...base.characterChecks[0], visible: 'Dáng gầy, lưng cao, bước dài.', identity, face }],
+  }), metrics, true, 'other', 'preview');
+  for (const form of ['solid', 'no-human']) {
+    assert.equal(check(form, 'ok', 'not-visible').verdict, 'pass');
+    assert.equal(check(form, 'not-visible', 'ok').verdict, 'repair');
+    assert.match(check(form, 'defect', 'ok').issues[0], /tỷ lệ riêng/);
+    assert.match(check(form, 'ok', 'defect').issues[0], /mí mắt/);
+  }
+});
+
+test('cast alignment cites an identified tile for every role and accepts a shared shot', async () => {
+  const schema = JSON.parse(await readFile(new URL('../alignment.schema.json', import.meta.url)));
+  assert.ok(schema.required.includes('castFrames'));
+  assert.equal(schema.properties.castFrames.maxItems, 8);
+  const base = JSON.parse(pass);
+  const row = base.characterChecks[0];
+  const visual = parseReview(JSON.stringify({ ...base, characterChecks: [
+    { ...row, frame: 1, identityCount: 2, visible: 'Người cao vai ngang cạnh người thấp lưng cong.' },
+    { ...row, frame: 12, identityCount: 0, identity: 'not-visible', face: 'not-visible', visible: 'Bàn tay chạm cốc.' },
+    { ...row, frame: 24, visible: 'Người thấp lưng cong cầm cốc lên.' },
+  ] }), metrics, false, 'narrative', 'preview');
+  const comparison = { phase: 'cast', cast: ['Người cao', 'Người thấp'], visual, request: 'Hai người trao cốc.' };
+  const verify = frames => parseAlignment(castPass(frames), comparison);
+  for (const frames of [[1, 24], [1, 1]]) assert.equal(verify(frames).verdict, 'pass');
+  for (const frames of [undefined, [], [1], [1, 24, 1], [24, 24], [1, 12], [1, 13], [1, 25]]) {
+    assert.equal(verify(frames).verdict, 'repair');
+  }
+  for (const frames of [null, '1', [0, 1], [1, 1.2], [1, '24'], Array(9).fill(1)]) {
+    assert.throws(() => verify(frames), { code: 'VIDEO_REVIEW' });
+  }
+  for (const phase of ['draft', 'final']) {
+    const movie = { ...comparison, phase };
+    assert.equal(parseAlignment(alignment, movie).verdict, 'pass');
+    assert.equal(parseAlignment(castPass([]), movie).verdict, 'pass');
+    assert.throws(() => parseAlignment(castPass([1, 1]), movie), { code: 'VIDEO_REVIEW' });
   }
 });
 
@@ -770,8 +824,9 @@ test('approve a reusable cast before drafting and compare the original approved 
     }
     if (mode === 'alignment') {
       assert.deepEqual(call.comparison.cast, job.direction.cast);
+      assert.equal(call.comparison.phase, phase);
       assert.equal(call.comparison.lines, null);
-      return alignment;
+      return phase === 'cast' ? castPass([1]) : alignment;
     }
     assert.equal(call.direction, undefined);
     if (phase === 'cast') {
@@ -815,7 +870,7 @@ test('a missing cast source, model drift or a visually replaced character blocks
         }
         return output(call.phase, sample);
       }
-      if (call.mode === 'alignment') return alignment;
+      if (call.mode === 'alignment') return call.phase === 'cast' ? castPass([1]) : alignment;
       return poseReply(call, problem === 'mismatch' && call.phase === 'final' ? { castMatch: 'mismatch' } : {});
     } }), error => {
       assert.ok(error instanceof ReplanRequired);

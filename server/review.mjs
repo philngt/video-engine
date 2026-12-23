@@ -22,8 +22,9 @@ function parse(answer, duration, alignment = false) {
   const hasResearch = Object.hasOwn(result, 'needsResearch');
   requireReview(!hasResearch || (alignment && typeof result.needsResearch === 'boolean' &&
     (!result.needsResearch || verdict === 'repair')));
+  const hasCastFrames = alignment && Object.hasOwn(result, 'castFrames');
   requireReview(Object.keys(result).length === (alignment ? 6 : 8) +
-    Number(Object.hasOwn(result, 'inspectTimes')) + Number(hasResearch));
+    Number(Object.hasOwn(result, 'inspectTimes')) + Number(hasResearch) + Number(hasCastFrames));
   if (alignment && !hasResearch) result.needsResearch = false;
   return result;
 }
@@ -40,6 +41,8 @@ const composition = new Set(['atmosphere', 'abstract', 'typography']);
 export const reviewTimes = metrics => metrics.times.concat(...(metrics.extraTimes ?? []));
 
 const poseFix = {
+  identity: 'Phân biệt từng vai bằng dáng và tỷ lệ riêng. Giữ các nét đó khi đổi góc.',
+  face: 'Căn hướng nhìn, mí mắt và khóe miệng theo góc đầu và phản ứng.',
   anatomy: 'Nối liền đường bao, giữ chiều dài chi, xem lại góc cổ và cổ tay.',
   support: 'Căn từng điểm tựa theo mặt đỡ khi chuyển trọng lượng.',
   contact: 'Căn điểm cầm, điểm chạm và thứ tự che khuất.',
@@ -55,9 +58,10 @@ function checkPoses(result, times) {
     ['match', 'mismatch', 'unclear', 'not-applicable'].includes(result.castMatch));
   const frames = new Set(), problems = [], uncertain = new Set();
   for (const row of rows) {
-    const { frame, visible } = row ?? {};
+    const { frame, visible, identityCount } = row ?? {};
     requireReview(Number.isInteger(frame) && frame >= 1 && frame <= times.length &&
-      !frames.has(frame) && note(visible, 300) && Object.keys(row).length === 6 &&
+      !frames.has(frame) && note(visible, 300) && Object.keys(row).length === aspects.length + 3 &&
+      Number.isInteger(identityCount) && identityCount >= 0 && identityCount <= 8 &&
       aspects.every(k => ['ok', 'defect', 'unclear', 'not-visible'].includes(row[k])) &&
       aspects.some(k => row[k] !== 'not-visible'));
     frames.add(frame);
@@ -118,6 +122,9 @@ export function parseReview(answer, metrics, still = false, format = 'other', ca
   if (checked.verdict !== 'pass') return checked;
   if (cast !== 'none' && !result.characterChecks.length) {
     return repair(result, 'Chưa thấy nhân vật để kiểm tra. Thể hiện rõ tạo hình và tư thế cần diễn.');
+  }
+  if (cast !== 'none' && !result.characterChecks.some(row => row.identity === 'ok' && row.identityCount)) {
+    return repair(result, 'Chưa thấy dấu hiệu nhận diện. Cho thấy rõ hình dáng riêng của từng vai.');
   }
   const last = metrics.times.at(-1);
   const band = t => last ? Math.min(2, Math.floor(t * 3 / last)) : 0;
@@ -181,6 +188,25 @@ export function parseAlignment(answer, comparison) {
   const states = ['supported', 'missing', 'contradicted', 'unclear'];
   requireReview(states.includes(result.action) && states.includes(result.outcome) &&
     ['match', 'mismatch', 'requested-stick'].includes(result.style));
+  // Only the comparison reader sees the intended roles. One shared frame
+  // may identify several actors. A generic action tile cannot prove identity.
+  const { castFrames = [] } = result;
+  const preview = comparison.phase === 'cast' && result.verdict === 'pass';
+  requireReview(Array.isArray(castFrames) && castFrames.length <= 8 &&
+    (preview || !castFrames.length) && castFrames.every(n => Number.isSafeInteger(n) && n > 0));
+  if (preview) {
+    const available = new Map(comparison.visual.characterChecks
+      .filter(row => row.identity === 'ok').map(row => [row.frame, row.identityCount]));
+    for (const frame of castFrames) {
+      if (!available.get(frame)) {
+        return repair(result, 'Ô ' + frame + ' chưa cho thấy đủ vai phân biệt được. Dàn lại để từng vai hiện rõ.');
+      }
+      available.set(frame, available.get(frame) - 1);
+    }
+    if (!castFrames.length || castFrames.length !== comparison.cast.length) {
+      return repair(result, 'Thiếu bằng chứng nhận diện từng vai. Dựng rõ dáng riêng của mỗi vai ở mốc dễ quan sát.');
+    }
+  }
   if (result.verdict === 'pass' && (result.action !== 'supported' || result.outcome !== 'supported')) {
     return repair(result, 'Đối chiếu lại diễn biến hoặc bố cục và kết quả theo đề bài. ' + result.observation.slice(0, 275));
   }

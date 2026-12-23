@@ -14,12 +14,15 @@
         "properties": {
           "frame": { "type": "integer" },
           "visible": { "type": "string" },
+          "identityCount": { "type": "integer", "minimum": 0, "maximum": 8 },
+          "identity": { "type": "string", "enum": ["ok", "defect", "unclear", "not-visible"] },
+          "face": { "type": "string", "enum": ["ok", "defect", "unclear", "not-visible"] },
           "anatomy": { "type": "string", "enum": ["ok", "defect", "unclear", "not-visible"] },
           "support": { "type": "string", "enum": ["ok", "defect", "unclear", "not-visible"] },
           "contact": { "type": "string", "enum": ["ok", "defect", "unclear", "not-visible"] },
           "continuity": { "type": "string", "enum": ["ok", "defect", "unclear", "not-visible"] }
         },
-        "required": ["frame", "visible", "anatomy", "support", "contact", "continuity"],
+        "required": ["frame", "visible", "identityCount", "identity", "face", "anatomy", "support", "contact", "continuity"],
         "additionalProperties": false
       }
     },

@@ -34,6 +34,7 @@ async function instructions(mode, profile, hasImage, three, resume, phase) {
   return [
     'Áp dụng ngay make-video/references/contracts/' + contract + '.md ở dưới. Chỉ dùng phần mềm đã cài, không tải phụ thuộc.',
     await readFile(join(skill, 'references/contracts', contract + '.md'), 'utf8'),
+    cast ? await readFile(join(skill, 'references/contracts', 'character-design.md'), 'utf8') : '',
     three ? 'Có Three.js ngoại tuyến trên CPU. Tự quyết định khi nào dùng 3D. Nếu dùng bộ này, đọc three/README.md và dùng ./three/render.mjs.'
       : 'Chưa có bộ Three.js cục bộ của bot. Kiểm tra công cụ đang có trước khi chọn cách dựng.',
     'Chọn công cụ hình ảnh theo cảnh, có thể phối hợp Python, Node, Blender và FFmpeg nếu có. Thử một khung trước khi dựng dài.',

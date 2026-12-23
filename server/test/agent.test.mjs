@@ -263,7 +263,12 @@ test('cast production is silent, uses the local helper, and blind review receive
   const cast = await readTrace();
   assert.match(cast.input, /Lượt cast\. Xuất cast\.mp4/);
   assert.doesNotMatch(cast.input, /Bắt buộc có lời|Lượt draft\. Xuất/);
+  assert.match(cast.input, /Tạo hình riêng cho từng vai/);
+  assert.match(cast.input, /character_face\.py/);
+  assert.match(cast.input, /sleeve/);
   await readFile(join(options.jobDir, 'make-video/scripts/character_rig.py'));
+  await readFile(join(options.jobDir, 'make-video/scripts/character_face.py'));
+  await readFile(join(options.jobDir, 'make-video/references/character-face.md'));
   await runAgent({ ...options, mode: 'review', phase: 'draft', metrics: { times: [1], extraTimes: [[2],[3]] },
     sheet: Buffer.from('main'), extraSheets: [Buffer.from('second'), Buffer.from('third')],
     castSheet: Buffer.from('ref') });

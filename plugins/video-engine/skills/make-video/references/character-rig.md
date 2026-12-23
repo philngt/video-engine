@@ -11,7 +11,7 @@ import json
 import sys
 from math import pi, sin
 sys.path.insert(0, "make-video/scripts")
-from character_rig import Anchor, blend_angle, grounded, limb, recline, taper
+from character_rig import Anchor, blend_angle, grounded, limb, recline, sleeve
 
 def sample(second):
     t = max(0, min(1, (second-1)/2, (7-second)/2))
@@ -54,23 +54,22 @@ Gắn mặt, tóc và cổ vào hệ của đầu. Đặt góc đầu theo thân
 
 ## Vẽ khối liên tục
 
-Ví dụ với `draw` theo giao diện Pillow. Vẽ chi xa, thân và chi gần theo thứ tự che khuất. Dùng một lớp cho cả hai đoạn cùng màu để tránh đường viền cắt qua khuỷu. Bổ sung tay áo, bàn tay, ngón cái và giày theo tạo hình.
+Dùng `sleeve` với kết quả của `limb` hoặc một tay, chân trong `recline`. Chọn ba bán kính tại vai, khuỷu, cổ tay hoặc hông, gối, mắt cá. Để tay áo có độ phồng riêng, thêm `fullness` cho bắp tay và cẳng tay. Mỗi số là phần bán kính tăng thêm tại một phần ba chiều dài đoạn tương ứng, tính từ đầu gần thân.
+
+Với `draw` theo giao diện Pillow, tô toàn bộ khối viền trước, sau đó phủ màu vải lên cả hai đoạn cùng lúc. Viền chỉ còn ở ngoài dù khuỷu gập sát. Dùng cùng `fullness` cho hai lượt tô.
 
 ```python
-def fill_limb(draw, chain, radii, color):
-    points = [chain.root, chain.joint, chain.tip]
-    for a, b, r0, r1 in zip(points, points[1:], radii, radii[1:]):
-        shape = taper(a, b, r0, r1)
-        if shape:
-            draw.polygon(shape, fill=color)
-    for (x, y), r in zip(points, radii):
-        draw.ellipse((x-r, y-r, x+r, y+r), fill=color)
+def fill_limb(draw, chain, radii, color, fullness=(0, 0)):
+    sleeve(chain, radii, expand=1, fullness=fullness).fill(draw, "#241c1a")
+    sleeve(chain, radii, fullness=fullness).fill(draw, color)
 
 body, leg, arm = pose(0.5)
 fill_limb(draw, leg, (11, 9, 7), "#203750")
 # Vẽ thân theo body(hip), body(shoulder), body(head).
-fill_limb(draw, arm, (8, 6, 4), "#edac77")
+fill_limb(draw, arm, (8, 6, 4), "#9a5938", fullness=(1, 1.5))
 ```
+
+Khi dùng công cụ khác, hợp các đa giác `bridges` và các đĩa `disks` (tâm, bán kính) thành một mặt nạ mỗi lượt. Áp độ trong suốt lên cả mặt nạ để chỗ chồng nhau không bị đậm. Có thể gộp vai áo với thân cùng màu trước khi tô viền. Cắt bóng và nếp vải theo mặt nạ trong, thêm nếp ngắn ở phía khuỷu gập, tránh khoanh tròn khớp. Vẽ tay xa, thân và tay gần theo thứ tự che khuất. Kiểm tra điểm tì với cả độ dày viền `expand` và độ phồng vải.
 
 ## Khi cầm vật
 

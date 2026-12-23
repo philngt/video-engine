@@ -6,6 +6,8 @@
 2. **Tìm lỗi có bằng chứng.** Đánh dấu mốc có tư thế bất thường, đổi nhận diện, vật nhảy vị trí, điểm chạm khuất hoặc [dấu hiệu trình chiếu](anti-slideshow.md). Nếu chữ chiếm chỗ của hành động, nêu chi tiết người xem sẽ mất khi bỏ chữ.
 3. **Nêu giới hạn.** Bảng ảnh thưa có thể bỏ sót một lần chạm nhanh. Đừng suy diễn chuyển động giữa hai mẫu, âm thanh hoặc đồng bộ. Người dựng xem lại đoạn ở tốc độ phát và trích thêm ảnh hai bên mốc nghi ngờ khi có thể.
 
+**Kiểm tra nhận diện.** Với từng vai, chỉ ra khung thấy rõ nét riêng. Thử phân biệt hai người mặc cùng màu áo và theo dõi một người qua lần đổi góc. Ở cận cảnh, đối chiếu hướng nhìn, mí mắt, bên có dấu riêng và phản ứng. Nếu che mặt có chủ đích, kiểm tra dáng và phần còn thấy.
+
 **Kiểm tra tạo hình.** Tìm cảnh thấy rõ tay chân ở dáng nghỉ và khi thao tác. So chiều dài các đoạn tay ở cùng góc máy. Xem bàn tay bám vật và vật chạm đúng chỗ ở các khung trước, trong và sau tiếp xúc. Trả lại bản lộ khung xương hoặc còn người que ngoài yêu cầu trực tiếp. Không áp tiêu chí cơ thể người cho đồ vật, biểu tượng hay phần ngoài khung hình.
 
 **Thử nhanh khi tắt tiếng.** Với cảnh chuyển giao, thu nhỏ các khung trước, trong và sau hành động. Chỉ nhìn dáng người và đường nét đạo cụ, có phân biệt được bên làm và bên nhận không? Ghi mốc còn nhập nhằng. Sau lượt xem đầu, người dựng đối chiếu vai trò vừa nhận ra với nguồn và lời kể. Nếu hình gợi sai người nhận kết quả, sửa tư thế, điểm nhìn hoặc khoảnh khắc chuyển giao rồi xem lại.

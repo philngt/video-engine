@@ -165,7 +165,7 @@ function nearestFrame(timeline, time) {
   return lo > 0 && time - timeline[lo - 1] <= timeline[lo] - time ? lo - 1 : lo;
 }
 
-async function decode(path, signal, hints) {
+async function decode(path, signal, hints, cast) {
   // Use actual presentation times for the sheet, including reordered B frames.
   const [info] = await inspect(path, 'ffprobe', [
     '-select_streams', 'V:0', '-show_entries',
@@ -205,7 +205,14 @@ async function decode(path, signal, hints) {
     width, height, frames, fps: round(fps), duration: round(duration), ...motion,
   };
   const pages = coverage(timeline, duration);
-  return (source, focus, pins) => contactSheet(source, signal, video.index, timeline, details, valid, eventTimes, pages, focus, pins);
+  // A wide or tall preview can show finer eye and finger details within
+  // the same pixel budget as a 380 × 380 square tile. Scale only the
+  // JPEG output, independently of timestamp selection and frame numbering.
+  const long = Math.max(width, height);
+  const ratio = long / Math.min(width, height);
+  const size = cast && long > 380 ? Math.min(long, 512, 2 * Math.floor(190 * Math.sqrt(ratio))) : 380;
+  return (source, focus, pins) => contactSheet(source, signal, video.index, timeline, details,
+    valid, eventTimes, pages, size, focus, pins);
 }
 
 // The overview spends many of its tiles on cuts and surrounding frames.
@@ -223,14 +230,14 @@ function coverage(timeline, duration) {
 
 // Split a single decode into up to four bounded JPEG pipes. Separate
 // streams preserve page order without guessing boundaries inside a JPEG.
-async function renderSheets(path, signal, stream, columns, groups) {
+async function renderSheets(path, signal, stream, columns, groups, size) {
   const split = groups.map((_, i) => '[in' + i + ']').join('');
   const filters = [`[0:${stream}]split=${groups.length}${split}`];
   const outputs = [];
   for (const [i, indices] of groups.entries()) {
     const select = indices.map(n => 'eq(n,' + n + ')').join('+');
     const rows = Math.ceil(indices.length / columns);
-    filters.push(`[in${i}]select='${select}',scale=380:380:force_original_aspect_ratio=decrease:force_divisible_by=2,` +
+    filters.push(`[in${i}]select='${select}',scale=${size}:${size}:force_original_aspect_ratio=decrease:force_divisible_by=2,` +
       `tile=${columns}x${rows}:nb_frames=${indices.length}:padding=3:color=0x546474[out${i}]`);
     outputs.push('-map', '[out' + i + ']', '-threads', '1', '-c:v', 'mjpeg', '-q:v', '3',
       '-frames:v', '1', '-fps_mode', 'passthrough', '-f', 'image2pipe', 'pipe:' + (i ? 2 + i : 1));
@@ -246,7 +253,7 @@ async function renderSheets(path, signal, stream, columns, groups) {
 
 // Keep the beginning, middle and end regardless of any timestamp hints.
 // Each follow-up goes back to the verified bytes, never the renderer’s file.
-async function contactSheet(path, signal, stream, timeline, motion, hints, events, pages, focus = [], pins = []) {
+async function contactSheet(path, signal, stream, timeline, motion, hints, events, pages, size, focus = [], pins = []) {
   const { frames, width, height } = motion;
   const count = Math.min(frames, tilesPerSheet);
   const columns = Math.min(count, width >= height ? 4 : 6);
@@ -298,7 +305,7 @@ async function contactSheet(path, signal, stream, timeline, motion, hints, event
     add(next);
   }
   const indices = [...picked].sort((a, b) => a - b);
-  const [sheet, ...extraSheets] = await renderSheets(path, signal, stream, columns, [indices, ...pages]);
+  const [sheet, ...extraSheets] = await renderSheets(path, signal, stream, columns, [indices, ...pages], size);
   const times = indices.map(i => round(timeline[i]));
   const extraTimes = pages.map(page => page.map(i => round(timeline[i])));
   const focusFrames = focused.map(i => indices.indexOf(i) + 1);
@@ -324,12 +331,12 @@ async function withSnapshot(clip, signal, read) {
 }
 
 export async function analyzeVideo(clip, signal, {
-  draft = false, minShortSide = 720, minFps = 24, allowStill = false, hints = [], recheck = [],
+  draft = false, cast = false, minShortSide = 720, minFps = 24, allowStill = false, hints = [], recheck = [],
 } = {}) {
   signal?.throwIfAborted();
   check(clip instanceof Blob && clip.size > 0 && clip.size <= 50_000_000);
   return withSnapshot(clip, signal, async path => {
-    const extract = await decode(path, signal, hints);
+    const extract = await decode(path, signal, hints, cast);
     // Mark repaired poses as such even when the reader never requests a second sheet.
     const { sheet, extraSheets, metrics } = await extract(path, recheck, recheck);
     const focus = times => withSnapshot(clip, signal, source => extract(source, times, recheck));
