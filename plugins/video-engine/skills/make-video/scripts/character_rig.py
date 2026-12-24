@@ -102,6 +102,39 @@ def limb(root, target, upper, lower, *, bend, previous=None):
     return Limb(root, joint, tip, abs(reach - distance))
 
 
+def arm_pose(shoulder, wrist, upper, lower, *, pole, previous=None, max_flex=5*pi/6):
+    """Solve to the wrist, keeping the elbow toward a scene-space guide.
+
+    Place pole below and outside the torso for a relaxed grip. Supply the
+    preceding pose to keep the elbow on the same branch through a gesture.
+    Flexion is zero at full extension. A positive miss means the target
+    needs restaging even if the two bones could mathematically fold closer.
+    """
+    x, y = wrist[0] - shoulder[0], wrist[1] - shoulder[1]
+    px, py = pole[0] - shoulder[0], pole[1] - shoulder[1]
+    reach, guide = hypot(x, y), hypot(px, py)
+    if not (upper > 0 and lower > 0 and 0 <= max_flex <= pi and guide > 0 and
+            isfinite(upper + lower + reach + guide)):
+        raise ValueError("invalid arm dimensions, elbow guide or flexion")
+
+    # Cosine rule in half-angle form keeps precision near full flexion.
+    minimum = hypot(upper-lower, 2*sqrt(upper)*sqrt(lower)*cos(max_flex/2))
+    target = wrist
+    if reach < minimum:
+        if not reach:
+            # No target heading. Keep the previous one if available.
+            if previous is not None:
+                x = previous.tip[0] - previous.root[0]
+                y = previous.tip[1] - previous.root[1]
+            if not hypot(x, y):
+                x, y = py, -px
+        scale = minimum / hypot(x, y)
+        target = _offset(shoulder, x*scale, y*scale)
+    bend = 1 if x*py - y*px >= 0 else -1
+    result = limb(shoulder, target, upper, lower, bend=bend, previous=previous)
+    return result._replace(miss=minimum-reach) if reach < minimum else result
+
+
 def taper(a, b, r0, r1):
     """Polygon between two disks. Fill this and both disks as one layer."""
     dx, dy = b[0] - a[0], b[1] - a[1]
@@ -165,6 +198,109 @@ def sleeve(chain, radii, *, expand=0.0, fullness=(0.0, 0.0)):
         if shape:  # One disk may already contain its neighbor.
             bridges.append(shape)
     return Sleeve(tuple(bridges), tuple(disks))
+
+
+class TailoredSleeve(NamedTuple):
+    upper: Tuple[Point, ...]
+    forearm: Tuple[Point, ...]
+    cuff: Tuple[Point, ...]
+    crease: Tuple[Point, ...]
+    edge: Tuple[Point, Point]
+
+    def fill(self, draw, color, *, trim=None, ink=None, width=1):
+        """Paint one opaque silhouette with optional cuff trim and fold ink."""
+        if ink is not None:
+            for shape in (self.upper, self.forearm):
+                draw.line(shape + shape[:1], fill=ink, width=2*width, joint="curve")
+        draw.polygon(self.upper, fill=color)
+        draw.polygon(self.forearm, fill=color)
+        if ink is not None and self.crease:
+            draw.line(self.crease, fill=ink, width=width, joint="curve")
+        if self.cuff and trim is not None:
+            draw.polygon(self.cuff, fill=trim)
+        if ink is not None:
+            if self.cuff:
+                draw.line(self.cuff + self.cuff[:1], fill=ink, width=width)
+            else:
+                draw.line(self.edge, fill=ink, width=width)
+
+
+def tailored_sleeve(chain, radii, *, cuff=.18, inset=.08):
+    """Generate overlapping cloth panels, front forearm and a flat wrist hem.
+
+    Give shoulder, elbow and hem radii. Both cuff length and bare wrist
+    inset are fractions of forearm length. Extend the skin under the hem.
+    For a vector renderer, fill the panels back to front and stroke their
+    union plus the open crease and cuff. Avoid outlining the elbow cap.
+    """
+    if isinstance(chain, dict):
+        a, b, c = chain["root"], chain["joint"], chain["tip"]
+    else:
+        a, b, c = chain.root, chain.joint, chain.tip
+    start, middle, end = radii
+    ux, uy = b[0]-a[0], b[1]-a[1]
+    vx, vy = c[0]-b[0], c[1]-b[1]
+    upper, lower = hypot(ux, uy), hypot(vx, vy)
+    if not (all(isfinite(n) and n > 0 for n in (upper, lower, start, middle, end))
+            and 0 <= inset and 0 <= cuff and inset + cuff < 1):
+        raise ValueError("invalid arm or sleeve dimensions")
+    back = Anchor((0, 0), a, atan2(uy, ux))
+    front = Anchor((0, 0), b, atan2(vy, vx))
+    hem = lower * (1-inset)
+    seam = 1 - cuff / (1-inset)
+
+    def radius(r0, r1, t):
+        # Smooth widths join both semicircles tangentially. Peak fullness
+        # lies toward the shoulder or proximal forearm, never at the wrist.
+        return r0 + (r1-r0)*t*t*(3-2*t) + 2*r0*t*t*(1-t)**3
+
+    def cap(frame, x, r, side):
+        return tuple(frame((x + side*r*sin(pi*i/16), side*r*cos(pi*i/16)))
+                     for i in range(1, 16))
+
+    def upper_edge(t, side):
+        return back((t*upper, side*radius(start, middle, t)))
+
+    def lower_edge(t, side):
+        return front((t*hem, side*radius(middle, end, t)))
+
+    steps = tuple(i/16 for i in range(17))
+    arm = (tuple(upper_edge(t, 1) for t in steps) + cap(back, upper, middle, 1) +
+           tuple(upper_edge(t, -1) for t in reversed(steps)) + cap(back, 0, start, -1))
+    # Share boundary samples with the trim so it cannot cut through the ink.
+    stations = sorted({*steps, seam})
+    sleeve_side = tuple(lower_edge(t, 1) for t in stations)
+    underside = tuple(lower_edge(t, -1) for t in reversed(stations))
+    forearm = sleeve_side + underside + cap(front, 0, middle, -1)
+    edge = lower_edge(1, 1), lower_edge(1, -1)
+    start_band = stations.index(seam)
+    band = sleeve_side[start_band:] + underside[:len(stations)-start_band] if cuff else ()
+
+    # Follow the inside edge only where it covers the upper sleeve. On a
+    # tight fold this separates the two layers without drawing a joint disk.
+    cross = ux*vy - uy*vx
+    flex = atan2(abs(cross), ux*vx + uy*vy)
+    side = 1 if cross > 0 else -1
+    fold = _ease((flex - .25)/1.15)
+    crease = ()
+    if fold and cross:
+        lo, hi = 0, seam
+        for _ in range(16):
+            t = (lo+hi)/2
+            x, y = back.inverse(lower_edge(t, side))
+            u = max(0, min(1, x/upper))
+            if hypot(x-u*upper, y) <= radius(start, middle, u):
+                lo = t
+            else:
+                hi = t
+        if lo:
+            def pleat(t):
+                p = lo*(1-fold*(1-t))
+                depth = 1 - .52*fold*(1-t)**3
+                return lower_edge(p, side*depth)
+
+            crease = tuple(pleat(t) for t in steps)
+    return TailoredSleeve(arm, forearm, band, crease, edge)
 
 
 def limited_angle(parent, desired, limit):

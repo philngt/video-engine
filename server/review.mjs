@@ -23,7 +23,7 @@ function parse(answer, duration, alignment = false) {
   requireReview(!hasResearch || (alignment && typeof result.needsResearch === 'boolean' &&
     (!result.needsResearch || verdict === 'repair')));
   const hasCastFrames = alignment && Object.hasOwn(result, 'castFrames');
-  requireReview(Object.keys(result).length === (alignment ? 6 : 8) +
+  requireReview(Object.keys(result).length === (alignment ? 6 : 9) +
     Number(Object.hasOwn(result, 'inspectTimes')) + Number(hasResearch) + Number(hasCastFrames));
   if (alignment && !hasResearch) result.needsResearch = false;
   return result;
@@ -41,6 +41,7 @@ const composition = new Set(['atmosphere', 'abstract', 'typography']);
 export const reviewTimes = metrics => metrics.times.concat(...(metrics.extraTimes ?? []));
 
 const poseFix = {
+  hands: 'Sửa đường nối cẳng tay với cổ tay, tỷ lệ lòng bàn tay, phía ngón cái và cách các ngón ôm vật.',
   identity: 'Phân biệt từng vai bằng dáng và tỷ lệ riêng. Giữ các nét đó khi đổi góc.',
   face: 'Căn hướng nhìn, mí mắt và khóe miệng theo góc đầu và phản ứng.',
   anatomy: 'Nối liền đường bao, giữ chiều dài chi, xem lại góc cổ và cổ tay.',
@@ -53,8 +54,9 @@ const aspects = Object.keys(poseFix);
 // A filled silhouette says nothing about detached arms or a floating pelvis.
 // A concrete defect takes precedence over both a generic pass and an inspect.
 function checkPoses(result, times) {
-  const { characterChecks: rows, characterForm } = result;
+  const { characterChecks: rows, characterForm, handAction } = result;
   requireReview(Array.isArray(rows) && rows.length <= 12 &&
+    ['grip', 'visible', 'not-visible'].includes(handAction) &&
     ['match', 'mismatch', 'unclear', 'not-applicable'].includes(result.castMatch));
   const frames = new Set(), problems = [], uncertain = new Set();
   for (const row of rows) {
@@ -77,6 +79,11 @@ function checkPoses(result, times) {
   if (uncertain.size) return { ...result, verdict: 'inspect', inspectTimes: [...uncertain].slice(0, 4) };
   if (characterForm === 'unclear') return repair(result, 'Chưa nhìn rõ tạo hình. Làm rõ chủ thể và tư thế trong khung.');
   if (characterForm !== 'no-human') requireReview(rows.some(row => row.anatomy === 'ok'));
+  // A grip must be readable in one pose. Separate sightings of a sound
+  // hand and contact elsewhere cannot establish that the grip works.
+  if (handAction === 'not-visible') requireReview(rows.every(row => row.hands === 'not-visible'));
+  else requireReview(rows.some(row => row.hands === 'ok' &&
+    (handAction !== 'grip' || row.contact === 'ok')));
   return result;
 }
 

@@ -1,6 +1,6 @@
 {
   "name": "video-engine",
-  "version": "1.17.0",
+  "version": "1.18.0",
   "description": "Turn a brief or repository into an animated film. The agent develops the story, chooses a renderer, writes project-specific code and reviews the animation.",
   "author": {
     "name": "philngt"

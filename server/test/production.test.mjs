@@ -646,13 +646,13 @@ test('repeated identical rejected output stops before consuming a long repair bu
   assert.match(await readFile(join(job.jobDir, 'qa-draft-2.json'), 'utf8'), /vẫn giống/);
 });
 
-test('a solid figure cannot pass with defects in identity, expression, anatomy, support, contact or continuity', () => {
+test('a solid figure cannot pass with defects in identity, expression, anatomy, hands, support, contact or continuity', () => {
   const base = JSON.parse(pass);
   const review = (patch, pages = metrics, cast = 'none') =>
     parseReview(JSON.stringify({ ...base, ...patch }), pages, false, 'narrative', cast);
   const row = base.characterChecks[0];
   const pages = { ...metrics, extraTimes: [[1.2, 3.2], [13.7, 21.9]] };
-  for (const aspect of ['identity', 'face', 'anatomy', 'support', 'contact', 'continuity']) {
+  for (const aspect of ['identity', 'face', 'anatomy', 'hands', 'support', 'contact', 'continuity']) {
     const bad = { ...row, frame: 27, [aspect]: 'defect', visible: 'Hông lơ lửng.' };
     const result = review({ characterChecks: [bad] }, pages);
     assert.equal(result.verdict, 'repair');
@@ -673,7 +673,7 @@ test('a solid figure cannot pass with defects in identity, expression, anatomy, 
     [{ ...row, anatomy: 'not-visible' }]]) {
     assert.throws(() => review({ characterChecks: invalid }), { code: 'VIDEO_REVIEW' });
   }
-  const objects = { characterForm: 'no-human', characterChecks: [] };
+  const objects = { characterForm: 'no-human', handAction: 'not-visible', characterChecks: [] };
   assert.equal(review(objects).verdict, 'pass');
   assert.equal(review(objects, metrics, 'preview').verdict, 'repair');
   assert.equal(review({}, metrics, 'preview').verdict, 'repair');
@@ -684,6 +684,41 @@ test('a solid figure cannot pass with defects in identity, expression, anatomy, 
     metrics, 'compare').verdict, 'repair');
   for (const castMatch of ['mismatch', 'unclear', 'not-applicable']) {
     assert.equal(review({ castMatch }, metrics, 'compare').verdict, 'repair');
+  }
+});
+
+test('a visible hand needs a pose check and a grip must show hand and contact together', async () => {
+  const schema = JSON.parse(await readFile(new URL('../review.schema.json', import.meta.url)));
+  const specs = schema.properties.characterChecks.items;
+  assert.ok(schema.required.includes('handAction') && specs.required.includes('hands'));
+  assert.deepEqual(specs.properties.hands, specs.properties.anatomy);
+  const base = JSON.parse(pass);
+  const held = base.characterChecks[0];
+  const hidden = { ...held, frame: 2, hands: 'not-visible', contact: 'not-visible', visible: 'Cận cảnh mặt.' };
+  const free = { ...held, contact: 'not-visible', visible: 'Bàn tay thả lỏng bên hông.' };
+  const review = (handAction, ...characterChecks) => parseReview(
+    JSON.stringify({ ...base, handAction, characterChecks }), metrics);
+  assert.equal(review('grip', held, hidden).verdict, 'pass');
+  assert.equal(review('visible', free).verdict, 'pass');
+  assert.equal(review('not-visible', hidden).verdict, 'pass');
+  for (const invalid of [
+    ['grip', free, { ...hidden, contact: 'ok' }], ['visible', hidden], ['not-visible', free],
+    ['visible', { ...free, hands: undefined }], ['grip', { ...held, hands: 'yes' }],
+    ['invalid', held], [undefined, held],
+  ]) assert.throws(() => review(...invalid), { code: 'VIDEO_REVIEW' });
+});
+
+test('a mirrored hand still touching the staff blocks cast and film approval at the offending time', () => {
+  const base = JSON.parse(pass);
+  const row = { ...base.characterChecks[0], frame: 12, hands: 'defect',
+    visible: 'Tay phải giữ trượng, ngón cái đảo bên khi quay người.' };
+  for (const cast of ['preview', 'compare', 'none']) {
+    const result = parseReview(JSON.stringify({ ...base, castMatch: cast === 'compare' ? 'match' : 'not-applicable',
+      characterChecks: [{ ...row, frame: 1, hands: 'ok', visible: 'Vua đứng thẳng cầm trượng.' }, row,
+        { ...row, frame: 24, hands: 'ok', visible: 'Vua tựa trượng.' }] }), metrics, false, 'narrative', cast);
+    assert.equal(result.verdict, 'repair');
+    assert.match(result.issues[0], /^11s .*lòng bàn tay.*ngón cái đảo bên/);
+    assert.deepEqual(poseRechecks(result, metrics), [11]);
   }
 });
 
