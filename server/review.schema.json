@@ -5,6 +5,7 @@
     "observation": { "type": "string" },
     "staging": { "type": "string", "enum": ["action", "sequence", "composition", "panels", "still", "unclear"] },
     "characterForm": { "type": "string", "enum": ["solid", "stick", "no-human", "unclear"] },
+    "handAction": { "type": "string", "enum": ["grip", "visible", "not-visible"] },
     "castMatch": { "type": "string", "enum": ["match", "mismatch", "unclear", "not-applicable"] },
     "characterChecks": {
       "type": "array",
@@ -18,11 +19,12 @@
           "identity": { "type": "string", "enum": ["ok", "defect", "unclear", "not-visible"] },
           "face": { "type": "string", "enum": ["ok", "defect", "unclear", "not-visible"] },
           "anatomy": { "type": "string", "enum": ["ok", "defect", "unclear", "not-visible"] },
+          "hands": { "type": "string", "enum": ["ok", "defect", "unclear", "not-visible"] },
           "support": { "type": "string", "enum": ["ok", "defect", "unclear", "not-visible"] },
           "contact": { "type": "string", "enum": ["ok", "defect", "unclear", "not-visible"] },
           "continuity": { "type": "string", "enum": ["ok", "defect", "unclear", "not-visible"] }
         },
-        "required": ["frame", "visible", "identityCount", "identity", "face", "anatomy", "support", "contact", "continuity"],
+        "required": ["frame", "visible", "identityCount", "identity", "face", "anatomy", "hands", "support", "contact", "continuity"],
         "additionalProperties": false
       }
     },
@@ -41,6 +43,6 @@
     "inspectTimes": { "type": "array", "items": { "type": "number" } },
     "issues": { "type": "array", "items": { "type": "string" } }
   },
-  "required": ["verdict", "observation", "staging", "characterForm", "castMatch", "characterChecks", "evidence", "inspectTimes", "issues"],
+  "required": ["verdict", "observation", "staging", "characterForm", "handAction", "castMatch", "characterChecks", "evidence", "inspectTimes", "issues"],
   "additionalProperties": false
 }

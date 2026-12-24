@@ -41,6 +41,8 @@ Xem feedback và ảnh trích nếu có. Trong evidence, frame là số ô từ 
 
 Khi `direction.cast` có vai, lượt `cast` đã duyệt mẫu trước bản nháp. Mở `film.md` và mẫu, dùng trực tiếp các tệp `cast.*` đã duyệt cho cả bản nháp và bản cuối. Giữ nguyên tệp mô hình, sửa thời gian, tư thế, camera, đạo cụ và lớp hình trong mã dàn cảnh riêng. Đối chiếu diện mạo và tỷ lệ với mẫu ở từng góc. Không ghép đoạn mẫu vào phim. Nếu mô hình cần thay đổi, phải lập lại phương án và kiểm tra mẫu mới. Nếu phát sinh vai ngoài kế hoạch, thử riêng tư thế theo [tạo hình](character-design.md) trước khi dựng dài.
 
+Khi thấy bàn tay người, dùng lại [mẫu bàn tay và tay áo](../character-hand.md) của vai đó trong mọi cảnh. Kiểm tra ngón cái, hướng cổ tay, bên cầm và lớp che khuất khi đổi góc. Với 3D có mốc, [đo tiếp xúc và hướng mắt](../grip-checks.md). Ghi cả lúc ngón bắt đầu cuộn, nắm chắc và buông khi phù hợp vào các mốc duyệt.
+
 Dùng lại [khớp và điểm tựa](../character-rig.md) hoặc kỹ thuật tương đương. Với cảnh 2D có người ngả lưng hoặc ngồi dậy, dùng `recline` khi phù hợp với mô hình. [Đo lại](../spatial-checks.md) các điểm tựa, góc cổ và cổ tay trên chuyển động thực của phim sau khi đổi nhịp hoặc góc máy. Trong `review-times.json`, ưu tiên lúc chuyển trọng tâm, lúc giữ tư thế mới và lúc cầm vật.
 
 Khi có nhiều bảng, xem `feedback.sheet` trước, rồi `feedback.extraSheets` theo thứ tự. Số ô tiếp tục qua các bảng. `feedback.castSheet` chỉ là mẫu đối chiếu. Giữ mọi thông tin kiểm tra ngoài phim.

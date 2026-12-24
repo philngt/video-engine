@@ -76,3 +76,9 @@ Khi dùng công cụ khác, hợp các đa giác `bridges` và các đĩa `disks
 - Với đích cố định, đưa điểm cầm vào `limb`. Dùng `tip` để vẽ. Nếu `miss` vượt sai số cho phép, dịch vai, bước gần hoặc đổi vị trí vật. Tay có thể gập thiếu khi đích nằm quá gần vai.
 - Với vật đang mang, gắn điểm cầm cục bộ vào tay, ví dụ `cup = Anchor((8, 2), arm.tip, angle)`. Dùng `cup((0, 0))` cho gốc cốc và `cup.inverse(point)` để đổi điểm từ cảnh về hệ cốc.
 - Chọn `bend=1` để khuỷu gập xuống khi tay vươn ngang sang phải, `-1` để gập lên. Nếu quỹ đạo đi qua gốc khớp, truyền `previous` là kết quả `limb` liền trước để ưu tiên phía gần khuỷu cũ. Khi dựng song song, tính trước chuỗi tư thế theo thời gian. Kiểm tra [độ lệch và che khuất](spatial-checks.md) cả ở khung gập nhất và duỗi nhất.
+
+## Tư thế cánh tay và cổ tay áo
+
+Dùng `arm_pose(shoulder, wrist, upper, lower, pole=guide, previous=last)` khi cần giữ hướng gập giải phẫu. Chọn `guide` trong cảnh, thường ở dưới và ngoài thân. Hàm trả về `Limb` như `limb`, nhưng giới hạn góc gập từ tư thế duỗi thẳng ở `max_flex` (mặc định 150 độ, truyền radian). Khi quá xa hoặc quá gần, `miss` dương và `tip` là điểm thực sự với được. Dàn lại tay, vật hoặc vai trước khi vẽ. Truyền tư thế trước khi diễn liên tục và bỏ nó khi đổi cảnh hoặc đổi tay.
+
+Dùng `tailored_sleeve(arm, (r_shoulder, r_elbow, r_cuff), cuff=.18, inset=.08)` để tạo hai lớp `upper` và `forearm`, nếp gấp trong `crease`, nẹp `cuff` và đường cổ tay áo `edge`. Hai tham số cuối lần lượt là phần chiều dài cẳng tay dành cho nẹp và phần hở tới cổ tay. Đặt da lọt vào trong ống tay ở mọi góc. Vẽ liền đường bao ngoài, tách mặt trước cẳng tay bằng nếp ngắn. Khi gập sâu, xác định lớp nào phải che lớp nào. Xem [ví dụ bàn tay cầm trượng](character-hand.md).

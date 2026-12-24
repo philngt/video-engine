@@ -14,6 +14,12 @@ Theo `visual.characterDesign`, tạo nhân vật người có hình khối và �
 2. Khi dùng khung xương, lấy khớp để tính chuyển động rồi vẽ đường bao hai bên đoạn chi. Dùng [sleeve](../character-rig.md#vẽ-khối-liên-tục) hoặc hợp các mảng cùng chất liệu trước khi viền. Nếp vải ngắn ở phía gập cho thấy hướng khuỷu. Tránh viền kín quanh từng đoạn tay khiến vai và khuỷu trông như các viên bi. Nối đường bao từ hông xuống đùi, chỉnh gấu áo khi ngồi để hông không trông như một khối tròn rời. Ẩn đường tính và chấm khớp trước khi xuất cả nháp lẫn bản cuối.
 3. Soi dáng xa nhất và lúc co tay. Nếu còn thân hoặc tay chân dạng que, sửa đường bao và khớp nối. Tránh chỉ tăng độ dày nét, gắn áo vào đầu tròn hay dùng chấm tròn làm bàn tay. Với cảnh cận mặt, chỉ kiểm tra phần thấy được.
 
+## Cử chỉ và bàn tay
+
+Với mỗi vai người có tay trong hình, thử dáng thả, dáng gập sâu nhất và thao tác đặc trưng. Giữ tay theo đúng bên cơ thể. So tỷ lệ với mặt và vai ở cùng khoảng cách. Tách khối lòng bàn tay, ngón cái và đường bao các ngón. Khi chồng tay lên ngực, để khuỷu hạ tự nhiên, cổ tay nối theo cẳng tay, ngón tay ôm nhẹ theo mặt vải. Khi cầm trượng, đưa cán qua giữa lòng bàn tay và các ngón rồi tính ngược từ cổ tay về khuỷu.
+
+Đọc [bàn tay và cách nắm](../character-hand.md). Với 2D hoặc lớp phẳng, dùng `arm_pose`, `tailored_sleeve` và `Hand` trong `make-video/scripts` hoặc hình học tương đương. Giới hạn góc cổ tay, giữ chiều dài chi và dàn lại tư thế khi ngoài tầm với. Với 3D, [đo bên tay và tiếp xúc](../grip-checks.md) theo mốc trong không gian khi có. So tay cầm vật và tay tự do ở cả cỡ gần lẫn cỡ phát thực tế.
+
 ## Nhận diện và chuyển động
 
 Với mỗi nhân vật cần nhận ra, chọn dấu hiệu thuộc về hình dáng và một chi tiết riêng vẫn thấy từ góc khác. Thử che tên và nhìn bóng người. Nếu khó phân biệt, sửa tỷ lệ, đường nét hoặc tư thế trước khi thêm nhãn.

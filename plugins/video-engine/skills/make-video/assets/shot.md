@@ -12,6 +12,6 @@
 | Lúc thay đổi | | | |
 | Sau | | | |
 
-Nếu có người, ghi tư thế và phản ứng. Nếu có tiếng, ghi sự kiện, âm thanh và thời điểm. Giữ chi tiết nào để so sánh kết quả với ban đầu?
+Nếu có người, ghi tư thế và phản ứng. Khi thấy tay, ghi rõ bên tay theo nhân vật, hướng lòng bàn tay, vị trí ngón cái, vật ở trước hay sau các ngón và mốc cần soi kỹ. Nếu có tiếng, ghi sự kiện, âm thanh và thời điểm. Giữ chi tiết nào để so sánh kết quả với ban đầu?
 
 Khi dựng, ghi cách kiểm tra, ngưỡng có lý do, giá trị xấu nhất và khung xảy ra nếu có phép đo. Ghi lỗi đã sửa, kết quả thử lại và phần chưa xác minh. Có thể ghi ngay vào hồ sơ phim.
