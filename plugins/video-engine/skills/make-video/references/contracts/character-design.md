@@ -6,6 +6,10 @@
 2. Thử bỏ tóc, màu áo và phụ kiện trên bản nháp. Nếu các vai cần phân biệt vẫn như cùng một khuôn, đổi cấu trúc và dáng nghỉ từ mô hình. Với vai giống nhau có chủ ý, giữ nét chung và chọn cử chỉ phân biệt nếu cần. Với động vật hoặc vai che mặt, dùng đường bao, tư thế, tỷ lệ và nhịp riêng.
 3. Tách tỷ lệ cố định khỏi biểu cảm. Khi mặt hiện rõ, thử nét nghỉ, chuyển ánh nhìn và phản ứng đúng tình huống từ hai góc cần dùng. Cho mắt xa hẹp lại khi quay, giữ dấu riêng đúng phía, cắt tròng mắt theo mí và giữ ánh nhìn vào cùng mục tiêu. Với mặt người 2D, dùng [các điểm vẽ mặt](../character-face.md) hoặc phép dựng tương đương. Chọn chất liệu và ánh sáng theo cảnh. Tránh tô cùng một bộ tam giác sáng tối lên mọi khuôn mặt.
 
+## Dáng toàn thân
+
+Khi thấy toàn thân người, [dựng từ chân trụ lên hông, vai và tay](../character-body.md). Giữ một bộ số đo riêng trong mô hình mỗi vai. So bóng dáng từ đầu tới chân trước và sau khi thêm áo, nhất là lúc cúi, xoay hoặc với. Với tranh dân gian ít chi tiết, dùng nét vai xuôi, tay áo thu dần và tà áo rủ theo hông. Giữ khoảng hở cho thấy cử chỉ ở cỡ nhỏ.
+
 ## Hoạt hình minh họa 2.5D
 
 Theo `visual.characterDesign`, tạo nhân vật người có hình khối và đường bao rõ. Giữ đúng độ tuổi trong câu chuyện, tránh mặc định kiểu chibi mắt to, đầu lớn. Đọc nét mặt qua dáng mắt, mày và miệng. Dùng tóc, đường hàm, tỷ lệ vai và kiểu trang phục để phân biệt nhân vật. Giữ cảm giác cùng một người khi đổi góc. Phim chỉ có vật thể, động vật hoặc giao diện không cần thêm người.

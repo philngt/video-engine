@@ -78,6 +78,8 @@ Agent chia hành động theo mốc, dựng thử bằng hình đơn giản rồ
 
 Với mỗi vai, agent dựng thử dáng và nét mặt trước khi làm phim. [Bộ điểm vẽ mặt](plugins/video-engine/skills/make-video/references/character-face.md) giữ tỷ lệ riêng khi quay đầu, đổi hướng nhìn, khép mí và đổi biểu cảm. [Cách vẽ tay áo](plugins/video-engine/skills/make-video/references/character-rig.md#vẽ-khối-liên-tục) hợp các đoạn tay trước khi viền để tránh lộ khớp tròn. Hai công cụ chỉ dùng thư viện chuẩn Python. Với công cụ dựng khác, agent có thể tính hình học tương đương.
 
+Khi thấy toàn thân, agent [dựng dáng từ chân trụ qua hông đến vai và tay](plugins/video-engine/skills/make-video/references/character-body.md). Có thể [đo từng đoạn tay chân và độ trượt](plugins/video-engine/skills/make-video/references/body-checks.md) trước phép chiếu, kể cả khi vạt áo che khuất đầu gối. Bản dựng được so theo tỷ lệ riêng của từng vai.
+
 Với nhân vật 2D, [bộ tính khớp](plugins/video-engine/skills/make-video/references/character-rig.md) có sẵn chuyển động ngồi, ngả lưng, tựa gối và ngồi dậy. Với mô hình khác, agent có thể dùng riêng phép giới hạn góc cổ và cổ tay, chống cẳng tay và đo khoảng hở của từng điểm tựa. Khi thay đổi mô hình, chạy `python3 -B -m unittest discover -s evals` từ thư mục gốc.
 
 Bạn có thể đọc [phiếu cảnh](plugins/video-engine/skills/make-video/assets/shot.md) hoặc chạy [ba ca kiểm tra](evals/spatial.md) trên model mình sử dụng. Kết quả hình học không đánh giá được toàn bộ chất lượng mỹ thuật. Nếu không thể xem ảnh, agent cần nêu rõ giới hạn này.

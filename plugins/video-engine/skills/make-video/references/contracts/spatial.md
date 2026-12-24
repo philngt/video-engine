@@ -17,6 +17,8 @@ Ví dụ, khi nhân vật nhấc cốc, mặt bàn đỡ đáy cốc. Đến lú
 
 Nếu chỉ được yêu cầu storyboard, dừng ở mô tả này. Khi cần dựng, đọc [cách kiểm tra bằng mã của phim](../spatial-checks.md).
 
+Với dáng toàn thân người, [đo chiều dài từng đoạn và độ trượt của chân trụ](../body-checks.md) khi có mốc mô hình. Tách chuyển động của mặt đỡ khỏi chuyển động của người.
+
 ## 3. Dựng thô rồi mới hoàn thiện
 
 Tự sinh mã phác bằng hình đơn giản, chưa cần bóng, hạt hay chi tiết nền. Kiểm tra cảnh khó nhất trước. Khi chuyển động đã đúng, dùng lại cùng mốc và phép biến đổi để vẽ chi tiết. Thêm camera, trang trí và ánh sáng lần lượt. Kiểm tra lại ở thời lượng, khổ hình và góc máy cuối.

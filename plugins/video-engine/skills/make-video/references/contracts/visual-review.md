@@ -8,6 +8,8 @@
 
 **Kiểm tra nhận diện.** Với từng vai, chỉ ra khung thấy rõ nét riêng. Thử phân biệt hai người mặc cùng màu áo và theo dõi một người qua lần đổi góc. Ở cận cảnh, đối chiếu hướng nhìn, mí mắt, bên có dấu riêng và phản ứng. Nếu che mặt có chủ đích, kiểm tra dáng và phần còn thấy.
 
+**Dáng toàn thân** — Khi thấy đủ thân trên và dưới, đọc đường bao từ vai qua hông tới giày trong cùng khung. Đối chiếu các khung liền nhau khi đổi lực. Tìm chân trượt, khuỷu lật, vai rời thân, hở eo hay tay chân đổi tỷ lệ so với mẫu sau khi tính đến góc máy. Tôn trọng dáng cách điệu và phần khuất dưới trang phục.
+
 **Kiểm tra tạo hình.** Tìm cảnh thấy rõ tay chân ở dáng nghỉ và khi thao tác. So chiều dài các đoạn tay ở cùng góc máy. Xem bàn tay bám vật và vật chạm đúng chỗ ở các khung trước, trong và sau tiếp xúc. Trả lại bản lộ khung xương hoặc còn người que ngoài yêu cầu trực tiếp. Không áp tiêu chí cơ thể người cho đồ vật, biểu tượng hay phần ngoài khung hình.
 
 **Thử nhanh khi tắt tiếng.** Với cảnh chuyển giao, thu nhỏ các khung trước, trong và sau hành động. Chỉ nhìn dáng người và đường nét đạo cụ, có phân biệt được bên làm và bên nhận không? Ghi mốc còn nhập nhằng. Sau lượt xem đầu, người dựng đối chiếu vai trò vừa nhận ra với nguồn và lời kể. Nếu hình gợi sai người nhận kết quả, sửa tư thế, điểm nhìn hoặc khoảnh khắc chuyển giao rồi xem lại.

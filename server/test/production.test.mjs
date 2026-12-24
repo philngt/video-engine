@@ -646,13 +646,13 @@ test('repeated identical rejected output stops before consuming a long repair bu
   assert.match(await readFile(join(job.jobDir, 'qa-draft-2.json'), 'utf8'), /vẫn giống/);
 });
 
-test('a solid figure cannot pass with defects in identity, expression, anatomy, hands, support, contact or continuity', () => {
+test('a solid figure cannot pass with defects in identity, expression, anatomy, figure, hands, support, contact or continuity', () => {
   const base = JSON.parse(pass);
   const review = (patch, pages = metrics, cast = 'none') =>
     parseReview(JSON.stringify({ ...base, ...patch }), pages, false, 'narrative', cast);
   const row = base.characterChecks[0];
   const pages = { ...metrics, extraTimes: [[1.2, 3.2], [13.7, 21.9]] };
-  for (const aspect of ['identity', 'face', 'anatomy', 'hands', 'support', 'contact', 'continuity']) {
+  for (const aspect of ['identity', 'face', 'anatomy', 'figure', 'hands', 'support', 'contact', 'continuity']) {
     const bad = { ...row, frame: 27, [aspect]: 'defect', visible: 'Hông lơ lửng.' };
     const result = review({ characterChecks: [bad] }, pages);
     assert.equal(result.verdict, 'repair');
@@ -685,6 +685,59 @@ test('a solid figure cannot pass with defects in identity, expression, anatomy, 
   for (const castMatch of ['mismatch', 'unclear', 'not-applicable']) {
     assert.equal(review({ castMatch }, metrics, 'compare').verdict, 'repair');
   }
+});
+
+test('full figures need a coherent silhouette and visible support in the same tile', async () => {
+  const schema = JSON.parse(await readFile(new URL('../review.schema.json', import.meta.url)));
+  const specs = schema.properties.characterChecks.items;
+  assert.ok(schema.required.includes('figureView') && specs.required.includes('figure'));
+  assert.deepEqual(specs.properties.figure, specs.properties.anatomy);
+  const base = { ...JSON.parse(pass), staging: 'still', handAction: 'not-visible' };
+  const cropped = { ...base.characterChecks[0], hands: 'not-visible', contact: 'not-visible',
+    continuity: 'not-visible', visible: 'Cận cảnh mặt và vai.' };
+  const robe = { ...cropped, frame: 12, figure: 'ok', visible: 'Vai xuôi, tay áo rủ, tà che bàn chân.' };
+  const seated = { ...robe, support: 'ok', visible: 'Lưng hơi nghiêng, hông tì lên ghế, đùi ngang.' };
+  const feet = { ...cropped, frame: 24, support: 'ok', visible: 'Cận cảnh gót tì xuống sàn.' };
+  const review = (figureView, characterChecks, characterForm = 'solid') => parseReview(
+    JSON.stringify({ ...base, characterForm, figureView, characterChecks }), metrics, true, 'other', 'preview');
+  assert.equal(review('supported', [cropped, seated]).verdict, 'pass');
+  assert.equal(review('full', [robe]).verdict, 'pass');
+  assert.equal(review('not-visible', [cropped]).verdict, 'pass');
+  assert.equal(review('not-visible', [{ ...cropped, visible: 'Mèo nằm cuộn đuôi.' }], 'no-human').verdict, 'pass');
+  for (const rows of [[cropped, robe, feet], [cropped, { ...seated, anatomy: 'not-visible' }]]) {
+    const result = review('supported', rows);
+    assert.equal(result.verdict, 'inspect');
+    assert.deepEqual(result.inspectTimes, [11]);
+  }
+  for (const args of [['not-visible', [robe]], ['full', [robe], 'no-human'], ['transfer', [seated]],
+    ['unknown', [robe]], [undefined, [robe]], ['full', [{ ...robe, figure: 'yes' }]],
+    ['supported', [{ ...seated, figure: undefined }]]]) {
+    assert.throws(() => review(...args), { code: 'VIDEO_REVIEW' });
+  }
+});
+
+test('a weight shift needs distinct full poses in presentation order and a later continuity check', () => {
+  const base = { ...JSON.parse(pass), figureView: 'transfer' };
+  const pages = { ...metrics, extraTimes: [[4, 10]] };
+  const before = { ...base.characterChecks[0], frame: 25, figure: 'ok', support: 'ok',
+    continuity: 'not-visible', visible: 'Vai xuôi, hông trên chân phải.' };
+  const after = { ...before, frame: 11, continuity: 'ok', visible: 'Tay vươn, hông chuyển sang chân trái.' };
+  const review = (...characterChecks) => parseReview(JSON.stringify({ ...base, characterChecks }), pages);
+  assert.equal(review(after, before).verdict, 'pass');
+  assert.equal(review(after, before, { ...base.characterChecks[0], frame: 21 }).verdict, 'pass');
+  for (const rows of [[before], [before, { ...after, figure: 'not-visible' }],
+    [before, { ...after, continuity: 'not-visible' }], [before, { ...after, frame: 5 }],
+    [before, { ...after, visible: '  Vai xuôi,   hông trên chân phải.' }],
+    [{ ...before, continuity: 'ok' }, { ...after, continuity: 'not-visible' }]]) {
+    const result = review(...rows);
+    assert.equal(result.verdict, 'inspect');
+    assert.deepEqual(result.inspectTimes, [4]);
+  }
+  const drift = { ...after, figure: 'defect', visible: 'Vai và tay trượt khỏi thân khi hông chuyển.' };
+  const failed = review(before, drift);
+  assert.equal(failed.verdict, 'repair');
+  assert.match(failed.issues[0], /^10s .*tỷ lệ tay và chân.*trượt khỏi thân/);
+  assert.deepEqual(poseRechecks(failed, pages), [10]);
 });
 
 test('a visible hand needs a pose check and a grip must show hand and contact together', async () => {
