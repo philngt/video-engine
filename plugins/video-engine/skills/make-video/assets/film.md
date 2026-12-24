@@ -30,6 +30,10 @@ Nếu có vai diễn, lưu dấu hiệu và mốc đối chiếu cho từng vai.
 
 ## Cách dựng
 
+| Mốc giây | Hành động cần thấy | 2D, 2.5D hay 3D và lý do | Công cụ thực tế | Giây mỗi khung thử | Tệp mô hình và lệnh chạy |
+| --- | --- | --- | --- | --- | --- |
+| | | | | | |
+
 Ghi công cụ đã thử, kết quả dựng cảnh khó và lệnh tái tạo bản nháp cùng bản giao. Giữ các mốc hành động theo giây để dùng lại ở cả hai bản.
 
 ## Nghiệm thu

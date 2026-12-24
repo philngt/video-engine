@@ -280,3 +280,23 @@ test('cast production is silent, uses the local helper, and blind review receive
   assert.ok(schema.required.includes('characterChecks') && schema.required.includes('castMatch'));
   for (const file of images) await assert.rejects(readFile(file), { code: 'ENOENT' });
 });
+
+test('film jobs receive staged capabilities and the resolved scene plan in every production phase', posix, async t => {
+  const { options, readTrace } = await fixture(t);
+  const renderers = { three: false, forma: true, bonedry: true, blender: true };
+  const scenePlan = [{ number: 1, mode: '3D', shot: 'Reach', reason: 'Orbit', tools: ['blender'], omitted: [] }];
+  for (const phase of ['cast', 'draft', 'final']) {
+    await runAgent({ ...options, mode: 'video', scenePlan, renderers, phase, resume: phase !== 'cast' });
+    const { input } = await readTrace();
+    const film = JSON.parse(input.split('\n').at(-1));
+    assert.deepEqual(film.scenePlan, scenePlan);
+    assert.deepEqual(film.renderers, renderers);
+    assert.match(input, /make-video\/references\/scene-models.md/);
+  }
+  for (const name of ['scene_models.mjs', 'blender_scene.py', 'robot_example.mjs']) {
+    await readFile(join(options.jobDir, 'make-video', 'scripts', name));
+  }
+  await runAgent({ ...options, mode: 'story', scenePlan, renderers });
+  const { input } = await readTrace();
+  assert.doesNotMatch(input, /scenePlan|"renderers"/);
+});

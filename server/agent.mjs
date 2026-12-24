@@ -37,7 +37,7 @@ async function instructions(mode, profile, hasImage, three, resume, phase) {
     cast ? await readFile(join(skill, 'references/contracts', 'character-design.md'), 'utf8') : '',
     three ? 'Có Three.js ngoại tuyến trên CPU. Tự quyết định khi nào dùng 3D. Nếu dùng bộ này, đọc three/README.md và dùng ./three/render.mjs.'
       : 'Chưa có bộ Three.js cục bộ của bot. Kiểm tra công cụ đang có trước khi chọn cách dựng.',
-    'Chọn công cụ hình ảnh theo cảnh, có thể phối hợp Python, Node, Blender và FFmpeg nếu có. Thử một khung trước khi dựng dài.',
+    await readFile(join(skill, 'references/contracts', 'scene-selection.md'), 'utf8'),
     hasImage ? [
       resume ? 'Ảnh tư liệu đã được xem ở lượt đầu. Xem lại reference.png trong thư mục nếu cần.'
         : 'Ảnh đính kèm cũng nằm trong reference.png. Xem ảnh làm tư liệu cho phim.',
@@ -115,7 +115,7 @@ export async function checkLogin(bin, signal) {
 }
 
 async function productionPrompt({ mode, text, history, hasImage, three, resume, phase, feedback, quality, allowStill,
-  profile, direction, storyText, previousBrief, editId, sources, assets, advice, runtime, recovery }) {
+  profile, direction, storyText, previousBrief, editId, sources, assets, advice, runtime, recovery, renderers, scenePlan }) {
   if (hasImage && mode !== 'video') throw new Error('Only video jobs accept images');
   const settings = videoProfile(mode === 'chat' ? '' : text, profile, direction);
   if (mode === 'chat' && profile === 'auto') {
@@ -146,7 +146,7 @@ async function productionPrompt({ mode, text, history, hasImage, three, resume, 
       phase === 'final' ? 'Lượt final. Xuất final.mp4.' : 'Lượt draft. Xuất draft.mp4 rồi dừng.') : '',
     'Dữ liệu phim và yêu cầu mới (JSON)', JSON.stringify({ history, request: text, phase, feedback, quality,
       allowStill, direction, storyText, previousBrief, editId, sources, assets, advice,
-      recovery: mode === 'video' ? recovery : undefined }),
+      ...(mode === 'video' ? { recovery, renderers, scenePlan } : {}) }),
   ].join('\n\n');
 }
 

@@ -10,7 +10,7 @@ const plan = {
   acting: 'Slow down on the final word.', characterDesign: 'No people.',
   review: 'Check every letter and the reading time.', brief: 'Show the word changing meaning.',
   referenceSummary: 'A bell on blue paper.', narration: 'auto', motion: 'auto', effort: 'high',
-  research: 'history of movable type', assets: ['dry ink texture'], specialists: ['type designer'], cast: [],
+  research: 'history of movable type', assets: ['dry ink texture'], specialists: ['type designer'], cast: [], scenes: [],
 };
 const parse = (values, options) => parseDirection(JSON.stringify({ ...plan, ...values }), options);
 

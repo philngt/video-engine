@@ -1,3 +1,4 @@
+import { resolveScenes } from './scene-plan.mjs';
 import { prepareAssets } from './assets.mjs';
 import { gatherEvidence, requiresFactCheck } from './evidence.mjs';
 import { fallbackDirection, parseDirection } from './profile.mjs';
@@ -23,9 +24,11 @@ async function consult(job, agent) {
 
 // A new label, synopsis, review rubric or set of tool requests does not
 // change how a shot will actually be staged.
-function repeatedDirection(plan, failures) {
+function repeatedDirection(plan, failures, renderers) {
+  const modes = direction => resolveScenes(direction.scenes, renderers).map(s => s.mode).join(',');
   const normalize = value => (value ?? '').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
-  return failures.some(({ strategy }) => strategy &&
+  const current = modes(plan);
+  return failures.some(({ strategy }) => strategy && current === modes(strategy) &&
     ['style', 'artDirection', 'camera', 'acting', 'characterDesign'].every(key =>
       normalize(plan[key]) === normalize(strategy[key])));
 }
@@ -58,7 +61,7 @@ function alternative(options) {
   for (let i = 0; i < probes.length; i++) {
     plan.artDirection = [focus, probes[(round - 2 + i) % probes.length], check, original]
       .filter(Boolean).join(' ').slice(0, 1500);
-    if (!repeatedDirection(plan, failures)) break;
+    if (!repeatedDirection(plan, failures, options.capabilities.renderers)) break;
   }
   return plan;
 }
@@ -76,8 +79,10 @@ export async function direct(job, task, agent, stage, log) {
     const options = { mode: 'profile', targetMode: mode, model, bin, jobDir, text, history, hasImage,
       profile: task.profile, storyProfile: task.storyProfile, storyText: task.storyText,
       previousDirection: task.previousDirection, previousBrief: task.previousBrief,
-      ...(recovery ? { recovery, sources: task.sources, quality: job.quality } : {}),
-      capabilities: { research: recovery && !factCheck ? 'off' : research, imageGeneration: video && !recovery && imageGeneration,
+      ...(video ? { quality: job.quality } : {}),
+      ...(recovery ? { recovery, sources: task.sources } : {}),
+      capabilities: { ...(video ? { renderers: job.renderers } : {}),
+        research: recovery && !factCheck ? 'off' : research, imageGeneration: video && !recovery && imageGeneration,
         specialists: !recovery && specialists,
         multiAgent: video && multiAgent, effort }, runtime,
       signal: AbortSignal.any([signal, AbortSignal.timeout(video ? 120_000 : 60_000)]) };
@@ -86,7 +91,9 @@ export async function direct(job, task, agent, stage, log) {
       options.signal.throwIfAborted();
       const direction = parseDirection(answer, options);
       // A factual error may need different evidence with the same art direction.
-      if (!recovery || factCheck || !repeatedDirection(direction, recovery.failures)) task.direction = direction;
+      if (!recovery || factCheck || !repeatedDirection(direction, recovery.failures, job.renderers)) {
+        task.direction = direction;
+      }
     } catch {
       signal.throwIfAborted();
     }

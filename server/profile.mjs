@@ -1,3 +1,4 @@
+import { parseScenes, scenesSchema } from './scene-plan.mjs';
 import defaults from '../plugins/video-engine/skills/make-video/assets/default-profile.json' with { type: 'json' };
 import profiles from '../plugins/video-engine/skills/make-video/assets/visual-profiles.json' with { type: 'json' };
 import quality from '../plugins/video-engine/skills/make-video/assets/quality.json' with { type: 'json' };
@@ -37,6 +38,7 @@ const lists = { assets: 4, specialists: 3, cast: 8 };
 const roleLimit = 400;
 const roleKey = role => role.normalize('NFC').toLowerCase().replace(/\s+/gu, ' ');
 const properties = {
+  scenes: scenesSchema,
   ...Object.fromEntries(Object.entries(enums).map(([key, values]) => [key, { type: 'string', enum: values }])),
   ...Object.fromEntries(Object.keys(limits).map(key => [key, { type: 'string' }])),
   ...Object.fromEntries(Object.entries(lists).map(([key, maxItems]) =>
@@ -50,7 +52,8 @@ export function selectionInput({ targetMode, text = '', profile, history, hasIma
   storyText, previousBrief, previousDirection, capabilities, recovery, sources, quality }) {
   return { targetMode, request: text, profile: profileMode(profile), history, hasImage,
     storyProfile, storyText, previousBrief, previousDirection, capabilities, switches: switches(text),
-    ...(targetMode === 'video' && recovery ? { recovery, sources, quality } : {}),
+    ...(targetMode === 'video' && quality ? { quality } : {}),
+    ...(targetMode === 'video' && recovery ? { recovery, sources } : {}),
     choices, fallbackStyle: fallback };
 }
 
@@ -93,6 +96,7 @@ export function fallbackDirection(options = {}) {
   return {
     profile: id, ...visualFields(id, same ? previous : undefined),
     brief: '', referenceSummary: '', format: previous?.format ?? 'narrative', cast: fallbackCast(options),
+    scenes: same && !options.recovery ? previous.scenes ?? [] : [],
     ...resolveIntent(options), effort: 'default', research: '', assets: [], specialists: [],
   };
 }
@@ -106,6 +110,10 @@ export function parseDirection(answer, options = {}) {
   // Earlier complete plans omitted the cast. An explicit [] is meaningful
   // when the user requests a new version without actors.
   if (!Object.hasOwn(plan, 'cast')) plan.cast = fallbackCast(options);
+  // Pre-scene plans and queued edits are still usable. The production
+  // agent plans locally when there is no scene breakdown.
+  if (!Object.hasOwn(plan, 'scenes')) plan.scenes = options.previousDirection?.scenes ?? [];
+  plan.scenes = parseScenes(plan.scenes);
   check(Object.keys(plan).length === selectionSchema.required.length);
   for (const [key, values] of Object.entries(enums)) check(values.includes(plan[key]));
   for (const [key, max] of Object.entries(limits)) plan[key] = clean(plan[key], max);

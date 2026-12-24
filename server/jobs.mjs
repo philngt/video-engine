@@ -19,6 +19,9 @@ function changePlan(task, rejection) {
   const { profile, style, brief, artDirection, camera, acting, characterDesign,
     narration, motion, format, referenceSummary, assets, cast } = task.direction;
   const strategy = { profile, style, brief, artDirection, camera, acting, characterDesign };
+  if (task.direction.scenes?.length) {
+    strategy.scenes = task.direction.scenes.map(({ mode, tools }) => ({ mode, tools }));
+  }
   const round = (task.recovery?.round ?? 1) + 1;
   const constraints = task.recovery?.constraints ?? { narration, motion, format, referenceSummary, assets };
   // Retain the first nonempty cast, including jobs resumed from older queues.

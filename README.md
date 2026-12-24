@@ -50,6 +50,8 @@ Từ server 0.5, bạn có thể tiếp tục trò chuyện và viết kịch b�
 
 Bot chọn khung hình theo thời gian, thay đổi hình ảnh và mốc quan trọng. Phiên duyệt độc lập có thể yêu cầu trích thêm hình trước khi quyết định sửa. Một phiên khác đối chiếu với yêu cầu, kịch bản gắn theo mã, lời đọc và thông tin nguồn có sẵn. Có thể kiểm tra riêng một MP4 ngoại tuyến bằng `cd server && npm run check:video -- --file /path/to/film.mp4`. Xem [cách chọn model duyệt, chỉnh ngưỡng và giới hạn lượt sửa](server/README.md#duyệt-hình-và-sửa-cảnh).
 
+Agent chọn 2D, 2.5D hoặc 3D cho từng cảnh. [Forma, BoneDry và Blender](plugins/video-engine/skills/make-video/references/scene-models.md) hỗ trợ tạo hình, diễn xuất và dựng khung hình trên CPU. Cài [bộ mô hình tùy chọn](server/README.md#forma-bonedry-và-blender) để dùng qua Telegram. Các cảnh 2D và 2.5D thuần lớp vẫn chạy khi chưa cài bộ này.
+
 Có thể cài [Three.js trên CPU](server/three/README.md) bằng `cd server && npm run setup:three` để dựng phối cảnh và vật thể ít mặt mà không cần GPU. Với đề bài cần biểu cảm 2D, agent vẫn có thể dùng Cairo hoặc công cụ khác. Bản cơ bản chạy trên Node.js nhánh 22 từ 22.22.0 hoặc Node.js từ 24.2.0, không cần gói npm bổ sung hay cổng mạng vào. Xem [cấu hình bot và cách chạy nền](server/README.md) để thiết lập token, ID chủ bot và quyền dựng phim.
 
 ## Khi cần dẫn dắt từng bước
