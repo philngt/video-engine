@@ -5,7 +5,7 @@ import { chatActivity } from './activity.mjs';
 import { conversation, telegramId } from './state.mjs';
 import { createScheduler, jobId, jobQueues } from './jobs.mjs';
 import { runAgent } from './agent.mjs';
-import { produceVideo, ReplanRequired } from './production.mjs';
+import { prepareRenderers, produceVideo, ReplanRequired } from './production.mjs';
 import { MAX_IMAGE_BYTES, splitMessage, validFileId } from './telegram.mjs';
 import { prepareImage } from './image.mjs';
 import { helpText, syncMenu } from './commands.mjs';
@@ -201,6 +201,10 @@ function createChat({ config, api, username, state, signal, chatId, scheduler, m
         bin, model, profile: task.profile, runtime, quality, voiceDir: config.voiceDir, jobDir: dir, mode: task.mode,
         text: task.text, hasImage, history: task.context, signal: request,
       };
+      if (video) {
+        job.renderers = await prepareRenderers(dir);
+        request.throwIfAborted();
+      }
       if (task.mode !== 'chat') {
         await direct(job, task, agent, onStage, log);
         onStage(labels[task.mode]);

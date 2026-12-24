@@ -205,3 +205,21 @@ test('effort can follow direction, respect advertised capabilities or use indepe
     assert.throws(() => runtimeFromEnv({ [key]: 'untrusted' }), { message: key });
   }
 });
+
+test('the video planner can change the technique of one rejected shot while retaining its visual style', async () => {
+  const { job, task, plan, run } = scenario({});
+  job.renderers = { blender: true, three: false, forma: true, bonedry: true };
+  job.quality = { timeoutMinutes: 25 };
+  task.recovery = { round: 2, constraints: { narration: 'silent', motion: 'animated', format: 'narrative' },
+    failures: [{ code: 'VIDEO_QUALITY', phase: 'draft', issues: ['Bàn tay đi xuyên vật.'],
+      strategy: { ...plan, scenes: [{ mode: '2D', tools: [] }] } }] };
+  const scenes = [{ shot: 'Cầm bình', mode: '3D', tools: ['forma','bonedry','blender'], reason: 'Kiểm tra tiếp xúc' }];
+  let capabilities;
+  await run(call => {
+    capabilities = call.capabilities;
+    return JSON.stringify({ ...plan, scenes });
+  });
+  assert.deepEqual(capabilities.renderers, job.renderers);
+  assert.deepEqual(task.direction.scenes, scenes);
+  assert.equal(task.profileFallback, undefined);
+});

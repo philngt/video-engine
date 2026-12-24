@@ -284,6 +284,31 @@ npm run check
 
 Có thể bỏ bước `setup:three` nếu chỉ cần môi trường cũ. Khi kiểm tra đạt, khởi động lại tiến trình đang dùng. Với dịch vụ mẫu, chạy `systemctl --user restart video-engine-bot`.
 
+### Forma, BoneDry và Blender
+
+Từ server 0.16.0, agent lập phương án từng cảnh theo hành động, góc máy và thời gian dựng. Chọn `/profile auto` hoặc giữ phong cách đang dùng. Không cần gửi thêm cờ. Nếu muốn cố định kỹ thuật, ghi trong đề bài. Ví dụ “Dùng 2D cho sơ đồ, cắt sang cảnh 3D khi máy quay vòng quanh bình rồi trở về góc thoại 2.5D”.
+
+Bộ này tùy chọn. Cài Blender kèm trình nhập glTF và Cycles để lệnh `blender` chạy được trong PATH của tài khoản bot. Đã thử với Blender 4.3.2 trên CPU. Trong thư mục `server` chạy bằng chính tài khoản đó.
+
+```sh
+npm run setup:models
+npm run check:models
+npm run check:video
+```
+
+Bộ cài lấy hai cặp tệp từ [Forma](https://github.com/Maathony/forma-rust-blender-/tree/afa9ca56b33616542f741b6ebda256ad27cc92d1) và [BoneDry](https://github.com/wrong-nebula/bonedry/tree/d9e347466d24891163e0ead9c23fe6a5d262b4a3) tại commit cố định, kiểm tra độ dài và SHA-256 trong [model-tools.mjs](model-tools.mjs) rồi lưu dưới `.model-tools/`. Không cài Blender hoặc Three.js qua lệnh này. Với máy ngoại tuyến, chép các tệp bên dưới vào cùng một thư mục và chạy `npm run setup:models -- --from /path/to/files`. Có thể cài từng cặp riêng.
+
+| Bộ | Đường dẫn ở kho nguồn | Tên trong thư mục ngoại tuyến |
+| --- | --- | --- |
+| Forma | `lib/edge.mjs`, `wasm/forma.wasm` | `edge.mjs`, `forma.wasm` |
+| BoneDry | `npm/lib/runtime.mjs`, `npm/wasm/bonedry.wasm` | `runtime.mjs`, `bonedry.wasm` |
+
+`check:models` cần đủ hai cặp, Blender và FFmpeg. Lệnh dùng mẫu cố định trong thư mục tạm, so vùng trong suốt khi robot giơ tay và kiểm tra chớp mắt trên rig có da. Dùng thêm `npm run check:models -- --sandbox` để thử cùng quyền tệp và mạng như tác vụ Codex trên máy triển khai. `check:video` chỉ báo bộ công cụ tìm thấy trên máy chủ và kiểm tra đường xuất phim riêng. Khởi động lại dịch vụ sau khi cập nhật mã.
+
+Trước khi lập phương án, bot xác minh lại từng cặp, chép riêng vào `model-tools/` của phim và báo các công cụ có sẵn. Không tải gì trong lượt dựng. Khi chỉnh sửa, bot giữ mô hình gốc và chuẩn bị lại công cụ. Xem [hướng dẫn diễn xuất và ghép cảnh](../plugins/video-engine/skills/make-video/references/scene-models.md). Chỉ dùng đường dẫn thư mục thật cho bộ cài và dữ liệu bot trên Linux.
+
+Nếu thiếu một bộ, cảnh vẫn có thể dùng Blender trực tiếp, Three.js cho phối cảnh đơn giản hoặc tách lớp 2.5D nếu đề bài cho phép. Tệp `qa-<phase>-<lượt>.json` ghi `scenePlan` đã đối chiếu với `renderers`. Đây là phương án giao cho agent. Xem mã và `film.md` để biết cách dựng thực tế sau khi thử. Duyệt hình và so khớp mô hình vẫn áp dụng khi đổi kỹ thuật.
+
 ### Three.js trên CPU
 
 `npm run setup:three` dùng tệp khóa riêng, cài thư viện và thử vẽ một vật ở hai góc khác nhau. Cần mạng khi cài. Sau khi kiểm tra thành công, mỗi thư mục phim nhận bản sao riêng của bộ vẽ đã xác minh (khoảng 7 MB trên Linux x64). Khi nâng cấp bộ vẽ hay thay đổi nền tảng, chạy lại lệnh cài. Nếu thiếu hoặc không khớp, bot tiếp tục với công cụ khác và báo agent biết. Mã riêng của phim chỉ được chạy trong sandbox.

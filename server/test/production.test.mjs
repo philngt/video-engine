@@ -794,6 +794,9 @@ function poseReply(call, changes = {}) {
 test('approve a reusable cast before drafting and compare the original approved pixels throughout', options, async t => {
   const { job, args, output, good } = await setup(t);
   job.direction = { cast: ['A character in a teal shirt.'], format: 'narrative' };
+  job.direction.scenes = [{ shot: 'Lift', mode: '3D', tools: ['bonedry', 'blender'], reason: 'Check contact' }];
+  job.renderers = { blender: true, bonedry: true, forma: false, three: false };
+  const expectedPlan = [{ ...job.direction.scenes[0], number: 1, omitted: [] }];
   const model = join(job.jobDir, 'cast.py');
   const preview = movie('testsrc2=s=256x144:r=24:d=3');
   const bad = movie('testsrc2=s=256x144:r=24:d=3,hflip');
@@ -803,6 +806,8 @@ test('approve a reusable cast before drafting and compare the original approved 
     const { phase, mode } = call;
     sequence.push(phase + ':' + mode);
     if (mode === 'video') {
+      assert.deepEqual(call.scenePlan, expectedPlan);
+      assert.deepEqual(call.renderers, job.renderers);
       if (phase === 'cast') {
         assert.equal(call.resume, castAttempts > 0);
         if (castAttempts) {
@@ -822,6 +827,8 @@ test('approve a reusable cast before drafting and compare the original approved 
       }
       return output(phase);
     }
+    assert.equal(call.scenePlan, undefined);
+    assert.equal(call.renderers, undefined);
     if (mode === 'alignment') {
       assert.deepEqual(call.comparison.cast, job.direction.cast);
       assert.equal(call.comparison.phase, phase);
@@ -850,6 +857,7 @@ test('approve a reusable cast before drafting and compare the original approved 
   assert.deepEqual(Buffer.from(await result.clip.arrayBuffer()), good);
   const reports = await Promise.all(['cast-2', 'draft-1', 'final-1'].map(async s =>
     JSON.parse(await readFile(join(job.jobDir, 'qa-' + s + '.json')))));
+  for (const report of reports) assert.deepEqual(report.scenePlan, expectedPlan);
   assert.match(reports[0].modelHash, /^[0-9a-f]{64}$/);
   assert.equal(new Set(reports.map(r => r.modelHash)).size, 1);
 });

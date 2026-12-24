@@ -6,6 +6,7 @@ Từ [chỉ dẫn hình ảnh](art-direction.md), chọn tính chất khó nhấ
 | --- | --- |
 | Hoạt hình 2D hoặc 2.5D, nhân vật và các lớp gần xa | Cairo, Skia, SVG hoặc Canvas 2D với lớp vẽ riêng và độ dịch theo khoảng cách |
 | Phối cảnh, xoay vật nhiều mặt, máy quay trong không gian đơn giản | Three.js với hình khối ít mặt và kết xuất SVG trên CPU |
+| Mô hình tham số, khớp hoặc nhân vật 3D ghép vào cảnh 2.5D | [Forma, BoneDry và Blender](../scene-models.md) qua GLB và PNG nền trong suốt |
 | Bóng đổ, vật liệu, che khuất phức tạp hay mô phỏng vật lý | Blender hoặc Three.js với WebGL đã thử được trong môi trường chạy |
 | Ghép hình thật, lời, âm thanh và xuất phim | FFmpeg kết hợp với công cụ tạo hình đã chọn |
 

@@ -6,6 +6,8 @@ import { readLines, verifyVideo } from './artifact.mjs';
 import { castFingerprint } from './cast.mjs';
 import { allowStill, profileId, qualityFromEnv, videoProfile } from './profile.mjs';
 import { checkCharacterStyle, parseAlignment, parseReview, poseRechecks, reviewTimes } from './review.mjs';
+import { stageModelTools } from './model-tools.mjs';
+import { resolveScenes } from './scene-plan.mjs';
 import { stageThree } from './three.mjs';
 import { analyzeVideo } from './visual.mjs';
 
@@ -188,6 +190,20 @@ async function fingerprint(clip, signal) {
   return hash.digest('hex');
 }
 
+// Stage trusted tools once per fresh workspace, before selection. The
+// selected direction and copied project files can never turn them on.
+export async function prepareRenderers(jobDir) {
+  const three = await stageThree(jobDir).catch(() => {
+    console.warn('Không chuẩn bị được Three.js. Kiểm tra npm run setup:three.');
+    return false;
+  });
+  const models = await stageModelTools(jobDir).catch(() => {
+    console.warn('Không chuẩn bị được bộ tạo hình. Kiểm tra npm run setup:models.');
+    return { forma: false, bonedry: false, blender: false };
+  });
+  return { ...models, three };
+}
+
 export async function produceVideo(job, { agent, quality = qualityFromEnv(), reviewModel, onStage }) {
   const { jobDir, signal } = job;
   const still = allowStill(job.text, job.direction);
@@ -197,10 +213,8 @@ export async function produceVideo(job, { agent, quality = qualityFromEnv(), rev
     signal.throwIfAborted();
   }
   stage('chuẩn bị công cụ');
-  const three = await stageThree(jobDir).catch(() => {
-    console.warn('Không chuẩn bị được Three.js. Kiểm tra npm run setup:three.');
-    return false;
-  });
+  const renderers = job.renderers ?? await prepareRenderers(jobDir);
+  const scenePlan = resolveScenes(job.direction?.scenes, renderers);
   let approved, feedback, model;
   const phases = job.direction?.cast?.length ? ['cast', 'draft', 'final'] : ['draft', 'final'];
   let recheck = [];
@@ -233,7 +247,8 @@ export async function produceVideo(job, { agent, quality = qualityFromEnv(), rev
         }
       }
       signal.throwIfAborted();
-      const answer = await agent({ ...job, phase, quality, resume, three, allowStill: still, feedback,
+      const answer = await agent({ ...job, phase, quality, resume, three: renderers.three, renderers, scenePlan,
+        allowStill: still, feedback,
         effort: job.direction?.effort || 'default' });
       signal.throwIfAborted();
       if (unavailable.has(answer)) return { answer };
@@ -298,7 +313,7 @@ export async function produceVideo(job, { agent, quality = qualityFromEnv(), rev
         digest ??= await fingerprint(check.clip, signal);
         rejected.set(digest, { issues: feedback.issues, needsResearch });
       }
-      await output('.json', JSON.stringify({ ...feedback, profile: profileId(job.profile),
+      await output('.json', JSON.stringify({ ...feedback, profile: profileId(job.profile), renderers, scenePlan,
         metrics: check?.metrics, modelHash: check?.modelHash, reviewRetriesLeft: budget.left }, null, 2) + '\n');
       if (readerFailure) throw readerFailure;
       if (verdict.verdict === 'pass') {

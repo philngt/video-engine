@@ -134,7 +134,7 @@ export function pinProject(data, task, { project, profileOverride }) {
   }
 }
 
-const omit = /^(?:make-video|three|node_modules|__pycache__|venv|(?:draft-|final-)?frames(?:[-_](?:draft|final))?|qa-.*|(?:previous-)?(?:cast|draft|final)\.mp4|reference\.png|(?:cast|review)-times\.json)$/iu;
+const omit = /^(?:make-video|three|model-tools|node_modules|__pycache__|venv|(?:draft-|final-)?frames(?:[-_](?:draft|final))?|qa-.*|(?:previous-)?(?:cast|draft|final)\.mp4|reference\.png|(?:cast|review)-times\.json)$/iu;
 const readFlags = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK;
 
 function check(ok) {

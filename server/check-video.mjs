@@ -10,6 +10,7 @@ import { verifyVideo } from './artifact.mjs';
 import { configFromEnv } from './config.mjs';
 import { parseReview } from './review.mjs';
 import { qualityFromEnv } from './profile.mjs';
+import { modelToolCapabilities } from './model-tools.mjs';
 import { stageThree } from './three.mjs';
 import { analyzeVideo } from './visual.mjs';
 
@@ -76,6 +77,8 @@ async function probe(review) {
     hint = 'Kiểm tra bộ dựng bằng npm run setup:three.';
     console.log(await stageThree(dir) ? 'Three.js đã sẵn sàng trên máy chủ.' :
       'Chưa bật Three.js. Có thể dựng bằng các công cụ khác.');
+    const models = await modelToolCapabilities();
+    console.log('Công cụ mô hình tùy chọn', models);
     if (review) {
       hint = 'Kiểm tra cấu hình bot trong .env.';
       const config = configFromEnv();
