@@ -23,7 +23,7 @@ function parse(answer, duration, alignment = false) {
   requireReview(!hasResearch || (alignment && typeof result.needsResearch === 'boolean' &&
     (!result.needsResearch || verdict === 'repair')));
   const hasCastFrames = alignment && Object.hasOwn(result, 'castFrames');
-  requireReview(Object.keys(result).length === (alignment ? 6 : 9) +
+  requireReview(Object.keys(result).length === (alignment ? 6 : 10) +
     Number(Object.hasOwn(result, 'inspectTimes')) + Number(hasResearch) + Number(hasCastFrames));
   if (alignment && !hasResearch) result.needsResearch = false;
   return result;
@@ -41,6 +41,7 @@ const composition = new Set(['atmosphere', 'abstract', 'typography']);
 export const reviewTimes = metrics => metrics.times.concat(...(metrics.extraTimes ?? []));
 
 const poseFix = {
+  figure: 'Cân lại tỷ lệ tay và chân với thân. Phối hợp vai, hông và chân trụ khi chuyển trọng lượng.',
   hands: 'Sửa đường nối cẳng tay với cổ tay, tỷ lệ lòng bàn tay, phía ngón cái và cách các ngón ôm vật.',
   identity: 'Phân biệt từng vai bằng dáng và tỷ lệ riêng. Giữ các nét đó khi đổi góc.',
   face: 'Căn hướng nhìn, mí mắt và khóe miệng theo góc đầu và phản ứng.',
@@ -51,11 +52,37 @@ const poseFix = {
 };
 const aspects = Object.keys(poseFix);
 
+// Compare the whole silhouette in a single tile. A detail of the feet
+// cannot verify that they carry the torso shown in another shot.
+function checkFigure(result, times) {
+  const { characterChecks: rows, figureView, characterForm, staging } = result;
+  const poses = rows.filter(row => row.figure === 'ok');
+  if (figureView === 'not-visible') return requireReview(!poses.length);
+  requireReview(characterForm !== 'no-human' && !(figureView === 'transfer' && staging === 'still'));
+  const supported = poses.find(row => row.support === 'ok');
+  if (poses.length && poses.every(row => row.anatomy === 'ok')) {
+    if (figureView === 'full' || (figureView === 'supported' && supported)) return;
+    // Extra sheets may go back in time or repeat the same instant.
+    const description = row => row.visible.trim().replace(/\s+/gu, ' ');
+    if (figureView === 'transfer' && poses.some(after => after.continuity === 'ok' &&
+      poses.some(before => times[before.frame - 1] < times[after.frame - 1] &&
+        (before.support === 'ok' || after.support === 'ok') &&
+        description(before) !== description(after)))) return;
+  }
+  // The focus sampler also includes both neighbours. Look for missing
+  // evidence of the same movement before asking for a new render.
+  const anchor = supported ?? poses[0] ?? rows[0] ?? result.evidence[0];
+  requireReview(anchor);
+  return { ...result, verdict: 'inspect', inspectTimes: [times[anchor.frame - 1]],
+    observation: 'Cần đối chiếu dáng toàn thân và điểm tựa ở các khung liền nhau.' };
+}
+
 // A filled silhouette says nothing about detached arms or a floating pelvis.
 // A concrete defect takes precedence over both a generic pass and an inspect.
 function checkPoses(result, times) {
   const { characterChecks: rows, characterForm, handAction } = result;
   requireReview(Array.isArray(rows) && rows.length <= 12 &&
+    ['transfer', 'supported', 'full', 'not-visible'].includes(result.figureView) &&
     ['grip', 'visible', 'not-visible'].includes(handAction) &&
     ['match', 'mismatch', 'unclear', 'not-applicable'].includes(result.castMatch));
   const frames = new Set(), problems = [], uncertain = new Set();
@@ -78,6 +105,8 @@ function checkPoses(result, times) {
   if (result.verdict !== 'pass') return result;
   if (uncertain.size) return { ...result, verdict: 'inspect', inspectTimes: [...uncertain].slice(0, 4) };
   if (characterForm === 'unclear') return repair(result, 'Chưa nhìn rõ tạo hình. Làm rõ chủ thể và tư thế trong khung.');
+  const inspection = checkFigure(result, times);
+  if (inspection) return inspection;
   if (characterForm !== 'no-human') requireReview(rows.some(row => row.anatomy === 'ok'));
   // A grip must be readable in one pose. Separate sightings of a sound
   // hand and contact elsewhere cannot establish that the grip works.
