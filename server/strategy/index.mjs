@@ -47,16 +47,16 @@ export function prepareStrategy({config,channel,series,video,channelVoice,overri
   const configBranch = select(validated,context);
   // Persist derived data only. Replaying a job cannot consult a newer history
   // or leak imported titles, thumbnails or notes into an agent prompt.
-  const compute = s => deriveFeedback(history,{...context,goals:s.groups.growth,origins:s.origins});
+  const compute = s => deriveFeedback(history,{...context,goals:s.groups.growth,origins:s.origins,audience:s.groups.audience});
   const feedback = compute(scope);
   const byScene = {}, cache = new Map();
   const selected = context.channel && configBranch.channels[context.channel];
   const branch = context.series ? selected?.series?.[context.series] : selected;
   const scenes = context.video && branch?.videos?.[context.video]?.scenes;
   if (history) for (const [id,patch] of Object.entries(scenes || {})) {
-    if (!patch.growth && !patch.narrative && !patch.content && !patch.visual) continue;
+    if (!patch.audience && !patch.growth && !patch.narrative && !patch.content && !patch.visual) continue;
     const scene = resolveStrategy(validated,{...context,scene:id,overrides});
-    const key = JSON.stringify([scene.groups.growth,scene.origins]);
+    const key = JSON.stringify([scene.groups.growth,scene.groups.audience,scene.origins]);
     if (!cache.has(key)) cache.set(key,compute(scene));
     const scoped = cache.get(key);
     // A scene needs only the selected proposals, not a copy of the analytics.

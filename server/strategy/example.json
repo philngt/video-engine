@@ -9,6 +9,7 @@
     "Tương lai gần": {
       "strategy": {
         "audience": {
+          "level": "general", "comprehension": "review", "maxSentenceWords": 22, "maxFigures": 2,
           "viewer": "Người xem Việt Nam quan tâm tới tác động đời thường của công nghệ.",
           "goal": "Phân biệt việc đang xảy ra với dự báo có điều kiện.",
           "knowledge": "Giải thích đơn vị bằng một ví dụ quen thuộc."

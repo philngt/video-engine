@@ -6,6 +6,8 @@ Server dùng [phiên đăng nhập Codex](https://developers.openai.com/codex/au
 
 ## Chiến lược kênh
 
+Bot mặc định hướng đến người xem phổ thông. Xem [cách rà từ khó, kiểm tra lời dẫn và đo mức hiểu](strategy/README.md#kiểm-tra-mức-hiểu).
+
 Chủ bot có thể cấu hình `VIDEO_STRATEGY_FILE`, `VIDEO_CHANNEL_PROFILE`, `VIDEO_STRATEGY_SERIES` và `VIDEO_CHANNEL_HISTORY`. Xem [cách đặt 7 nhóm chiến lược, thử nghiệm và đo lại](strategy/README.md). Đặt `--series` và `--video-id` trước các cờ khác, ngay sau `--documentary` nếu dùng. Các mã chỉ chọn mục đã cấu hình.
 
 ```text

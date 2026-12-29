@@ -14,6 +14,10 @@ export function editorialDirection(format, still = false, narrated = true) {
   const key = still ? 'still' : Object.hasOwn(directions, format) ? format : 'narrative';
   return {
     staging: directions[key],
+    comprehension: 'Theo audience của cảnh. Với general, viết để người xem khoảng 13–15 tuổi có thể theo dõi khi nghe một lần. ' +
+      'Mỗi câu một ý. Dùng lời thường ngày và cho thấy việc gì xảy ra trước khi gọi tên khái niệm. ' +
+      'Gắn số với chủ thể, mốc so sánh và ý nghĩa. Chỉ dùng ví dụ quy đổi có căn cứ. ' +
+      'Giữ ý nghĩa, mức chắc chắn, điều kiện, số, đơn vị và phạm vi của nguồn khi viết lại cả lời lẫn chữ trên hình.',
     ...(['narrative','explainer','walkthrough'].includes(key) && {
       continuity: 'Mỗi cảnh ghi hành động, hệ quả và dấu hiệu nhìn thấy. Nối trạng thái nhân vật, vật cầm, không gian và ánh sáng từ cuối cảnh trước sang đầu cảnh sau. Nêu lý do nếu có bước nhảy. Đối chiếu lại trên hình trước và sau điểm cắt.',
     }),

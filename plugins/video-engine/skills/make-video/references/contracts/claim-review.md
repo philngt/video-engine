@@ -14,3 +14,7 @@ Trả đúng một mục trong results cho từng id, không tự thêm id. Ghi 
 - conditional chỉ dành cho hypothesis. Người nghe phải nhận ra điều kiện và chỗ suy luận. Đối chiếu mọi tiền đề có thật với nguồn của đoạn. Nếu không có nguồn, chỉ có thể đặt tình huống giả định thuần túy. Lời mở đầu “nếu” không hợp thức hóa dữ kiện bịa, cáo buộc, sự kiện đã xảy ra hay trích dẫn giả. Với phim im lặng kiểm tra nội dung trong hình.
 - fiction chỉ dành cho tình tiết hư cấu minh bạch. Không để bản tin, câu nói hoặc nhân vật minh họa bị hiểu thành tư liệu thật.
 - revise khi nội dung không đạt, bằng chứng không liên quan, thiếu, mâu thuẫn, nhãn sai hoặc còn nghi ngờ. Ưu tiên yêu cầu xóa, thu hẹp, tách đoạn hay viết lại thành giả thuyết có điều kiện. Không cho qua chỉ vì có một URL hoặc một câu miễn trừ.
+
+Khi có `comprehensionWarnings`, đối chiếu từng cảnh báo với ngữ cảnh và kiến thức của người xem. Kiểm tra cả thuật ngữ ngoài danh sách. Nếu nghe một lần dễ nhầm đối tượng, mức tăng với tỷ trọng, hoặc khả năng với kết quả đã đo, đặt `presentation.acceptable=false` và ghi mã đoạn cùng cách nói dễ hiểu hơn. Một cảnh báo tự động có thể thừa nếu phim đã giải thích rõ. Đánh giá nguồn riêng.
+
+Khi có `beforeSimplification`, so từng đoạn cùng mã với lời mới và đoạn trích. Chú ý các chữ “ít nhất”, “có thể”, “theo hợp đồng”, nhóm đối tượng, mốc thời gian, đơn vị và điều kiện. Nếu bản mới làm mất ý dù vẫn đọc trôi chảy, yêu cầu sửa. Phần lời cũ chỉ dùng để so nghĩa, không dùng làm căn cứ thay cho nguồn.

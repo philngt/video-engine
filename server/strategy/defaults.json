@@ -2,7 +2,11 @@
   "audience": {
     "viewer": "Xác định người xem từ đề bài và tình huống họ quan tâm.",
     "goal": "Chọn một điều người xem có thể hiểu, cảm nhận hoặc làm sau khi xem.",
-    "knowledge": "Giải thích thuật ngữ lạ ngay khi cần dùng."
+    "knowledge": "Giải thích thuật ngữ khi xuất hiện lần đầu. Ưu tiên ví dụ quen thuộc, giữ đúng phạm vi của nguồn.",
+    "level": "general",
+    "comprehension": "review",
+    "maxSentenceWords": 22,
+    "maxFigures": 2
   },
   "content": {
     "topic": "Giữ trọng tâm của đề bài.",
@@ -36,6 +40,8 @@
     "packaging": "Tiêu đề và ảnh bìa phải đúng nội dung, giữ nguyên giới hạn của kết luận.",
     "maxShorts": 3,
     "minViews": 100,
+    "minSurveyResponses": 10,
+    "targetComprehensionPercent": 80,
     "minEpisodes": 2,
     "targetCtrPercent": 5,
     "targetViewPercent": 50,

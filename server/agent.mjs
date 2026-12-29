@@ -179,7 +179,7 @@ function promptContext(options) {
 export async function runAgent(options) {
   const { voiceDir, bin = 'codex', model, mode, jobDir, hasImage, signal, resume } = options;
   const review = mode === 'review';
-  const checking = review || mode === 'alignment';
+  const checking = review || mode === 'alignment' || mode === 'retell';
   const selecting = mode === 'profile';
   const outlining = mode === 'episode';
   const claimReview = mode === 'claimReview';
@@ -199,7 +199,9 @@ export async function runAgent(options) {
     prompt = await readFile(join(skill, 'references/contracts', contract + '.md'), 'utf8') + '\n' + options.text;
   } else if (selecting || checking) {
     const contract = selecting ? 'profile-selection' : 'telegram-' + mode;
-    const input = selecting ? selectionInput(promptContext(options)) : {
+    const input = selecting ? selectionInput(promptContext(options)) : mode === 'retell' ? {
+      level: options.level, narration: options.narration, visible: options.visible, retryHint: options.retryHint,
+    } : {
       phase: options.phase, allowStill: options.allowStill, format: options.format, retryHint: options.retryHint,
       ...(review ? { metrics: options.metrics, hasCastSheet: !!options.castSheet } : { comparison: options.comparison }),
     };

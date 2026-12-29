@@ -114,12 +114,20 @@ test('real renders change decoded frames, reject stale assembly, measure the mas
   const decoded = path => execFileSync('ffmpeg',['-v','error','-i',path,'-map','0:v','-f','hash','-hash','sha256','-'],{encoding:'utf8'});
   const a=await renderEpisode(file,options);
   const base=decoded(a.master);
+  const firstRead=await loadJSON(join(out,'release','comprehension.json'));
+  assert.ok(firstRead.issues.some(x=>x.id==='finish' && x.end>x.start && x.term==='tác vụ'));
   await assert.rejects(renderEpisode(file,{...style,assemble:true}),/stale shot/);
   const b=await renderEpisode(file,style);
   assert.notEqual(base,decoded(b.master));
   assert.equal(b.cached,0);
   assert.ok(b.elapsedMs > 0);
   assert.equal((await loadJSON(join(out,'release','production.json'))).elapsedMs,b.elapsedMs);
+  const clarity=await loadJSON(join(out,'release','comprehension.json'));
+  assert.equal(clarity.releaseHash,(await loadJSON(join(out,'release','strategy.json'))).releaseHash);
+  // The selected picture replaces the terminal and removes its text.
+  assert.ok(!clarity.issues.some(x=>x.id==='finish' && x.term==='tác vụ'));
+  assert.notEqual(firstRead.releaseHash,clarity.releaseHash);
+  assert.doesNotMatch(JSON.stringify(await loadJSON(b.metadata)),/unexplained-term|comprehension/);
   const report=await loadJSON(b.pictureQA);
   assert.equal(report.masterHash,await digest(b.master));
   assert.equal(report.semanticReview,'required');

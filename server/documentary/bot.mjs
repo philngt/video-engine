@@ -10,6 +10,8 @@ import { sourceTable } from './claims.mjs';
 import { digest, editorialContext, hash, loadJSON, saveJSON } from './media.mjs';
 import { finishEpisode } from './episode.mjs';
 import { reviewClaims, splitParts } from './claim-review.mjs';
+import { audienceReport } from './comprehension.mjs';
+import { compareWording } from '../strategy/comprehension.mjs';
 import { parseOutline } from './outline.mjs';
 
 // Only the host can write the plan and the reviewed cut cache. The artist
@@ -29,7 +31,17 @@ export async function planDocumentary(job, options, channel, narrated) {
     previous:prior, feedback:job.recovery?.failures?.at(-1)?.issues };
   // Recheck even a saved outline against the current server-side record set.
   // Failed reviews get a bounded rewrite, never an automatic change of label.
-  for (let i=resume && prior ? -1 : 0; i<3; i++) {
+  const flatten = plan => splitParts(plan).map(({id,part,chapter})=>({id,...part,chapter}));
+  const failure = job.recovery?.failures?.at(-1);
+  const rewrite = resume && prior && failure?.needsOutline;
+  const rejectedPart = rewrite && failure.partId && flatten(prior).find(p=>p.id===failure.partId);
+  let wordingBase = rewrite ? flatten(prior) : undefined;
+  const preserve = 'Chỉ sửa cách diễn đạt. Giữ nguyên mã đoạn, nguồn, trích dẫn, nhãn, chủ thể, số, đơn vị, mức chắc chắn và điều kiện. ';
+  if (rewrite) {
+    if (rejectedPart) request.rejectedPart = rejectedPart.id;
+    request.retryHint = preserve+'Sửa lời theo feedback ở rejectedPart rồi gửi lại toàn bộ kế hoạch.';
+  }
+  for (let i=resume && prior && !rewrite ? -1 : 0; i<3; i++) {
     const raw = i < 0 ? JSON.stringify(prior) : await agent({mode:'episode', bin, model, runtime, signal,
       effort:direction.effort, text:JSON.stringify(request)});
     signal.throwIfAborted();
@@ -51,14 +63,43 @@ export async function planDocumentary(job, options, channel, narrated) {
     }
     catch (err) {
       const issue = err.code === 'VIDEO_PLAN' ? err.message : 'Invalid schema';
+      if (wordingBase) {
+        request.retryHint = preserve+issue;
+        continue;
+      }
       request.retryHint = issue + '. Kiểm tra từng đoạn. Chỉ dùng sourceRecords và support nguyên văn từ summary. ' +
         'Khi thiếu chứng cứ, bỏ chi tiết sai hoặc viết lại thành giả thuyết có điều kiện ngay từ đầu lời kể.';
       continue;
     }
-    const {revised,findings,observedTrials:verifiedTrials} = await reviewClaims(episode,job,options);
+    const rows = flatten(episode);
+    if (rejectedPart && rows.some(p=>p.id===rejectedPart.id && sameScript(p.narration,rejectedPart.narration))) {
+      request.retryHint = preserve+'Lời đoạn '+rejectedPart.id+' vẫn chưa được sửa theo feedback.';
+      continue;
+    }
+    if (wordingBase) {
+      const changes = compareWording(wordingBase,rows);
+      if (changes.length) {
+        request.retryHint = preserve+'Khôi phục thông tin ở '+changes.slice(0,8).join(', ')+'.';
+        continue;
+      }
+    }
+    const comprehension = audienceReport(episode,rows,{mode:'bot',policy:strategy,language:channel.language});
+    if (comprehension.blocking) {
+      wordingBase ??= rows;
+      request.previous = episode;
+      request.retryHint = preserve+'Viết lại bằng lời quen thuộc theo editorNotes.';
+      request.editorNotes = comprehension.issues.filter(x=>x.blocking).slice(0,8)
+        .map(x=>[x.id,x.field,x.term,x.suggestion].join(' · '));
+      continue;
+    }
+    const {revised,findings,claimRejected,observedTrials:verifiedTrials} = await reviewClaims(episode,job,
+      {...options,comprehension,wordingBase});
     if (!revised.length) return {episode,findings,observedTrials:verifiedTrials};
+    // A genuine factual objection can require changing or dropping a claim.
+    wordingBase = claimRejected ? undefined : wordingBase ?? rows;
     request.previous = episode;
-    request.retryHint = 'Sửa căn cứ hoặc cách dựng theo editorNotes. Giữ nguyên những đoạn đã đạt.';
+    request.retryHint = claimRejected ? 'Sửa căn cứ theo editorNotes. Giữ nguyên những đoạn đã đạt.' :
+      preserve+'Sửa cách trình bày theo editorNotes. Giữ nguyên những đoạn đã đạt.';
     request.editorNotes = revised.slice(0,8);
   }
   throw Object.assign(Error('No adequately supported documentary outline'),{code:'VIDEO_PLAN'});
@@ -151,7 +192,7 @@ export async function produceDocumentary(job, options) {
     const snippet = JSON.stringify({ treatment, title, claim:part.claim, support:part.support, visual:part.visual, seconds:part.seconds, continuity, fiction,
       previous:parts[index-1]?.part.visual, next:parts[index+1]?.part.visual, channel:sceneChannel,
       opening:index===0, ending:index===parts.length-1 });
-    const key = hash({id,part,snippet,scoped,sceneProfile,narrated,voiceScript,reference,identity,quality,cast,sourceNotes:references,
+    const key = hash({reviewVersion:2,id,part,snippet,scoped,sceneProfile,narrated,voiceScript,reference,identity,quality,cast,sourceNotes:references,
       castHash:part.actors ? castHash : undefined});
     const path = join(cache,key+'.mp4');
     let record = await reuse(previous,cache,key,signal);
@@ -197,6 +238,9 @@ export async function produceDocumentary(job, options) {
           record.cast = await digest(target,signal);
         }
         await saveJSON(join(cache,key+'.json'),record);
+      } catch (error) {
+        if (error instanceof ReplanRequired && error.failure.needsOutline) error.failure.partId=id;
+        throw error;
       } finally {
         if (reference) await rm(join(child,'reference.png'),{force:true}).catch(()=>{});
       }

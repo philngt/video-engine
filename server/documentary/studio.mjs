@@ -10,6 +10,7 @@ import { speechLanguage, voicePaths } from '../voice.mjs';
 import { channelProfile } from './channel.mjs';
 import { auditPublication, checkClaim, sourceTable } from './claims.mjs';
 import { directShot, inspectPicture } from './directing.mjs';
+import { audienceReport, requireClarity } from './comprehension.mjs';
 import { finishEpisode } from './episode.mjs';
 import { mediaDuration } from './mix.mjs';
 import { analyzeReference, digest, hash, loadJSON, localFile, saveJSON, searchCatalog, subtitleStats, validateCatalog } from './media.mjs';
@@ -105,7 +106,10 @@ export function planEpisode(episode, language = 'vi', policy, trials = []) {
   // set a limit. Deduplicate chapter numbers before counting clips.
   const limit = snapshot.origins['growth.maxShorts'] === 'default' ? undefined : snapshot.groups.growth.maxShorts;
   const clips = {shorts:shorts.slice(0,limit), shortChapters:[...new Set(shortChapters)].slice(0,limit)};
-  const publication = auditPublication({...episode,...clips},cuts.map(({chapter,shot}) => ({...shot,chapter})),{language});
+  const inputs = cuts.map(({chapter,shot}) => ({...shot,chapter}));
+  const publication = auditPublication({...episode,...clips},inputs,{language});
+  const comprehension = audienceReport({...episode,...clips},inputs,{language,policy});
+  requireClarity(comprehension);
   const credits = new Set(episode.credits ?? []);
   for (const {shot} of cuts) {
     for (const url of shot.sources ?? []) credits.add(url);
@@ -114,7 +118,7 @@ export function planEpisode(episode, language = 'vi', policy, trials = []) {
       credits.add([a.title ?? a.id, a.author, a.license, a.source, a.changes].filter(Boolean).join(' · '));
     }
   }
-  return { cuts, catalog, credits: [...credits], minimumSeconds, clips, publication,
+  return { cuts, catalog, credits: [...credits], minimumSeconds, clips, publication, comprehension,
     strategy:strategyReport(policy,[...ids],{trials}),
     direction: { ...editorialDirection('explainer',false,cuts.some(({shot}) => shot.say || shot.voice)),
       ...(directed && {beats}) },
@@ -311,7 +315,7 @@ if (import.meta.main) {
       const {cuts,credits,direction,layoutWarnings,strategy,minimumSeconds,clips} = plan;
       const claims = Object.fromEntries(['fact','hypothesis','fiction'].map(c =>
         [c,cuts.filter(({shot}) => shot.claim===c).length]));
-      result = { shots:cuts.length, credits, publication:plan.publication, chapters:cuts.at(-1).chapter+1, claims, direction, layoutWarnings,
+      result = { shots:cuts.length, credits, publication:plan.publication, comprehension:plan.comprehension, chapters:cuts.at(-1).chapter+1, claims, direction, layoutWarnings,
         minimumSeconds, shorts:clips.shorts.length || clips.shortChapters.length, strategy };
     } else throw Error('studio render|plan|search <episode.json> or studio inspect <local.mp4>');
     console.log(JSON.stringify(result,null,2));

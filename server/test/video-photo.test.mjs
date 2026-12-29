@@ -4,7 +4,7 @@ import { lstat, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { viewer, alignment } from '../fixtures/replies.mjs';
+import { viewer, alignment, retell } from '../fixtures/replies.mjs';
 import { createBot } from '../bot.mjs';
 import { openState } from '../state.mjs';
 import { createTelegram } from '../telegram.mjs';
@@ -27,22 +27,29 @@ const args = process.argv.slice(2);
 const prompt = readFileSync(0, 'utf8');
 const image = args.includes('--image') ? args[args.indexOf('--image') + 1] : 'reference.png';
 const comparison = args.some(a => a.endsWith('alignment.schema.json'));
+const listener = args.some(a => a.endsWith('retell.schema.json'));
 const structured = args.includes('--output-schema');
 const selection = structured && args.includes('--image') && image.endsWith('.png');
-const review = structured && !selection && !comparison;
-const phase = selection ? 'profile' : comparison ? 'alignment' : review ? 'review' : JSON.parse(prompt.split('\\n').at(-1)).phase;
+const review = structured && !selection && !comparison && !listener;
+const phase = selection ? 'profile' : comparison ? 'alignment' : listener ? 'retell' : review ? 'review' : JSON.parse(prompt.split('\\n').at(-1)).phase;
 const trace = ${JSON.stringify(tracePath)};
 appendFileSync(trace, JSON.stringify({
   phase, args, prompt, cwd: process.cwd(), hasToken: 'TELEGRAM_BOT_TOKEN' in process.env,
-  header: comparison ? null : readFileSync(image).subarray(0, 3).toString('hex'),
+  header: comparison || listener ? null : readFileSync(image).subarray(0, 3).toString('hex'),
 }) + '\\n');
 const output = args[args.indexOf('-o') + 1];
 if (selection) {
   writeFileSync(output, JSON.stringify({ profile: 'editorial' }));
   process.exit(0);
 }
+if (listener) {
+  writeFileSync(args[args.indexOf('-o') + 1], ${JSON.stringify(retell)});
+  process.exit(0);
+}
 if (comparison) {
-  writeFileSync(output, ${JSON.stringify(alignment)});
+  writeFileSync(output, JSON.stringify({
+    ...${alignment}, comprehension: JSON.parse(prompt.split('\\n').at(-1)).comparison.retell ? 'clear' : 'not-assessed',
+  }));
   process.exit(0);
 }
 if (review) {
@@ -125,7 +132,7 @@ writeFileSync(output, phase === 'draft' ? 'Đã dựng nháp' : 'Đã dựng xon
     const trace = await readFile(tracePath, 'utf8');
     const calls = trace.trim().split('\n').map(line => JSON.parse(line));
     assert.deepEqual(calls.map(c => c.phase),
-      ['profile', 'draft', 'review', 'draft', 'review', 'alignment', 'final', 'review', 'alignment']);
+      ['profile', 'draft', 'review', 'draft', 'review', 'alignment', 'final', 'review', 'retell', 'alignment']);
     assert.deepEqual(JSON.parse(calls[3].prompt.split('\n').at(-1)).feedback.issues, ['Dời ảnh tham chiếu sang phải.']);
     for (const value of [token, path, photo.file_id, photo.file_unique_id, 'api.telegram.org']) {
       assert.ok(!trace.includes(value));
@@ -143,7 +150,17 @@ writeFileSync(output, phase === 'draft' ? 'Đã dựng nháp' : 'Đã dựng xon
         assert.match(prompt, /Kể chuyện theo ảnh/);
         assert.ok(args.some((a, i) => a === '--sandbox' && args[i + 1] === 'read-only'));
         assert.ok(args.some((a, i) => a === '--disable' && args[i + 1] === 'shell_tool'));
+      } else if (phase === 'retell') {
+        assert.notEqual(cwd, dir);
+        assert.doesNotMatch(prompt, /Kể chuyện theo ảnh|private_file_id|characterStyle|reference\.png/);
+        const data = JSON.parse(prompt.split('\n').at(-1));
+        assert.equal(data.level, 'general');
+        assert.deepEqual(data.narration, ['Lời kể của phim.']);
+        assert.equal(data.visible[0].visible, 'Cốc ở bên phải.');
       } else if (phase === 'alignment') {
+        const { comparison } = JSON.parse(prompt.split('\n').at(-1));
+        if (comparison.phase === 'draft') assert.equal(comparison.retell, undefined);
+        else assert.deepEqual(comparison.retell, JSON.parse(retell));
         assert.ok(prompt.includes('"characterStyle":"editorial"'));
         assert.notEqual(cwd, dir);
         assert.match(prompt, /Kể chuyện theo ảnh/);
@@ -154,7 +171,7 @@ writeFileSync(output, phase === 'draft' ? 'Đã dựng nháp' : 'Đã dựng xon
       } else if (phase === 'review') {
         assert.notEqual(cwd, dir);
         assert.equal(header, 'ffd8ff');
-        assert.doesNotMatch(prompt, /Kể chuyện theo ảnh|reference\.png|private_file_id/);
+        assert.doesNotMatch(prompt, /Kể chuyện theo ảnh|Lời kể của phim|reference\.png|private_file_id/);
         assert.ok(args.some((a, i) => a === '--sandbox' && args[i + 1] === 'read-only'));
         assert.ok(args.some((a, i) => a === '--disable' && args[i + 1] === 'shell_tool'));
         await assert.rejects(lstat(input), { code: 'ENOENT' });

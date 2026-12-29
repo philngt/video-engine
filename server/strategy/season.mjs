@@ -88,7 +88,7 @@ export function seasonPlan(input,{history,config}={}) {
   const eligible = [];
   const {groups,origins} = resolveStrategy(config,{channel,series});
   const feedback = deriveFeedback(history && {...history,episodes:comparable},
-    {channel,series,goals:groups.growth,origins,onEligible:e=>eligible.push(e)});
+    {channel,series,goals:groups.growth,origins,audience:groups.audience,onEligible:e=>eligible.push(e)});
   const applied = feedback.experiments.map(t=>t.id);
   const amount = value => Number.isFinite(value) && value>=0 ? value : NaN;
   const layouts = {};
@@ -99,7 +99,7 @@ export function seasonPlan(input,{history,config}={}) {
   }
   return {channel,series,asOf,windowDays,simulation:input.synthetic === true,autoPublish:false,selected,deferred,
     plannedMinutes:selected.reduce((n,t)=>n+t.minutes,0),
-    feedback:{status:feedback.status,sampleSize:feedback.sampleSize,metrics:feedback.metrics,
+    feedback:{status:feedback.status,sampleSize:feedback.sampleSize,metrics:feedback.metrics,counts:feedback.counts,
       comparisons:feedback.comparisons,recommended:applied,layouts,
       medianEditMinutesPerMinute:median(eligible.map(e=>amount(e.effort?.editingMinutes)*60/e.duration)),
       medianVndPerMinute:median(eligible.map(e=>amount(e.effort?.costVnd)*60/e.duration)),

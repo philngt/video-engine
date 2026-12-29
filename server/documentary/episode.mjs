@@ -40,7 +40,7 @@ export async function finishEpisode({dir,...options}) {
             !names.includes(entry.file)) await rm(join(dir,entry.file),{force:true});
       }
     }
-    for (const name of ['captions.srt','transcript.json','strategy.json','mix-rejection.json','picture-qa.json','picture-rejection.json']) {
+    for (const name of ['captions.srt','transcript.json','strategy.json','comprehension.json','mix-rejection.json','picture-qa.json','picture-rejection.json']) {
       if (!names.includes(name)) await rm(join(dir,name),{force:true});
     }
     await rename(result.metadata,move(result.metadata));
@@ -82,10 +82,21 @@ async function candidate({ dir, inputs, episode, channel, signal, strategy, chec
     if (release.shortChapters) release.shortChapters = release.shortChapters.slice(0,limit);
   }
   audit.publication = auditPublication({...release,chapters},index.inputs,{language:channel.language,parts:mix.chapters});
+  let comprehension;
+  if (strategy) {
+    const { audienceReport, requireClarity } = await import('./comprehension.mjs');
+    comprehension = audienceReport({...release,chapters},index.inputs,
+      {mode:'release',snapshot:strategy,parts:mix.chapters,language:channel.language});
+    requireClarity(comprehension);
+  }
   await saveJSON(join(dir,'evidence.json'),audit);
   const files = await packageEpisode({ dir, channel, episode: release, duration, master, chapters, signal,
     speech:mix.qa.speech, strategyHash:strategy ? hash(strategy) : undefined });
-  if (strategy) await saveJSON(join(dir,'strategy.json'),{...strategy,releaseHash:hash(await loadJSON(files.metadata))});
+  if (strategy) {
+    const releaseHash=hash(await loadJSON(files.metadata));
+    await saveJSON(join(dir,'strategy.json'),{...strategy,releaseHash});
+    await saveJSON(join(dir,'comprehension.json'),{...comprehension,releaseHash});
+  }
   await saveJSON(join(dir, 'timeline.json'), { id:episode.id, title:episode.title, chapters, duration, evidence:publicIndex });
   return { master, preview, duration, chapters, ...files };
 }

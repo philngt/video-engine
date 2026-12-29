@@ -139,6 +139,43 @@ npm run channel -- retention --metadata out/youtube.json --input retention-thuc.
 
 **Khi thử bằng dữ liệu mô phỏng**, luôn thêm `--synthetic` cho `retention`. Với `--save`, lệnh này ghi `feedback-synthetic.json` riêng và giữ nguyên `feedback.json`. Lệnh `index` bỏ qua dữ liệu được đánh dấu mô phỏng.
 
+### Đo mức hiểu bằng hai câu hỏi sau khi xem
+
+Chọn người đã xem đúng bản đăng trong cùng khoảng ngày của `retention --save`. Chia riêng khán giả phổ thông (`general`) và người có chuyên môn (`specialist`). Thống nhất trước ý nào cần nhớ, phần nào đã có bằng chứng và phần nào chỉ là giả định. Hỏi từng người trước khi giải thích thêm.
+
+1. “Nếu kể lại cho một người bạn bằng một câu, bạn sẽ nói gì?” Đếm số người nói đúng ý chính theo nghĩa, không cần lặp đúng lời dẫn.
+2. Nếu phim có giả thuyết, hỏi “Điều nào đã được kiểm chứng, điều nào mới là giả định?” Đếm số người phân biệt đúng. Bỏ hẳn `hypothesisCorrect` nếu không hỏi cả nhóm. Chỉ điền `0` khi đã hỏi và không ai trả lời đúng.
+
+Mỗi người chỉ tính một lần trong một nhóm. `responses` là số người đã trả lời bộ câu hỏi, tối đa bằng số lượt xem của tập trong kỳ. Chỉ nhập số đếm gộp. Không đưa họ tên, mã người xem, câu trả lời thô hay nhận xét của biên tập viên vào tệp. Engine từ chối trường lạ và không suy ra mức hiểu từ lượt thích hoặc thời lượng xem.
+
+Ví dụ sau dùng **số liệu mô phỏng**. Chép đúng `metadataHash`, `video`, `from`, `to` từ `feedback-synthetic.json` vào `survey-demo.json` trước khi chạy. Cần có số lượt xem trong báo cáo và còn đủ các tệp của bản xuất để kiểm tra.
+
+```json
+{
+  "synthetic": true,
+  "metadataHash": "<chép metadataHash từ báo cáo>",
+  "video": "VIDEO_ID_11",
+  "from": "2026-12-01",
+  "to": "2026-12-07",
+  "level": "general",
+  "responses": 12,
+  "mainIdeaCorrect": 9,
+  "hypothesisCorrect": 6
+}
+```
+
+```sh
+npm run channel -- survey --metadata out/youtube.json --input survey-demo.json --synthetic --save
+```
+
+Với khảo sát thật, tạo tệp riêng từ các số đếm thực tế, bỏ trường `synthetic` và lấy bốn trường đối chiếu từ `feedback.json`. Bỏ `--save` để chỉ kiểm tra.
+
+```sh
+npm run channel -- survey --metadata out/youtube.json --input survey-thuc.json --save
+```
+
+Mỗi lần lưu thay toàn bộ kết quả cùng nhóm trong thư mục bản xuất. Dữ liệu thật ở `survey-general.json` hoặc `survey-specialist.json`. Lệnh `index` bỏ qua bản có đuôi `-synthetic.json`, sai bản dựng, sai video hoặc lệch kỳ đo. Không đưa khảo sát bản nháp trước phát hành vào vòng phản hồi này. Việc nhập số liệu không xác nhận duyệt phim và không cấp quyền đăng.
+
 ### Lập danh sách các tập đã dựng
 
 ```sh
@@ -186,6 +223,10 @@ node documentary/studio.mjs plan ep03/episode.json --series dien --history build
 | `averageViewPercentage` của các tập có CTR đạt mục tiêu | Từ `targetViewPercent = 50`% | `content.angle` |
 | `openingDropPoints` khi mẫu bắt đầu trước giây 30 | Dưới `dropPoints = 5` điểm | `narrative.hook` |
 | `bodyDropPoints` từ giây 30 | Dưới `dropPoints = 5` điểm | `visual.graphics` |
+| `mainIdeaPercent` kể lại đúng ý chính | Từ `targetComprehensionPercent = 80`% | `audience.knowledge` qua `explain-terms` |
+| `hypothesisPercent` nhận ra giả thuyết | Từ `targetComprehensionPercent = 80`% | `audience.knowledge` qua `mark-hypotheses` |
+
+Hai chỉ số cuối chỉ dùng khảo sát đúng `audience.level` có ít nhất `growth.minSurveyResponses = 10` người mỗi tập, ngoài các điều kiện chung. Không gộp hai nhóm, không tính dữ liệu thiếu là 0. `references[].survey` cho biết nhóm và số người trả lời. Nếu cả hai chỉ số đều thấp, thử từng thay đổi một rồi hỏi lại cùng câu ở tập sau. So sánh thử nghiệm cần đúng nhóm và đủ cỡ mẫu đã đặt khi đề xuất. Đặt `audience.comprehension` thành `off` để bỏ qua hai chỉ số. Mẫu tự nguyện không đại diện cho toàn bộ người xem và không chứng minh nguyên nhân.
 
 **3. Chọn thử nghiệm và đo lại.** `feedback.experiments` xếp ưu tiên theo độ lệch tương đối nhân số quan sát, tối đa một đề xuất mỗi nhóm. Chỉ các trường còn mặc định mới nhận gợi ý. Xem `strategy.recommended` của lệnh `plan`, tự chỉnh nội dung tập và ghi nhận lựa chọn khi dựng. Ví dụ nếu đã áp dụng thử nghiệm `packaging-specific` trong danh sách đề xuất, dùng lệnh sau.
 

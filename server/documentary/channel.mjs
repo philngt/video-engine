@@ -563,6 +563,7 @@ export async function channelHistory(root, channel) {
   check(typeof root === 'string' && root.trim() && typeof channel === 'string' && channel.trim(), 'root/channel');
   // Standalone packagers copy the media modules without the strategy engine.
   const { appliedTrials } = await import('../strategy/feedback.mjs');
+  const { surveyFor, surveyLevels } = await import('../strategy/survey.mjs');
   const episodes = [];
   async function visit(dir) {
     const files = await readdir(dir, { withFileTypes: true });
@@ -596,12 +597,21 @@ export async function channelHistory(root, channel) {
             await reviewRelease(dir,m,reviewed ? review.trials : []).then(()=>true,()=>false))) &&
           feedback.synthetic !== true && (!review || reviewed) &&
           (!needsStrategy || bound);
+        // Invalid, stale and simulated surveys never replace real viewing metrics.
+        const surveys = {};
+        if (matched && m.masterHash) for (const level of surveyLevels) {
+          const name = 'survey-' + level + '.json';
+          if (!has(name)) continue;
+          const survey = surveyFor(await loadJSON(join(dir,name),4096).catch(()=>null),feedback);
+          if (survey?.level===level) surveys[level] = survey;
+        }
         episodes.push({ id: m.id, title: m.title, duration: m.duration, chapters: m.chapters.length,
           package: relative(root, path), packagedAt: (await stat(path)).mtime.toISOString(), releaseHash,
           ...(bound && { series:snapshot.context.series ?? null, strategyVideo:snapshot.context.video,
             trials }),
           ...(production?.releaseHash === releaseHash && {renderMs:production.elapsedMs}),
           ...(matched && indexedMeasurements(m,feedback)),
+          ...(Object.keys(surveys).length && {surveys}),
         });
       }
       return;
@@ -643,6 +653,7 @@ async function cli([cmd, ...args]) {
   const options = {
     upload: { metadata: strings, master: strings, 'confirm-private': flag, 'publish-at': strings, 'confirm-schedule': flag },
     retention: { ...reports, synthetic:flag, input: strings, 'overview-json': strings, from: strings, to: strings },
+    survey: {metadata:strings, input:strings, synthetic:flag, save:flag},
     analytics: { ...reports, from: strings, to: strings, overview: flag },
     index: { root: strings, channel: strings },
     review: {metadata:strings, 'confirm-reviewed':flag, 'confirm-numbers':flag, trial:{type:'string',multiple:true}},
@@ -656,6 +667,22 @@ async function cli([cmd, ...args]) {
   }
   check(v.metadata, '--metadata');
   const metadata = await json(v.metadata);
+  if (cmd === 'survey') {
+    check(v.input,'--input');
+    const { surveyFor } = await import('../strategy/survey.mjs');
+    const dir = dirname(resolve(v.metadata));
+    const synthetic = v.synthetic === true;
+    const suffix = synthetic ? '-synthetic.json' : '.json';
+    const feedback = await loadJSON(join(dir,'feedback'+suffix));
+    check(metadata.masterHash && feedback.episode === metadata.id && feedback.metadataHash === hash(metadata),
+      'survey release');
+    await reviewRelease(dir,metadata);
+    // A malformed input must not print a fragment of an individual response.
+    const survey = surveyFor(await loadJSON(v.input,4096).catch(()=>null),feedback,synthetic);
+    check(survey,'survey counts, fields, video, release, audience or reporting window');
+    if (v.save) await saveJSON(join(dir,'survey-'+survey.level+suffix),survey);
+    return survey;
+  }
   if (cmd === 'review') {
     check(v['confirm-reviewed'] === true,'final editorial confirmation');
     const dir = dirname(resolve(v.metadata));
