@@ -1,5 +1,11 @@
 # Video Engine
 
+[![Xem phim Vì sao AI phải xếp hàng chờ điện? (1 phút 40 giây)](docs/showcase/ai-cho-dien.webp)](https://raw.githubusercontent.com/philngt/video-engine/main/docs/showcase/ai-cho-dien.mp4)
+
+**[Xem phim đầy đủ · 720p](https://raw.githubusercontent.com/philngt/video-engine/main/docs/showcase/ai-cho-dien.mp4)** · 1 phút 40 giây · Giọng Adam · Phụ đề tiếng Việt
+
+Có chip rồi, vì sao vẫn phải chờ điện? Phim kể chuyện các trung tâm dữ liệu chờ nối điện. Đoạn cuối mời bạn thử tưởng tượng mình được giảm giá nếu để AI dựng video qua đêm.
+
 **Mở thư mục repo trong Codex, Claude Code hoặc Google Antigravity và mô tả video muốn làm.** Agent đọc các contract, soạn hồ sơ phim và chọn công cụ phù hợp và tự viết mã cho câu chuyện đó. Bạn có thể giao việc bằng tiếng Việt.
 
 > Tạo video khoảng 60 giây giải thích concept của https://github.com/philngt/contextd cho lập trình viên mới dùng AI. Kể bằng một tình huống đời thường, dùng nhân vật hoạt hình có biểu cảm và giọng Adam. Xuất MP4.
