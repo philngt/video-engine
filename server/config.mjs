@@ -61,7 +61,10 @@ export function configFromEnv(env = process.env) {
   const voiceDir = video === 'true' ? voicePaths(undefined, env).root : undefined;
   return {
     token, owner, bin, model, models, reviewModel, quality, runtime: runtimeFromEnv(env), dataDir, video: video === 'true', voiceDir,
-    videoMaxPlans: positiveLimit(env, 'VIDEO_MAX_PLANS', 0, Number.MAX_SAFE_INTEGER),
+    videoMaxPlans: positiveLimit(env, 'VIDEO_MAX_PLANS', 3, Number.MAX_SAFE_INTEGER),
+    videoTotalMinutes: positiveLimit(env, 'VIDEO_TOTAL_MINUTES', 180, 10080),
+    videoJobMiB: positiveLimit(env, 'VIDEO_JOB_MIB', 8192, 1048576),
+    videoAgentCalls: positiveLimit(env, 'VIDEO_AGENT_CALLS', 200, 10000),
     videoWorkers: positiveLimit(env, 'VIDEO_WORKERS', 1, 4),
     videoQueueLimit: positiveLimit(env, 'VIDEO_QUEUE_LIMIT', 4, 50),
     chatQueueLimit: positiveLimit(env, 'CHAT_QUEUE_LIMIT', 4, 50),

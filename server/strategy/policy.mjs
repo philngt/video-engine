@@ -40,6 +40,12 @@ function nameOf(value, scope) {
 const integer = (min, max) => n => Number.isSafeInteger(n) && n >= min && n <= max;
 const percentage = n => Number.isFinite(n) && n >= 0 && n <= 100;
 const valid = {
+  'audience.level': value => ['general','specialist'].includes(value),
+  'audience.comprehension': value => ['off','review','strict'].includes(value),
+  'audience.maxSentenceWords': integer(5,100),
+  'audience.maxFigures': integer(1,12),
+  'growth.minSurveyResponses': integer(1,1_000_000),
+  'growth.targetComprehensionPercent': percentage,
   'visual.profile': value => value === 'auto' || value === 'custom' || Object.hasOwn(profiles, value),
   'evidence.minSources': integer(1, 12),
   'evidence.requirePrimary': value => typeof value === 'boolean',
@@ -121,7 +127,8 @@ export function validateStrategy(config = {}) {
   return result;
 }
 
-const experimental = new Set(['narrative.hook', 'narrative.pacing', 'visual.graphics', 'growth.packaging', 'content.angle']);
+const experimental = new Set(['narrative.hook', 'narrative.pacing', 'visual.graphics', 'growth.packaging', 'content.angle', 'audience.knowledge']);
+const experimentGroups = new Set([...experimental].map(field=>field.split('.')[0]));
 
 // Never feed raw analytics, paths or free-form reviewer notes into a prompt.
 // Proposals can fill only unconfigured creative fields, never source/compute
@@ -129,13 +136,14 @@ const experimental = new Set(['narrative.hook', 'narrative.pacing', 'visual.grap
 function applyFeedback(feedback, groups, origins) {
   const applied = [];
   if (feedback?.status !== 'ready' || !Array.isArray(feedback.experiments) ||
-      feedback.experiments.length > experimental.size) return applied;
+      feedback.experiments.length > experimentGroups.size) return applied;
   for (const trial of feedback.experiments) {
     if (!plain(trial)) continue;
     const { id, group, field } = trial;
     if (typeof group !== 'string' || typeof field !== 'string' || typeof id !== 'string' ||
         !/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,119}$/u.test(id) || applied.includes(id)) continue;
     const key = group + '.' + field;
+    if (group === 'audience' && groups.audience.comprehension === 'off') continue;
     if (!experimental.has(key) || origins[key] !== 'default') continue;
     const value = clean(trial.value);
     if (!guidance(value) || value === groups[group][field]) continue;

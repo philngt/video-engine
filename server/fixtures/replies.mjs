@@ -3,6 +3,10 @@ export const alignment = JSON.stringify({
   verdict: 'pass', action: 'supported', outcome: 'supported', style: 'match', observation: 'Hình khớp diễn biến và kết quả.', issues: [],
 });
 
+export const retell = JSON.stringify({
+  main: 'Một người cầm cốc và chuyển nó qua trái.', facts: [], hypotheses: [], unclear: [],
+});
+
 export function viewer(count = 24) {
   return JSON.stringify({
     verdict: 'pass', observation: 'Vật màu xanh di chuyển qua bên trái.', staging: 'action', characterForm: 'solid',

@@ -33,7 +33,7 @@ Khi có `cues` hoặc `lines`, bộ ghép tạo `captions.srt` cho cả tập v�
 
 Phụ đề giữ cách viết để đọc trên màn hình, chẳng hạn `180 GW`. Câu dài được chia ở ranh giới từ, nhắm tới 42 ký tự mỗi dòng và tối đa hai dòng mỗi lần hiện. Mốc đầu và cuối của câu theo dữ liệu đầu vào, làm tròn tới mili giây. Mốc bên trong câu ước lượng theo độ dài từng phần. Dấu điều khiển, thẻ định dạng và mũi tên phân cách mốc được xử lý như văn bản thường để tránh tạo thêm lệnh hay mốc trong phụ đề.
 
-Trong `mix-qa.json`, trường `subtitles` của `master` và `preview` ghi mã ngôn ngữ (`vie`, `eng` hoặc `und`), số mục hiển thị và trạng thái mặc định nếu có luồng chữ. Sau khi ghép, hệ thống kiểm tra định dạng, mã ngôn ngữ, thời lượng và cờ mặc định của luồng chữ. Các nhãn biên tập vẫn hiện khi người xem tắt phụ đề.
+Trong `mix-qa.json`, trường `subtitles` của `master` và `preview` ghi mã ngôn ngữ (`vie`, `eng` hoặc `und`), số mục hiển thị và trạng thái mặc định nếu có luồng chữ. Sau khi ghép, hệ thống kiểm tra định dạng, mã ngôn ngữ, thời lượng và cờ mặc định của luồng chữ. Bộ ghép còn giải mã phụ đề từ cả hai MP4 và đối chiếu từng mục với SRT tương ứng, kể cả thời điểm rút ngắn câu cuối bản xem thử. Các nhãn biên tập vẫn hiện khi người xem tắt phụ đề.
 
 ## Kết quả
 
@@ -43,7 +43,8 @@ Trong `mix-qa.json`, trường `subtitles` của `master` và `preview` ghi mã 
 | `preview.mp4` | Bản xem đầu phim, tối đa 180 giây, cạnh dài ngang tối đa 1280 px, giới hạn 50 MB hoặc mức `previewMaxBytes` thấp hơn |
 | `captions.srt` | Phụ đề UTF-8 cho các đoạn có lời. Rà lại các mục `estimated` trước khi đăng |
 | `mix-qa.json` | Kích thước, đỉnh tín hiệu dBFS, số khung và nhãn theo đoạn, nguồn mốc phụ đề, sai số lời nếu chạy ASR |
-| `transcript.json` | Các đoạn lời nhận dạng kèm mốc thời gian, chỉ có khi bật ASR và có phụ đề |
+| `transcript.json` | Các từ nhận dạng kèm mốc thời gian, chỉ có khi bật ASR và có phụ đề |
+| `mix-rejection.json` | Báo cáo riêng về lần bị chặn gần nhất do sai lời hoặc phụ đề, có mốc thời gian và mã cảnh nếu có. Tự xóa khi ghép thành công |
 
 Bộ ghép mã hóa lại từng đoạn khi in nhãn hoặc khi nguồn hình khác định dạng, thêm viền đen nếu cần để giữ tỷ lệ. Với tác vụ ghép không chèn nhãn, các tệp H.264 có cùng cấu hình bộ mã hóa, kích thước, tốc độ hình và định dạng điểm ảnh phù hợp sẽ được sao chép luồng hình. Các đoạn trung gian dùng PCM 48 kHz stereo để tránh cộng dồn độ trễ AAC. Dự trù thêm dung lượng cho video trung gian và khoảng 192 KB mỗi giây âm thanh PCM. Các bản trung gian được xóa khi hoàn tất hoặc khi xử lý ngoại lệ.
 
@@ -53,6 +54,21 @@ Bộ ghép kiểm tra thời lượng, số khung, đỉnh âm của đoạn có
 
 Để dùng ASR, cài `faster-whisper` trong môi trường Python 3 được dùng khi dựng và đặt `VIDEO_ASR_MODEL_DIR` tới thư mục tuyệt đối chứa mô hình CTranslate2 đa ngôn ngữ đã tải sẵn. Không đặt tên model từ xa. Tác vụ dùng CPU int8 và chế độ ngoại tuyến. Có thể truyền đường dẫn qua tham số `asrModel` khi gọi trực tiếp. Nếu đã bật nhưng thiếu thư viện hoặc mô hình, việc xuất phim sẽ dừng kèm lỗi.
 
-Bộ nhận dạng xử lý âm thanh của bản master. Mỗi đoạn ưu tiên đối chiếu với `inputs[].spoken`, tức lời đã chuyển số và đơn vị sang chữ trước khi thu. Ví dụ, phụ đề ghi `17%` còn lời chuẩn là “mười bảy phần trăm”. Khi thiếu `spoken`, bộ ghép dùng nội dung gốc từ `cues` hoặc `lines`. Mỗi đoạn nhận dạng được gán theo trung điểm thời gian. Báo cáo lưu số từ gốc, số phép sửa và tỷ lệ lỗi từ `wer` theo từng đoạn đầu vào sau khi chuẩn hóa Unicode, chữ hoa và dấu câu. Với tiếng Việt, mỗi đơn vị cách nhau bằng khoảng trắng được tính riêng. Đoạn rất ngắn hoặc câu vắt qua ranh giới có thể tăng sai số. Dùng kết quả để tìm đoạn cần nghe lại. Không tự loại phim dựa trên một ngưỡng WER.
+Khi có cả `lines` và `cues`, nội dung phải khớp sau khi chuẩn hóa khoảng trắng. Với tiếng Việt, bản chữ gửi TTS ở `inputs[].spoken` cũng phải khớp kết quả chuẩn hóa của lời hiển thị. Ví dụ, phụ đề ghi `17%` còn lời chuẩn là “mười bảy phần trăm”. Nếu dùng bản ghi sẵn chỉ có `lines` hoặc `cues`, báo cáo không tính nó vào số bản chữ TTS đã kiểm tra.
+
+Bộ nhận dạng xử lý âm thanh của bản master. Mỗi từ được gán vào đoạn chứa trung điểm thời gian của từ. Khi không có mốc từng từ, hệ thống dùng mốc của cả câu. Mỗi đoạn ưu tiên đối chiếu với `inputs[].spoken`, sau đó mới dùng lời gốc. Báo cáo lưu số từ, số phép sửa và tỷ lệ lỗi từ `wer` sau khi chuẩn hóa Unicode, chữ hoa và dấu câu.
+
+Với tiếng Việt, hệ thống chuyển chữ số trong kết quả nhận dạng về dạng đọc rồi so sánh các cụm số theo thứ tự xuất hiện, gồm dấu, bội số, đơn vị và phần thập phân. Khi thiếu, thừa hay sai cụm số, lần ghép đó dừng trước khi thay bản đã duyệt. Lỗi `VIDEO_SPEECH` và báo cáo riêng giúp định vị đoạn cần nghe lại. Cách đọc tương đương nhưng viết khác hoặc từ nằm gần ranh giới cảnh có thể gây báo nhầm. Phép thử không xác nhận ý nghĩa toàn câu hoặc các chữ đã vẽ vào hình.
+
+Xem `speech` trong `mix-qa.json` để biết số đoạn có lời, số đoạn có số liệu, số bản chữ TTS đã khớp và phạm vi kiểm tra âm thanh.
+
+| `speech.audio` | Phạm vi |
+|---|---|
+| `unmeasured` | Có lời đăng ký nhưng chưa chạy nhận dạng. Cần nghe lại các số liệu quan trọng |
+| `no-captions` | Không có lời đăng ký để đối chiếu |
+| `numeric-asr` | Nhận dạng bản phối tiếng Việt, đối chiếu các cụm số nhận diện được |
+| `wer-only` | Ngôn ngữ khác, chỉ đo sai số từ |
+
+Đặt `VIDEO_REQUIRE_NUMERIC_ASR=1` hoặc truyền `requireNumericAsr: true` để chặn bản có lời chứa số liệu nếu thiếu mô hình hoặc ngôn ngữ chưa hỗ trợ đối chiếu số. Các tập không có lời vẫn dựng được ngoại tuyến. Khi đã cấu hình mô hình, sai số liệu tiếng Việt sẽ chặn bản xuất kể cả khi chưa bật yêu cầu bắt buộc. Chỉ số WER chung dùng để hỗ trợ nghe lại.
 
 Chạy `node --test test/documentary-mix.test.mjs test/documentary-subtitles.test.mjs` trong thư mục `server` để kiểm tra ghép phim với tệp thật và đối chiếu văn bản mà không cần cài mô hình ASR.

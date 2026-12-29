@@ -13,3 +13,10 @@ Khi có `strategy.groups`, vận dụng các nhóm sau trong phạm vi nhiệm v
 `sceneStrategies` chỉ ghi những trường thay đổi theo cảnh. Phim thường đánh số từ `1` theo danh sách cảnh, phim tài liệu dùng `c1-p1` cho phần đầu chương một. Áp dụng từng trường vào đúng cảnh và giữ nguyên các trường khác. Yêu cầu trực tiếp về cách thể hiện được ưu tiên. Không nới quy tắc kiểm chứng để làm theo một ý tưởng.
 
 Khi duyệt, đối chiếu kết quả nhìn và nghe được với người xem, mục tiêu và trọng tâm. Ghi sai lệch cụ thể trong trường nhận xét sẵn có, nêu vị trí và cách sửa. Giữ nguyên lược đồ đầu ra. Không kết luận tăng trưởng chỉ từ việc đã làm theo một gợi ý.
+
+## Nghe một lần có hiểu không?
+
+- Dùng `audience.level` của cảnh. Với `general`, nhắm đến người mới khoảng 13–15 tuổi trở lên. Nêu một việc quen thuộc rồi mới gọi tên. “Bên trong là cả dãy máy tính” giúp người nghe hình dung trung tâm dữ liệu. Với `specialist`, giữ thuật ngữ chuyên môn cần thiết và giải thích từ nằm ngoài chuyên ngành.
+- Mỗi câu một ý. Dùng một ví dụ cụ thể thay cho chuỗi khái niệm trừu tượng. Đặt lời giải thích cạnh lần dùng đầu tiên. Khi chuyển sang ý mới, chừa đủ nhịp cho người xem nhận ra hệ quả trên hình. Tránh để họ phải vừa đọc một bảng mới vừa nghe một ý khác.
+- Tôn trọng `maxSentenceWords` và `maxFigures`. Kể rõ ai, khi nào, tăng hay giảm và so với mốc nào. Nói “nhu cầu điện tăng 50%” khi nguồn đo mức tăng. Chỉ quy đổi ra căn nhà, tiền hay thời gian nếu có căn cứ phù hợp. Nói rõ từ đầu khi chuyển sang tình huống giả định. Đọc riêng lời dẫn, rồi xem riêng tiêu đề và chữ trên hình để phát hiện nghĩa mơ hồ.
+- `comprehension=review` dùng cảnh báo để rà lại, `strict` yêu cầu sửa lỗi bắt buộc, `off` bỏ bước kiểm tra mức hiểu. Cả ba chế độ giữ nguyên yêu cầu về căn cứ. Nếu sửa lời, giữ chủ thể, nhóm so sánh, thời gian, mức chắc chắn, điều kiện và đơn vị. Viết câu gốc rõ nghĩa trước khi chuyển số thành chữ cho TTS.

@@ -22,3 +22,17 @@ Với đoạn phim nhiều chương, đọc claim và support trong request. Đ�
 Luôn điền `layout` sau khi so từng mô tả hình với mục đích cảnh. Dùng `integrated` khi cảnh tự diễn tả được ý hoặc chữ giúp người xem đối chiếu đúng lúc. Dùng `template` và chọn `repair` khi khung tiêu đề, số cảnh hoặc thẻ chữ lặp lại lấn át diễn biến. Ghi mốc và cách thay bằng tình huống cụ thể. Dùng `requested` cho bố cục tĩnh, typography, giao diện hoặc so sánh cùng thang đo có chủ đích. Dùng `unclear` và xin thêm mốc khi chưa đủ bằng chứng. Xem kỹ khoảng `layoutWindow` nếu có. Chỉ số chuyển động thấp riêng lẻ chưa đủ để yêu cầu sửa.
 
 Nếu có `spoken`, đối chiếu cách đọc từng lượng và đơn vị với `lines` và nguồn. Đây là đầu vào tổng hợp giọng, chưa phải kết quả nghe kiểm chứng.
+
+Với cảnh kể chuyện hay giải thích, đối chiếu hành động và hệ quả trong các mốc hình đã được quan sát. So sánh nhân vật, tay cầm, đạo cụ, không gian, ánh sáng ở hai phía mỗi điểm cắt có trong mẫu. Khi có dấu hiệu nhảy trạng thái không chủ đích, ghi đúng mốc và chọn sửa. Nếu thiếu mốc để nhận ra hệ quả chính, chọn xem thêm. Không dùng mức thay đổi điểm ảnh để kết luận nội dung đã rõ.
+
+## Kiểm tra cách hiểu sau một lượt xem
+
+Luôn điền `comprehension`. Nếu thiếu `comparison.retell`, chọn `not-assessed`. Vẫn phải duyệt nội dung, căn cứ, lời và hình như trên.
+
+Khi có retell, một phiên độc lập đã đọc lời kể cuối và mô tả hình mà người duyệt hình ghi nhận. Đây là cách hiểu mô phỏng, chưa phải phản hồi khán giả thực. Đối chiếu ý chính trong main với yêu cầu và mục tiêu của cảnh theo strategy. Đối chiếu facts và hypotheses với lời gốc, nguồn và điều kiện của từng nhận định. Cách người đọc phân loại không chứng minh một điều là thật. Nếu lời kể hoặc hình khiến dự báo nghe như chắc chắn, làm mất điều kiện, sai đơn vị hoặc sai mức độ, chọn sửa. Vẫn yêu cầu xác minh khi thiếu căn cứ.
+
+Xét từng câu hỏi trong unclear và từng cảnh báo trong audit cùng mức hiểu của khán giả. Số dòng tính từ 1 trong lời kể, không phải số cảnh. Chỉ áp dụng sceneStrategies khi xác định được cảnh. Với một đoạn tài liệu, thuật ngữ có thể đã được giải thích ở đoạn trước. Kiểm tra tự động riêng đoạn chỉ để gợi ý, kể cả ở chế độ strict. Ngưỡng bắt buộc áp dụng khi kiểm tra cả tập. Đánh giá theo ngữ cảnh sẵn có và tránh đòi lặp lại chỉ vì một cảnh báo tự động. Khi chọn clear dù có điểm vướng, giải thích ngắn trong observation dựa trên bằng chứng có sẵn.
+
+- Chọn `clear` khi ý chính, hệ quả và mức chắc chắn đều dễ hiểu với khán giả đã chọn.
+- Chọn `revise-words` và repair nếu cần đổi lời. Trong issues, ghi dòng vướng và đề xuất câu thay thế cụ thể. Ưu tiên từ quen, giải nghĩa ngắn ở lần dùng đầu, chia câu dài, dùng ví dụ gần gũi. Bảo toàn số liệu, đơn vị, phạm vi, điều kiện và căn cứ. Nếu cả hình và lời cùng sai, ghi cả hai.
+- Chọn `revise-picture` và repair nếu giữ nguyên lời mà sửa hình là đủ. Chỉ rõ mốc và thay đổi cần làm.

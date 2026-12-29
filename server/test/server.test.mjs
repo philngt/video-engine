@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { viewer, alignment } from '../fixtures/replies.mjs';
+import { viewer, alignment, retell } from '../fixtures/replies.mjs';
 import { configFromEnv } from '../config.mjs';
 import { listen, preflight } from '../main.mjs';
 import { createTelegram } from '../telegram.mjs';
@@ -45,19 +45,26 @@ import { execFileSync } from 'node:child_process';
 const args = process.argv.slice(2);
 if (args.join(' ') === 'login status') process.exit(0);
 const comparison = args.some(a => a.endsWith('alignment.schema.json'));
+const listener = args.some(a => a.endsWith('retell.schema.json'));
 const selection = args.some(a => a.endsWith('profile.schema.json'));
-const review = !selection && !comparison && args.includes('--output-schema');
-if (args[args.indexOf('--model') + 1] !== (review ? 'first' : 'picked')) process.exit(3);
+const review = !selection && !comparison && !listener && args.includes('--output-schema');
+if (args[args.indexOf('--model') + 1] !== (review || listener ? 'first' : 'picked')) process.exit(3);
 const prompt = readFileSync(0, 'utf8');
 if (selection) {
   if (!prompt.includes('paper-cutout')) process.exit(13);
   writeFileSync(args[args.indexOf('-o') + 1], JSON.stringify({ profile: 'paper-cutout' }));
   process.exit(0);
 }
+if (listener) {
+  writeFileSync(args[args.indexOf('-o') + 1], ${JSON.stringify(retell)});
+  process.exit(0);
+}
 if (comparison) {
   if (!prompt.includes('"characterStyle":"paper-cutout"')) process.exit(10);
   if (args.includes('--image') || !prompt.includes('Đã viết phim mưa') || !prompt.includes('theo kịch bản trên')) process.exit(9);
-  writeFileSync(args[args.indexOf('-o') + 1], ${JSON.stringify(alignment)});
+  writeFileSync(args[args.indexOf('-o') + 1], JSON.stringify({
+    ...${alignment}, comprehension: JSON.parse(prompt.split('\\n').at(-1)).comparison.retell ? 'clear' : 'not-assessed',
+  }));
   process.exit(0);
 }
 if (review) {

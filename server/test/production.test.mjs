@@ -5,7 +5,7 @@ import { lstat, mkdir, mkdtemp, readFile, rm, truncate, writeFile } from 'node:f
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { viewer, alignment } from '../fixtures/replies.mjs';
+import { viewer, alignment, retell } from '../fixtures/replies.mjs';
 import { produceVideo, ReplanRequired } from '../production.mjs';
 import { parseAlignment, parseReview, poseRechecks } from '../review.mjs';
 import { qualityFromEnv } from '../profile.mjs';
@@ -426,6 +426,62 @@ test('narrated jobs cannot skip the actual script and never show it to the blind
   } }), { code: 'VIDEO_QUALITY' });
   assert.deepEqual(calls, ['video', 'video', 'review', 'alignment']);
   assert.ok(!(await readFile(join(job.jobDir, 'qa-draft-2.json'), 'utf8')).includes(line));
+});
+
+test('documentary retelling uses normalized words and sends necessary script fixes back to the outline', options, async t => {
+  if (!spawnSync('ffmpeg', ['-encoders']).stdout?.toString().includes(' aac ') ||
+      spawnSync('python3', ['--version']).status !== 0) return t.skip('Requires Python and AAC');
+  const { job, args, output } = await setup(t);
+  job.section = true;
+  job.text = 'Giả thuyết cần xác minh trước khi đăng.';
+  job.narrator = 'Adam';
+  job.narrationLanguage = 'vi';
+  job.strategy = { groups: { production: {}, audience: {
+    level: 'specialist', comprehension: 'strict', maxSentenceWords: 5,
+  } } };
+  const line = 'GPU có thể giảm thêm 10%.';
+  const spoken = 'GPU có thể giảm thêm mười phần trăm.';
+  await mkdir(join(job.jobDir, 'voice'));
+  for (const [name, value] of Object.entries({
+    'lines.txt': line, 'voice/00.txt': line, 'voice/00.spoken.txt': spoken, 'voice/00.voice': 'Adam',
+  })) await writeFile(join(job.jobDir, name), value);
+  const ffmpeg = (...params) => {
+    const result = spawnSync('ffmpeg', ['-v', 'error', ...params], { cwd: job.jobDir });
+    assert.equal(result.status, 0, result.stderr.toString());
+  };
+  const calls = [];
+  const answer = { ...JSON.parse(retell), main: 'Chưa rõ mức giảm áp dụng cho điều gì.',
+    unclear: [{ line: 1, question: 'Giảm chi phí hay mức dùng điện?' }] };
+  await assert.rejects(produceVideo(job, { ...args, agent: async call => {
+    calls.push(call.mode);
+    if (call.mode === 'video') {
+      if (call.phase === 'draft') return output(call.phase);
+      ffmpeg('-f', 'lavfi', '-i', 'sine=frequency=305:r=48000:d=1', 'narration.wav');
+      ffmpeg('-i', 'draft.mp4', '-i', 'narration.wav', '-c:v', 'copy', '-c:a', 'aac', 'final.mp4');
+      return 'done';
+    }
+    if (call.mode === 'review') {
+      assert.ok(!JSON.stringify(call).includes('GPU'));
+      return pass;
+    }
+    if (call.mode === 'retell') {
+      assert.equal(call.level, 'specialist');
+      assert.deepEqual(call.narration, [spoken]);
+      assert.ok(!JSON.stringify(call).includes(job.text));
+      return JSON.stringify(answer);
+    }
+    if (call.phase === 'draft') return alignment;
+    assert.deepEqual(call.comparison.retell, answer);
+    assert.equal(call.comparison.lines, line);
+    assert.equal(call.comparison.section, true);
+    return JSON.stringify({ ...JSON.parse(alignment), verdict: 'repair', comprehension: 'revise-words',
+      needsResearch: true, issues: ['Xác minh đại lượng được so sánh và nêu rõ đại lượng đó trong lời kể.'] });
+  } }), error => error instanceof ReplanRequired && error.failure.needsOutline && error.failure.needsResearch);
+  assert.deepEqual(calls, ['video', 'review', 'alignment', 'video', 'review', 'retell', 'alignment']);
+  const qa = JSON.parse(await readFile(join(job.jobDir, 'qa-final-1.json')));
+  assert.deepEqual(qa.retell, answer);
+  assert.equal(qa.audit.blocking, 0);
+  assert.equal(qa.audit.issues[0].blocking, false);
 });
 
 test('cancellation at content comparison stops the next agent', options, async t => {

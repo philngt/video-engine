@@ -42,15 +42,40 @@ export function prepareStrategy({config,channel,series,video,channelVoice,overri
     const entry = {...root,strategy:{...preset,production}};
     validated = validateStrategy({...validated,channels:{...validated.channels,[name]:entry}});
   }
-  const {context,groups} = resolveStrategy(validated,{channel,series,video,overrides});
-  const feedback = deriveFeedback(history,{...context,goals:groups.growth});
-  return resumeStrategy({config:select(validated,context),context,overrides:structuredClone(overrides),feedback});
+  const scope = resolveStrategy(validated,{channel,series,video,overrides});
+  const {context} = scope;
+  const configBranch = select(validated,context);
+  // Persist derived data only. Replaying a job cannot consult a newer history
+  // or leak imported titles, thumbnails or notes into an agent prompt.
+  const compute = s => deriveFeedback(history,{...context,goals:s.groups.growth,origins:s.origins,audience:s.groups.audience});
+  const feedback = compute(scope);
+  const byScene = {}, cache = new Map();
+  const selected = context.channel && configBranch.channels[context.channel];
+  const branch = context.series ? selected?.series?.[context.series] : selected;
+  const scenes = context.video && branch?.videos?.[context.video]?.scenes;
+  if (history) for (const [id,patch] of Object.entries(scenes || {})) {
+    if (!patch.audience && !patch.growth && !patch.narrative && !patch.content && !patch.visual) continue;
+    const scene = resolveStrategy(validated,{...context,scene:id,overrides});
+    const key = JSON.stringify([scene.groups.growth,scene.groups.audience,scene.origins]);
+    if (!cache.has(key)) cache.set(key,compute(scene));
+    const scoped = cache.get(key);
+    // A scene needs only the selected proposals, not a copy of the analytics.
+    if (JSON.stringify(scoped.experiments) !== JSON.stringify(feedback.experiments) ||
+        scoped.status !== feedback.status) {
+      byScene[id] = {status:scoped.status,experiments:scoped.experiments};
+    }
+  }
+  return resumeStrategy({config:configBranch,context,overrides:structuredClone(overrides),feedback,byScene});
 }
 
 export function resumeStrategy(pin) {
   const {context,overrides,feedback} = freeze(pin);
   const config = validateStrategy(pin.config);
-  const resolve = scene => resolveStrategy(config,{...context,scene,overrides,feedback});
+  const resolve = scene => {
+    const id = typeof scene === 'string' ? scene.normalize('NFC').trim() : null;
+    const local = id && Object.hasOwn(pin.byScene ?? {},id) ? pin.byScene[id] : feedback;
+    return resolveStrategy(config,{...context,scene,overrides,feedback:local});
+  };
   const snapshot = freeze({...resolve(null),feedback});
   const {channel,series,video} = snapshot.context;
   const root = channel && config.channels[channel];
@@ -69,11 +94,13 @@ export async function loadStrategy({
   return prepareStrategy({...input,series,config,history});
 }
 
-function sceneChanges(scene) {
+function sceneChanges(scene, base) {
   const changes = {};
   for (const [field,origin] of Object.entries(scene.origins)) {
-    if (origin !== 'scene') continue;
     const [group,key] = field.split('.');
+    // Explicitly cancel or replace inherited advice if this cut uses a
+    // different threshold. Otherwise the episode brief wins in prompts.
+    if (origin !== 'scene' && base.groups[group][key] === scene.groups[group][key]) continue;
     (changes[group] ??= {})[key] = scene.groups[group][key];
   }
   return changes;
@@ -91,7 +118,7 @@ export function sceneBriefs(strategy, ids = strategy.sceneIds) {
   const scenes = {};
   for (const id of ids) {
     const scene = strategy.forScene(id);
-    const patch = sceneChanges(scene);
+    const patch = sceneChanges(scene,strategy.snapshot);
     if (patch.growth) {
       for (const key of Object.keys(patch.growth)) {
         if (!Object.hasOwn(brief(scene).groups.growth,key)) delete patch.growth[key];
@@ -105,20 +132,26 @@ export function sceneBriefs(strategy, ids = strategy.sceneIds) {
 
 export function strategyReport(strategy,sceneIds = [],{trials=[],trialMode='operator-confirmed'} = {}) {
   const {snapshot} = strategy;
-  const scenes = {}, effective = new Set();
+  const scenes = {}, confirmed = new Map(), ambiguous = new Set();
   for (const id of sceneIds) {
     const scene = strategy.forScene(id);
-    const patch = sceneChanges(scene);
+    const patch = sceneChanges(scene,snapshot);
     if (Object.keys(patch).length) scenes[scene.context.scene] = patch;
-    for (const trial of scene.applied) {
-      if (trial !== 'hook-earlier' || id === sceneIds[0]) effective.add(trial);
+    const proposals = strategy.pin?.byScene?.[scene.context.scene]?.experiments ?? snapshot.feedback.experiments;
+    for (const proposal of proposals) {
+      const code = proposal.id;
+      if (!scene.applied.includes(code) || (code === 'hook-earlier' && id !== sceneIds[0])) continue;
+      if (confirmed.has(code) && JSON.stringify(confirmed.get(code)) !== JSON.stringify(proposal)) ambiguous.add(code);
+      else confirmed.set(code,proposal);
     }
   }
-  const recommended = snapshot.applied.filter(id => !sceneIds.length || effective.has(id));
+  // One reported trial must have a single unambiguous pre-release baseline.
+  const experiments = sceneIds.length ? [...confirmed.values()].filter(t=>!ambiguous.has(t.id)) : snapshot.feedback.experiments;
+  const recommended = sceneIds.length ? experiments.map(t=>t.id) : snapshot.applied;
   const applied = trials;
   if (!Array.isArray(applied) || new Set(applied).size !== applied.length ||
       applied.some(id => !recommended.includes(id))) throw Error('Invalid strategy trial');
-  return freeze({...snapshot,scenes,recommended,applied:[...applied],
+  return freeze({...snapshot,feedback:{...snapshot.feedback,experiments},scenes,recommended,applied:[...applied],
     trialMode});
 }
 

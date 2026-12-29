@@ -1,4 +1,4 @@
-import { checkClaim, sourceTable } from './claims.mjs';
+import { auditPublication, checkClaim, sourceTable } from './claims.mjs';
 
 const obj = properties => ({type:'object', properties, required:Object.keys(properties), additionalProperties:false});
 const string = {type:'string'};
@@ -39,5 +39,9 @@ export function parseOutline(raw, {narrated, evidence=[], language='vi'}) {
   const chapters = e.chapters.map(({title,parts}) => ({title,parts:parts.map(
     ({seconds,actors,visual,narration,claim,sources,support}) => ({seconds,actors,visual,narration,claim,sources,support})
   )}));
-  return {title,thumbnailText,description,fiction,continuity,shortChapters,chapters,credits:[...used]};
+  const result = {title,thumbnailText,description,fiction,continuity,shortChapters,chapters,credits:[...used]};
+  const inputs = chapters.flatMap(({parts},chapter) =>
+    parts.map((part,i)=>({...part,id:'c'+(chapter+1)+'-p'+(i+1),chapter})));
+  auditPublication(result,inputs,{language,bot:true});
+  return result;
 }

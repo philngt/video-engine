@@ -21,7 +21,7 @@ async function preview() {
   const strategy = await loadStrategy({configFile,historyFile,channel,series,video});
   const resolved = scene ? strategy.forScene(scene) : strategy.snapshot;
   const {version,context,groups,origins,applied:recommended} = resolved;
-  console.log(JSON.stringify({version,context,groups,origins,feedback:strategy.snapshot.feedback,
+  console.log(JSON.stringify({version,context,groups,origins,feedback:scene && strategy.pin.byScene?.[context.scene] || strategy.snapshot.feedback,
     recommended,applied:[],trialMode:'preview'},null,2));
 }
 

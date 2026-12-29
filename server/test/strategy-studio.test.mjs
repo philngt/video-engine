@@ -41,7 +41,7 @@ test('studio plan resolves the requested series, protects local paths and requir
   const config = configFor({production:{voice:'Bella'}},{growth:{maxShorts:1}});
   await save('../strategy.json',config);
   await save('../history.json',{channel, episodes:['abcdefghijk','lmnopqrstuv'].map(video => ({
-    video,series,duration:100,overview:{views:800},ctrPercent:2,retention:{openingDropPoints:12},
+    releaseHash:hash(video),metadataHash:hash(video),video,series,duration:100,overview:{views:800},ctrPercent:2,retention:{openingDropPoints:12},
   }))});
   await save('episode.json',{...episode(),series:'Khác',strategy:'../strategy.json',history:'../history.json'});
   assert.throws(()=>cli('plan'),/outside project/);

@@ -4,6 +4,7 @@ import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { hash } from '../documentary/media.mjs';
 import { fileURLToPath } from 'node:url';
 
 const cli = fileURLToPath(new URL('../strategy/cli.mjs',import.meta.url));
@@ -57,7 +58,7 @@ test('diagnostics read the selected channel index but never mark a recommendatio
   const cwd=await workspace(t);
   const history=join(cwd,'history.json');
   const episodes=[1,2].map(index=>({
-    id:'prior-'+index,video:'exampleTES'+index,series,duration:90,overview:{views:300},
+    releaseHash:hash(index),metadataHash:hash(index),id:'prior-'+index,video:'exampleTES'+index,series,duration:90,overview:{views:300},
     ctrPercent:2,retention:{openingDropPoints:12},title:'private-title',package:'private-folder',
   }));
   await writeFile(history,JSON.stringify({channel,episodes}));
@@ -71,7 +72,8 @@ test('diagnostics read the selected channel index but never mark a recommendatio
   const preview=read(['--channel',channel,'--video',video,'--scene','c1-p1'],{
     cwd,env:{PATH:process.env.PATH,VIDEO_CHANNEL_HISTORY:history,VIDEO_STRATEGY_FILE:config,VIDEO_STRATEGY_SERIES:series},
   });
-  assert.deepEqual(preview.feedback,active.feedback);
+  assert.equal(preview.feedback.status,'ready');
+  assert.deepEqual(preview.feedback.experiments,active.feedback.experiments.filter(t=>t.id!=='hook-earlier'));
   assert.equal(preview.origins['narrative.hook'],'scene');
   assert.ok(!preview.recommended.includes('hook-earlier'));
   assert.ok(preview.recommended.includes('packaging-specific'));

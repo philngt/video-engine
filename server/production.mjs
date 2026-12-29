@@ -5,9 +5,10 @@ import { join } from 'node:path';
 import { readLines, verifyVideo } from './artifact.mjs';
 import { castFingerprint } from './cast.mjs';
 import { allowStill, profileId, qualityFromEnv, videoProfile } from './profile.mjs';
-import { checkCharacterStyle, parseAlignment, parseReview, poseRechecks, reviewTimes } from './review.mjs';
+import { checkCharacterStyle, parseAlignment, parseRetell, parseReview, poseRechecks, reviewTimes } from './review.mjs';
 import { stageModelTools } from './model-tools.mjs';
 import { resolveScenes } from './scene-plan.mjs';
+import { auditComprehension } from './strategy/comprehension.mjs';
 import { stageThree } from './three.mjs';
 import { verifySpeech } from './voice.mjs';
 import { analyzeVideo } from './visual.mjs';
@@ -122,7 +123,8 @@ async function review(agent, job, model, phase, still, check, budget, stage, sav
     while (true) {
       signal.throwIfAborted();
       try {
-        const answer = await agent({ ...common, ...call, retryHint });
+        const context = call.mode === 'retell' ? { bin, signal, runtime } : common;
+        const answer = await agent({ ...context, ...call, retryHint });
         signal.throwIfAborted();
         return parse(answer);
       } catch {
@@ -154,11 +156,33 @@ async function review(agent, job, model, phase, still, check, budget, stage, sav
       .some(t => typeof t === 'string' && t.trim())) {
       return checkCharacterStyle(visual, comparison);
     }
+    const audience = job.strategy?.groups.audience;
+    let listening;
+    if (phase === 'final' && lines && audience?.comprehension !== 'off') {
+      stage('kiểm tra cách hiểu');
+      // Keep author intent, other reviewers' judgments and lexical flags out
+      // of the listener's session. TTS input and visible evidence only.
+      const narration = (check.spoken ?? lines).split(/\r?\n/);
+      const visible = visual.evidence.map(({ frame, visible }) => ({ at: comparison.times[frame - 1], visible }))
+        .sort((a, b) => a.at - b.at);
+      const retell = await read({ mode: 'retell', model, level: audience?.level ?? 'general', narration, visible },
+        answer => parseRetell(answer, narration.length), 'VIDEO_REVIEW');
+      // Count figures in the original script, before TTS spells them out.
+      const rows = lines.split(/\r?\n/).map((text, i) => ({ id: String(i + 1), text, field: 'narration' }));
+      const language = job.narrationLanguage === 'auto' ? undefined : job.narrationLanguage;
+      // A documentary's strict limits apply to the assembled narrative, where
+      // an earlier line may already have introduced an unfamiliar term.
+      const policy = job.section ? { ...audience, comprehension: 'review' } : audience;
+      const { status, blocking, total, issues } = auditComprehension(rows, { audience: policy, language });
+      const audit = { status, blocking, total, issues: issues.sort((a, b) => b.blocking - a.blocking).slice(0, 20) };
+      listening = { retell, audit, section: job.section === true };
+      Object.assign(comparison, listening);
+    }
     stage(phase === 'cast' ? 'đối chiếu tạo hình' : 'đối chiếu nội dung');
     const alignment = await read({ mode: 'alignment', model: job.model, comparison },
       answer => parseAlignment(answer, comparison), 'VIDEO_ALIGNMENT');
     if (phase === 'cast') alignment.needsResearch = false;
-    return { ...visual, alignment, verdict: alignment.verdict, issues: alignment.issues };
+    return { ...visual, ...listening, alignment, verdict: alignment.verdict, issues: alignment.issues };
   }
 
   const requests = new Set();
@@ -337,8 +361,12 @@ export async function produceVideo(job, { agent, quality = qualityFromEnv(), rev
         } else approved = check.metrics;
         break;
       }
-      if (needsResearch || previous || attempt === quality.repairs) {
-        throw new ReplanRequired(phase, errorCode || 'VIDEO_QUALITY', feedback.issues, digest, needsResearch);
+      // Episode renderers must preserve the approved narration verbatim.
+      const needsOutline = job.section && verdict.alignment?.comprehension === 'revise-words';
+      if (needsOutline || needsResearch || previous || attempt === quality.repairs) {
+        const error = new ReplanRequired(phase, errorCode || 'VIDEO_QUALITY', feedback.issues, digest, needsResearch);
+        if (needsOutline) error.failure.needsOutline = true;
+        throw error;
       }
     }
   }

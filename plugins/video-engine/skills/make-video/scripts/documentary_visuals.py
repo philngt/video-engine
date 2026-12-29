@@ -5,7 +5,7 @@ Input is UTF-8 JSON. Shared keys: title, kicker, source, accent (#RRGGBB).
 Chart/infographic: labels, nonnegative values, unit. Network: nodes (names),
 edges (pairs of zero-based indices). Map: points [{lon,lat,label}], optional
 geojson path relative to JSON (Polygon/MultiPolygon, WGS84). Terminal: lines.
-News/social: author, body. Robot-hall, council and crowd: rows (1 to 8).
+Oxygen: stage (test or scale), lines. Dispatch: stage (transfer or complete). News/social: author, body. Robot-hall, council and crowd: rows (1 to 8).
 Use a separate process for each shot. Inputs are data, never shell commands.
 """
 import argparse
@@ -23,9 +23,11 @@ import textwrap
 from PIL import Image, ImageColor, ImageDraw, ImageFont
 
 SETS = ('robot-hall', 'council', 'crowd')
-KINDS = ('chart', 'infographic', 'network', 'map', 'terminal', 'news', 'social', *SETS)
+KINDS = ('chart', 'infographic', 'network', 'map', 'terminal', 'news', 'social', 'dispatch', 'oxygen', *SETS)
 WHITE, MUTED, GRID, BG = '#f8f8f3', '#adc0ce', '#294154', '#081725'
 DEMO = {
+    'oxygen': dict(stage='scale', title='Một khả năng', lines=['Nếu mở rộng quy mô?', 'Cần bao nhiêu điện?']),
+    'dispatch': dict(title='Chuyển một tác vụ', stage='transfer'),
     'chart': dict(title='Lượng yêu cầu theo ca', labels=['Ca 01', 'Ca 02', 'Ca 03', 'Ca 04'],
                   values=[18, 42, 33, 68], unit=' lượt'),
     'network': dict(title='Đường đi của một tin nhắn', nodes=['Máy chủ', 'Điện thoại', 'Máy tính', 'Đồng hồ']),
@@ -142,6 +144,12 @@ def prepare(kind, path=None, title=None):
         _strings([data['author'], data['body']], 2)
         if len(textwrap.wrap(data['body'], 43)) > 5:
             raise ValueError('Split news or social text into shorter shots')
+    elif kind == 'oxygen':
+        if data.get('stage') not in ('test', 'scale') or max(map(len, _strings(data['lines'], 3))) > 45:
+            raise ValueError('Expected test or scale and up to three short lines')
+    elif kind == 'dispatch':
+        if data.get('stage') not in ('transfer', 'complete'):
+            raise ValueError('Expected transfer or complete')
     elif kind in SETS:
         if type(data.setdefault('rows', 4)) is not int or not 1 <= data['rows'] <= 8:
             raise ValueError('Expected 1 to 8 rows')
@@ -395,6 +403,192 @@ def _story(draw, data, t, news):
                 _dot(draw, 116+j*28, y, 6, data['accent'])
 
 
+def _oxygen_landscape(image):
+    """Stylised terrain for a conceptual illustration, never archival footage."""
+    draw = ImageDraw.Draw(image)
+    for y in range(535):
+        draw.line((0, y, 1280, y), _blend('#0b1e32', '#ff9b66', (y/535)**1.65))
+    glow = Image.radial_gradient('L').resize((310, 310)).point(lambda v: round(216*max(0, 1-v/176)**2))
+    image.paste('#ffbd81', (870, 104, 1180, 414), glow)
+    _dot(draw, 1025, 259, 48, '#fff0bd')
+    for i, color in enumerate(('#904c3f', '#743b34', '#502733', '#291c29')):
+        y = 337+66*i
+        ridge = [(x, y+27*math.sin(x/93+2*i)+9*math.cos(x/15+i)+5*math.cos(x/7+i))
+                 for x in range(0, 1291, 10)]
+        draw.polygon([*ridge, (1290, 720), (0, 720)], color)
+    for i in range(98):
+        x = (701*i) % 1280
+        y = 554+(83*i) % 166
+        w = (i % 5+1)*(y-519)*.024
+        draw.polygon([(x-3*w, y), (x, y-w*.5), (x+w, y)], '#151729')
+        draw.line((x, y-w*.5, x+w, y), '#a95642', 2)
+    # A pool of shadow increases contrast behind the short in-scene labels.
+    ramp = Image.linear_gradient('L').rotate(90).resize(image.size)
+    image.paste('#121827', (0, 0, *image.size), ramp.point(lambda n: max(0, 220-1.38*n)))
+
+
+def _oxygen(draw, data, t):
+    """Schematic equipment. The second view only sketches a possible scale-up."""
+    future = data['stage'] == 'scale'
+    accent = data['accent']
+
+    def module(x, y, scale, progress):
+        if progress <= 0:
+            return
+
+        def xy(a, b):
+            return x+a*scale, y+b*scale*progress
+
+        def quad(points, color):
+            draw.polygon([xy(a,b) for a,b in points], color)
+
+        quad([(-195,8),(15,26),(115,-15),(-60,-37)], '#241828')
+        quad([(-113,-166),(33,-149),(33,0),(-113,-20)], '#90573b')
+        quad([(33,-149),(99,-191),(99,-41),(33,0)], '#f6b96a')
+        quad([(-113,-166),(-43,-204),(99,-191),(33,-149)], '#ffd294')
+        for j in range(9):
+            x0 = -99+15*j
+            draw.line((*xy(x0, -168+.115*(x0+99)), *xy(x0+50, -198+.115*(x0+99))), '#b45c35', 3)
+        quad([(-98,-149),(19,-135),(19,-16),(-98,-34)], '#242636')
+        for i in range(5):
+            y0=-135+19*i
+            draw.line((*xy(-83,y0),*xy(3,y0+11)), '#425168', max(1, round(scale*6)))
+            if (future or t > .17+i*.06) and progress == 1:
+                _dot(draw, *xy(-73,y0+1), 3*scale, '#aefaf0')
+        for j in range(4):
+            draw.line((*xy(42,-83+10*j),*xy(85,-110+10*j)), '#8e5734', 3)
+        for i in range(3):
+            draw.line((*xy(34,-48+6*i),*xy(94,-85+6*i)), '#b3763c', 3)
+        for a,b in [(-100,-8), (22,7), (93,-32)]:
+            draw.line((*xy(a,b-14),*xy(a,b)), '#121624', round(9*scale))
+        x0, y0 = xy(66, -112)
+        for r, ink in [(20, '#805331'), (17, '#ffe1a7'), (14, '#211d29')]:
+            _dot(draw, x0, y0, scale*r*progress, ink)
+        if progress == 1:
+            for i in range(9):
+                a = (i/9+3*t)*2*math.pi
+                draw.line((x0, y0, x0+scale*11*math.cos(a), y0+scale*11*math.sin(a)), '#9aa1ad', 3)
+
+    if future:
+        for i in range(3):
+            module(716+215*i, 423, .8, ease((t-.04-i*.11)/.34))
+    module(925, 552, 1.25, 1)
+    for radius, ink in [(10, '#271522'), (7, '#bba174'), (4, '#efc997')]:
+        draw.line([(1008, 412),(1061, 379),(1106, 379)], ink, radius*2, joint='curve')
+    for x in (1058, 1070, 1105):
+        draw.line((x,367,x,391), '#5a433e', 4)
+    for j in range(11):
+        p = (t*1.25+j/11) % 1
+        a = 616+208*p
+        b = 380+38*math.sin(6*p+j*9)*(1-p)
+        if not future or t < .6:
+            _dot(draw, a, b, 1+3*p, '#ffc48b')
+    if not future:
+        for j in range(6):
+            p = (t*1.9-j*.14) % 1
+            if t < .28 or p > (t-.28)*1.9:
+                continue
+            x = 1107+150*p
+            y = 379-88*p+25*p*math.sin(j*11+p*5)
+            for dx in (-4, 4):
+                _dot(draw, x+dx, y, 5, '#bbfff5')
+    else:
+        # Deliberately leave the power connection open.
+        p = ease((t-.53)/.38)
+        if p:
+            draw.line([(796, 540), (796-190*p, 540-p*25)], accent, 5)
+            plug = 796-190*p
+            _dot(draw, plug, 540-p*25, 9, accent)
+            for dy in (-5,5):
+                draw.line((plug-6,540-p*25+dy,plug-18,540-p*25+dy), '#fff0be', 3)
+    for i, text in enumerate(data['lines']):
+        weight = ease((t-.05-i*.25)/.14)
+        if weight:
+            label(draw, 85, 228+79*i+round(12*(1-weight)), text, 47 if i == len(data['lines'])-1 else 36,
+                  _blend('#171925', accent if i == len(data['lines'])-1 else WHITE, weight), width=540, stroke=2)
+
+
+def _dispatch(draw, data, t):
+    """An isometric link. Follow the same token out of the buffer, down the
+    cable and into the worker, then light up that rack from the socket up."""
+    accent = data['accent']
+    done = data['stage'] == 'complete'
+    travel = 1 if done else ease((t-.12)/.63)
+    received = 1 if done else ease((t-.72)/.25)
+    progress = ease(t/.82) if done else 0
+    amber = '#ffbf71'
+    base, target = 288, 973
+    # Ground plane and cast shadows stay anchored across both shots.
+    for i in range(-8, 10):
+        x = i*112
+        draw.line((x, 360, x+840, 720), '#163144')
+        draw.line((x+840, 360, x, 720), '#163144')
+    for cx in (base, target):
+        draw.polygon([(cx-150, 485), (cx, 420), (cx+265, 511), (cx+80, 574)], '#071322')
+    # Brushed metal chassis, recessed drive bays and a row of activity lights.
+    def rack(x, active, load):
+        top = 152
+        draw.polygon([(x-120, top+46), (x, top), (x+120, top+46), (x, top+92)],
+                     '#47627b', '#8098ab', 2)
+        for i in range(8):
+            dx = i*10-80
+            draw.line((x+dx, top+49+.38*dx, x+dx+70, top+76+.38*dx), '#273f56', 3)
+        draw.polygon([(x, top+92), (x+120, top+46), (x+120, 479), (x, 525)],
+                     '#142a41', '#4b7089', 2)
+        draw.polygon([(x-120, top+46), (x, top+92), (x, 525), (x-120, 479)],
+                     '#294760', '#7296a9', 2)
+        for sign in (-1, 1):
+            def face(a, y, b, height, color):
+                draw.polygon([(x+sign*u, v-u*.38) for u, v in
+                              [(a,y),(b,y),(b,y+height),(a,y+height)]], color)
+            for i in range(7):
+                y = 259+i*35
+                face(8, y, 111, 31, '#061321')
+                if sign == 1:
+                    for j in range(5):
+                        face(16, y+4+j*5, 102, 2, '#21354b')
+                else:
+                    light = ease(active*8-6+i)
+                    face(16, y+6, 101, 6, _blend('#23374c', accent, light*.8))
+                    face(16, y+16, 48, 7, _blend('#132236', amber, light*ease(load*7-6+i)))
+                    for j in range(4):
+                        face(62+j*10, y+17, 67+j*10, 5, _blend('#192b3a', WHITE, light))
+            face(13, 513, 103, 3, _blend('#243856', accent, active))
+    rack(base, 1-.86*ease(travel*4), 1)
+    rack(target, received, progress)
+    # An S-curve enters the receiver at the same tangent as its port.
+    def point(p):
+        return (base+44+(target-base-88)*p, 465+52*math.sin(2*math.pi*p))
+    cable = [point(i/80) for i in range(81)]
+    for color, thickness in [('#07121e', 21),('#244257', 12),('#0b263a', 7)]:
+        draw.line(cable, color, thickness)
+    for i in (0, 1):
+        x,y = point(i)
+        for radius, color in [(18,'#061325'),(14,'#64849b'),(11,'#081a2c')]:
+            _dot(draw, x, y, radius, color)
+    if travel:
+        draw.line([point(travel*i/80) for i in range(81)], accent, 4)
+    x,y = point(travel)
+    for i in range(20,0,-1):
+        _dot(draw, *point(max(0,travel-i*.006)), 10-i*.42, _blend(WHITE, accent, i/20))
+    r = 23-11*received
+    _dot(draw, x, y, r, accent)
+    _dot(draw, x, y, r*.65, WHITE)
+    # One object carries the idea into the second cut. The completion mark
+    # appears only after all the drive bays have acknowledged the task.
+    if received:
+        box = (564, 213, 716, 365)
+        draw.ellipse(box, '#0a1d29', _blend('#132e41', '#34536b', received), 9)
+        if progress:
+            draw.arc(box, -90, -90+360*progress, accent, 10)
+        if progress == 1:
+            draw.line([(606,289),(630,313),(677,262)], accent, 12, joint='curve')
+        else:
+            for i in range(3):
+                pulse = .45+.55*math.cos((t*6-i*.4)*math.pi)**2
+                _dot(draw, 615+25*i, 289, 7, _blend('#112b42', accent, pulse*received))
+
+
 def frames(kind, data, count):
     """Generate RGB graphics on a common 1280×720 design grid.
 
@@ -411,6 +605,8 @@ def frames(kind, data, count):
     base = Image.composite(Image.new('RGB', vignette.size, outer),
                            Image.new('RGB', vignette.size, inner), vignette)
     accent = data['accent']
+    if kind == 'oxygen':
+        _oxygen_landscape(base)
     map_labels = None
     if kind == 'network':
         names, edges = data['nodes'], data['edges']
@@ -425,7 +621,7 @@ def frames(kind, data, count):
         label(draw, 89, 100, data['kicker'], 21, BG if paper else accent, style='regular')
     if data.get('source'):
         label(draw, 89, 586, data['source'], 22, BG if paper else MUTED, style='regular')
-    if kind in ('map', 'network'):
+    if kind in ('map', 'network', 'dispatch', 'oxygen'):
         label(draw, 89, 151 if data.get('kicker') else 123, data['title'], 37, stroke=3)
     for index in range(count):
         t = index/(count-1) if count > 1 else 1
@@ -435,6 +631,10 @@ def frames(kind, data, count):
             _chart(draw, data, t, kind == 'infographic')
         elif kind in ('network', 'map'):
             _network(draw, coords, names, edges, accent, t, map_labels)
+        elif kind == 'oxygen':
+            _oxygen(draw, data, t)
+        elif kind == 'dispatch':
+            _dispatch(draw, data, t)
         elif kind == 'terminal':
             _terminal(draw, data, t)
         else:

@@ -6,6 +6,8 @@ Server dùng [phiên đăng nhập Codex](https://developers.openai.com/codex/au
 
 ## Chiến lược kênh
 
+Bot mặc định hướng đến người xem phổ thông. Xem [cách rà từ khó, kiểm tra lời dẫn và đo mức hiểu](strategy/README.md#kiểm-tra-mức-hiểu).
+
 Chủ bot có thể cấu hình `VIDEO_STRATEGY_FILE`, `VIDEO_CHANNEL_PROFILE`, `VIDEO_STRATEGY_SERIES` và `VIDEO_CHANNEL_HISTORY`. Xem [cách đặt 7 nhóm chiến lược, thử nghiệm và đo lại](strategy/README.md). Đặt `--series` và `--video-id` trước các cờ khác, ngay sau `--documentary` nếu dùng. Các mã chỉ chọn mục đã cấu hình.
 
 ```text
@@ -84,7 +86,7 @@ Từng người có lịch sử, model, mã việc, danh sách tác vụ và tí
 
 Từ bản 0.12, `VIDEO_RESEARCH` mặc định là `web` nếu chưa đặt hoặc để trống. **Cấu hình cũ `links` hoặc `off` vẫn có hiệu lực sau khi cập nhật.** Để bot tự tìm nguồn khi người dùng chỉ gửi chủ đề, đổi dòng đó thành `VIDEO_RESEARCH=web` trong `server/.env` trước khi khởi động lại. Không chép đè tệp cấu hình hiện có. Giữ nguyên thư mục dữ liệu.
 
-Kiểm tra [quyền công cụ](#quyền-công-cụ-và-mức-suy-luận), nhất là với bot dùng chung. `VIDEO_TIMEOUT_MINUTES` áp dụng cho từng phương án. Nếu cần giới hạn số phương án cho mỗi phim, đặt `VIDEO_MAX_PLANS`. Chờ tác vụ đang chạy hoàn tất rồi cập nhật bằng tài khoản chạy dịch vụ mẫu.
+Kiểm tra [quyền công cụ](#quyền-công-cụ-và-mức-suy-luận), nhất là với bot dùng chung. `VIDEO_TIMEOUT_MINUTES` áp dụng cho từng phương án. Khi để trống `VIDEO_MAX_PLANS`, bot dùng tối đa ba phương án. Xem [các giới hạn chung của một việc](OPERATIONS.md) trước khi nâng cấp. Chờ tác vụ đang chạy hoàn tất rồi cập nhật bằng tài khoản chạy dịch vụ mẫu.
 
 ```bash
 cd ~/video-engine
@@ -371,7 +373,7 @@ Khi phiên đối chiếu phát hiện dữ kiện sai, lỗi thời hoặc thi�
 4. Bot tạo thư mục mới, giữ đề bài, kịch bản, ảnh tham chiếu, tư liệu mới nhất, các lựa chọn cố định và yêu cầu âm thanh, chuyển động, chất lượng. Khi sửa phim có sẵn, bot chép lại dự án gốc. Bot dùng lại ảnh tạo sẵn đã xác minh nếu còn trong bộ nhớ đệm và có thể dựng bằng công cụ cục bộ khi thiếu ảnh. Bot không gọi lại dịch vụ tạo ảnh ở mỗi phương án.
 5. Mỗi phương án đều phải qua kiểm tra nháp và bản cuối từ đầu, kể cả khi lần trước chỉ lỗi ở bản cuối. Phiên đọc hình độc lập không nhận lịch sử lỗi. Chỉ bản cuối đã đạt mới được gửi.
 
-Mặc định **không giới hạn số phương án**. Mỗi phương án có thể dùng thêm hạn mức Codex và thời gian máy chủ. Việc đổi phương án trở lại cuối hàng và giữ nguyên mã. Từ phương án thứ tư, bot chờ 15 giây trước khi thử tiếp, tăng gấp đôi sau mỗi lần thất bại đến tối đa 5 phút. Trong khi chờ, luồng dựng có thể xử lý việc khác. Dùng `/cancel <mã>` để dừng kể cả khi đang chờ.
+Mặc định bot thử **tối đa ba phương án** kể cả lần đầu. Thời gian, dung lượng và số lượt gọi agent được tính chung cho cả việc. Mỗi phương án có thể dùng thêm hạn mức Codex và thời gian máy chủ. Việc đổi phương án trở lại cuối hàng và giữ nguyên mã. Nếu cho phép phương án thứ tư trở đi, bot chờ 15 giây trước khi thử tiếp, tăng gấp đôi sau mỗi lần thất bại đến tối đa 5 phút. Trong khi chờ, luồng dựng có thể xử lý việc khác. Dùng `/cancel <mã>` để dừng kể cả khi đang chờ.
 
 Khi thiếu công cụ bắt buộc, mất quyền, không đọc được ảnh hoặc không xác nhận được việc gửi phim, bot dừng và lưu trạng thái ở `/queue`. Bot không tự gửi lại khi Telegram có thể đã nhận video. Sau khi nâng cấp, các việc đã kết thúc ở bản cũ vẫn nằm trong lịch sử. Dùng `/retry <mã>` một lần nếu muốn chạy lại một việc còn được lưu.
 
@@ -380,7 +382,10 @@ Khi thiếu công cụ bắt buộc, mất quyền, không đọc được ảnh
 | `VIDEO_REVIEW_MODEL` | Trống | Dùng model dựng trong một phiên riêng |
 | `VIDEO_REPAIRS` | 2 | Từ 0 đến 6 lần sửa mỗi giai đoạn. Có thêm cùng số lượt để thử lại bước duyệt hoặc trích thêm hình. |
 | `VIDEO_TIMEOUT_MINUTES` | 90 | Từ 5 đến 360 phút cho mỗi phương án, gồm cả các lượt sửa. Mỗi phương án mới có thời hạn riêng. |
-| `VIDEO_MAX_PLANS` | Để trống | Giới hạn tùy chọn cho tổng số phương án, tính cả lần đầu. Đặt số nguyên dương, ví dụ 3. Đặt 1 để chỉ sửa trong phương án đầu. Khi chạm giới hạn, bot vẫn giữ nguyên điều kiện duyệt. |
+| `VIDEO_MAX_PLANS` | 3 | Tổng số phương án tính cả lần đầu. Đặt 1 để chỉ sửa trong phương án đầu. Chiến lược có thể đặt giới hạn thấp hơn. |
+| `VIDEO_TOTAL_MINUTES` | 180 | Từ 1 đến 10.080 phút, tính từ lần bắt đầu dựng đầu tiên, gồm cả thời gian đợi thử lại. |
+| `VIDEO_JOB_MIB` | 8192 | Từ 1 đến 1.048.576 MiB cho các thư mục dựng còn lại của việc. Kiểm tra định kỳ và trước khi gửi phim. |
+| `VIDEO_AGENT_CALLS` | 200 | Từ 1 đến 10.000 lượt gọi agent do bot thực hiện trong việc dựng phim. |
 | `VIDEO_MIN_SHORT_SIDE` | 720 | Từ 144 đến 2160 px cho cạnh ngắn nhất |
 | `VIDEO_MIN_FPS` | 24 | Từ 1 đến 60 fps |
 

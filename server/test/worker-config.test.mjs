@@ -5,9 +5,9 @@ import { configFromEnv } from '../config.mjs';
 
 const env = { TELEGRAM_BOT_TOKEN: '123:' + 'x'.repeat(32), TELEGRAM_OWNER_ID: '42' };
 
-test('the number of fresh plans is unlimited unless the operator sets a positive limit', () => {
+test('automatic work defaults to three plans and limits are positive', () => {
   for (const value of [undefined, '']) {
-    assert.equal(configFromEnv({ ...env, VIDEO_MAX_PLANS: value }).videoMaxPlans, 0);
+    assert.equal(configFromEnv({ ...env, VIDEO_MAX_PLANS: value }).videoMaxPlans, 3);
   }
   for (const value of ['1', '12']) {
     assert.equal(configFromEnv({ ...env, VIDEO_MAX_PLANS: value }).videoMaxPlans, Number(value));
@@ -19,6 +19,9 @@ test('the number of fresh plans is unlimited unless the operator sets a positive
 
 test('queue capacities are independent of video worker count', () => {
   for (const [key, field, fallback, max] of [
+    ['VIDEO_TOTAL_MINUTES', 'videoTotalMinutes', 180, 10080],
+    ['VIDEO_JOB_MIB', 'videoJobMiB', 8192, 1048576],
+    ['VIDEO_AGENT_CALLS', 'videoAgentCalls', 200, 10000],
     ['VIDEO_WORKERS', 'videoWorkers', 1, 4],
     ['VIDEO_QUEUE_LIMIT', 'videoQueueLimit', 4, 50],
     ['CHAT_QUEUE_LIMIT', 'chatQueueLimit', 4, 50],

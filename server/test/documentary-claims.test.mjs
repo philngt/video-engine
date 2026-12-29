@@ -28,6 +28,7 @@ test('factual links need a reliable record, exact supporting passage and consist
   }
   const table = sourceTable([record]);
   assert.equal(checkClaim(fact,table).claim,'fact');
+  assert.throws(()=>checkClaim({...fact,narration:'Mỗi giờ thiết bị tạo 122 g oxy.'},table),{code:'VIDEO_PLAN'});
   for (const edit of [{sources:[]},{support:[]},{support:['Một kết quả bịa đặt']},{sources:['https://example.org/other']},
     {claim:'rumor'},{claim:undefined},{narration:'Thiết bị đã tạo 1220 g oxy.'},{narration:'Tăng 122%.'}]) {
     assert.throws(()=>checkClaim({...fact,...edit},table),{code:'VIDEO_PLAN'});
@@ -52,7 +53,9 @@ test('an unrelated or misleading statement gets rewritten and independently revi
     calls.push(mode);
     if (mode === 'episode') {
       assert.deepEqual(data.sourceRecords,[record]);
-      if (calls.length===1) return JSON.stringify(plan([{...fact,narration:'Mỗi giờ thiết bị tạo 122 g oxy.'}]));
+      // A qualitative overclaim still needs independent semantic review. The
+      // original per-hour contradiction now fails before any model is called.
+      if (calls.length===1) return JSON.stringify(plan([{...fact,narration:'Thiết bị tạo đủ oxy để đưa cả đoàn về.'}]));
       assert.match(data.editorNotes[0],/Tổng lượng/);
       return JSON.stringify(plan([alternative]));
     }

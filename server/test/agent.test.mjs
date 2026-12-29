@@ -329,3 +329,25 @@ test('claim review sees only text and uses a read-only schema without web, image
   assert.ok(schema.properties.results.items.properties.verdict.enum.includes('conditional'));
   assert.match(input,/từng nhận định/);
 });
+
+test('the first-time viewer gets only the spoken script, observed details and familiarity level', posix, async t => {
+  const { options, readTrace } = await fixture(t);
+  const inputData = {
+    level: 'specialist', narration: ['Trời có thể mưa.'], visible: [{ at: 3, visible: 'Mây đen trên đường.' }],
+  };
+  const secret = 'PRIVATE_EXPECTED_RESULT';
+  await runAgent({ ...options, mode: 'retell', hasImage: true, sheet: Buffer.from(secret),
+    strategy: { viewer: secret }, storyText: secret, comparison: { request: secret }, direction: { brief: secret },
+    sources: secret, profile: secret, runtime: { reviewEffort: 'low', effort: 'high' }, ...inputData });
+  const { args, input, schema } = await readTrace();
+  assert.deepEqual(JSON.parse(input.split('\n').at(-1)), inputData);
+  for (const hidden of [secret, options.text, 'old-question', 'old-reply']) assert.ok(!input.includes(hidden));
+  assert.notEqual(args[args.indexOf('-C') + 1], options.jobDir);
+  assert.equal(args[args.indexOf('--sandbox') + 1], 'read-only');
+  assert.ok(args.includes('model_reasoning_effort="low"'));
+  assert.ok(args.includes('web_search="disabled"') && !args.includes('--image'));
+  for (const flag of ['shell_tool', 'unified_exec', 'view_image']) assert.equal(args[args.indexOf(flag) - 1], '--disable');
+  assert.deepEqual(schema.required, ['main', 'facts', 'hypotheses', 'unclear']);
+  assert.equal(schema.additionalProperties, false);
+  assert.equal(schema.properties.unclear.items.additionalProperties, false);
+});

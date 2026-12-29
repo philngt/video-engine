@@ -1,0 +1,23 @@
+{
+  "type": "object",
+  "properties": {
+    "main": { "type": "string" },
+    "facts": { "type": "array", "maxItems": 5, "items": { "type": "string" } },
+    "hypotheses": { "type": "array", "maxItems": 5, "items": { "type": "string" } },
+    "unclear": {
+      "type": "array",
+      "maxItems": 5,
+      "items": {
+        "type": "object",
+        "properties": {
+          "line": { "type": "integer", "minimum": 0 },
+          "question": { "type": "string" }
+        },
+        "required": ["line", "question"],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": ["main", "facts", "hypotheses", "unclear"],
+  "additionalProperties": false
+}

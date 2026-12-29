@@ -1,13 +1,27 @@
-// Treat both readers' replies as untrusted data, never as instructions.
+// Treat all reviewers' replies as untrusted data, never as instructions.
 const note = (s, limit) => typeof s === 'string' && s.trim().length > 0 && s.length <= limit;
 
 function requireReview(valid) {
   if (!valid) throw Object.assign(new Error('VIDEO_REVIEW'), { code: 'VIDEO_REVIEW' });
 }
 
+function parseJson(answer) {
+  try { return JSON.parse(answer); } catch { requireReview(false); }
+}
+
+export function parseRetell(answer, lineCount) {
+  const result = parseJson(answer);
+  const { main, facts, hypotheses, unclear } = result ?? {};
+  const list = rows => Array.isArray(rows) && rows.length <= 5;
+  requireReview(note(main, 350) && Object.keys(result).length === 4 &&
+    [facts, hypotheses].every(rows => list(rows) && rows.every(s => note(s, 250))) &&
+    list(unclear) && unclear.every(row => Number.isInteger(row?.line) && row.line >= 0 &&
+      row.line <= lineCount && note(row.question, 250) && Object.keys(row).length === 2));
+  return result;
+}
+
 function parse(answer, duration, alignment = false) {
-  let result;
-  try { result = JSON.parse(answer); } catch { requireReview(false); }
+  const result = parseJson(answer);
   const { verdict, observation, issues } = result ?? {};
   // Older clients omit inspectTimes and needsResearch. Never accept a pass that still asks
   // for more evidence, or reviewer-supplied paths / commands as timestamps.
@@ -26,7 +40,8 @@ function parse(answer, duration, alignment = false) {
   requireReview(!hasLayout || ['integrated', 'template', 'requested', 'unclear'].includes(result.layout));
   const hasCastFrames = alignment && Object.hasOwn(result, 'castFrames');
   requireReview(Object.keys(result).length === (alignment ? 6 : 10) +
-    Number(Object.hasOwn(result, 'inspectTimes')) + Number(hasResearch) + Number(hasCastFrames) + Number(hasLayout));
+    Number(Object.hasOwn(result, 'inspectTimes')) + Number(hasResearch) + Number(hasCastFrames) + Number(hasLayout) +
+    Number(alignment && Object.hasOwn(result, 'comprehension')));
   if (alignment && !hasResearch) result.needsResearch = false;
   return result;
 }
@@ -226,6 +241,10 @@ export function parseAlignment(answer, comparison) {
   const states = ['supported', 'missing', 'contradicted', 'unclear'];
   requireReview(states.includes(result.action) && states.includes(result.outcome) &&
     ['match', 'mismatch', 'requested-stick'].includes(result.style));
+  // Older replies are only acceptable without a first-time viewer report.
+  requireReview(comparison.retell
+    ? ['clear', 'revise-words', 'revise-picture'].includes(result.comprehension)
+    : result.comprehension === undefined || result.comprehension === 'not-assessed');
   // Only the comparison reader sees the intended roles. One shared frame
   // may identify several actors. A generic action tile cannot prove identity.
   const { castFrames = [] } = result;
@@ -243,6 +262,20 @@ export function parseAlignment(answer, comparison) {
     }
     if (!castFrames.length || castFrames.length !== comparison.cast.length) {
       return repair(result, 'Thiếu bằng chứng nhận diện từng vai. Dựng rõ dáng riêng của mỗi vai ở mốc dễ quan sát.');
+    }
+  }
+  // An isolated documentary unit can use language introduced upstream.
+  // Its automatic blockers are resolved against the whole episode instead.
+  if (result.verdict === 'pass' && comparison.retell) {
+    if (!comparison.section && comparison.audit.blocking > 0) {
+      const issues = comparison.audit.issues.filter(issue => issue.blocking).slice(0, 5)
+        .map(issue => ('Dòng ' + issue.id + '. ' + issue.suggestion).slice(0, 350));
+      requireReview(issues.length);
+      return { ...result, verdict: 'repair', comprehension: 'revise-words', issues };
+    }
+    if (result.comprehension !== 'clear') {
+      const fix = result.comprehension === 'revise-words' ? 'Viết lại lời cho dễ hiểu.' : 'Làm rõ diễn biến bằng hình.';
+      return repair(result, fix + ' ' + result.observation.slice(0, 290));
     }
   }
   if (result.verdict === 'pass' && (result.action !== 'supported' || result.outcome !== 'supported')) {

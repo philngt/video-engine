@@ -18,8 +18,11 @@
     "check:voice": "node --env-file-if-exists=.env check-voice.mjs",
     "stock": "node --env-file-if-exists=.env documentary/stock.mjs",
     "studio": "node --env-file-if-exists=.env documentary/studio.mjs",
+    "comprehension": "node strategy/reading.mjs",
     "strategy": "node --env-file-if-exists=.env strategy/cli.mjs",
     "channel": "node --env-file-if-exists=.env documentary/channel.mjs",
+    "season": "node strategy/season.mjs",
+    "farm": "node documentary/farm.mjs",
     "test": "node --test"
   }
 }

@@ -6,9 +6,9 @@
 
 ## Phim nhiều chương và kênh YouTube
 
-Từ phiên bản 2.0, dùng `/video --documentary` trong Telegram hoặc dựng từng cảnh từ tệp JSON bằng CLI. [Hướng dẫn dựng một tập](server/documentary/README.md) có hai ví dụ chạy ngoại tuyến, cách tiếp tục khi gián đoạn, tạo ảnh bìa, trích Shorts và xem lại số liệu theo cảnh. Bản đầy đủ được lưu trên máy dựng. Việc đăng lên kênh là thao tác riêng của người vận hành.
+Từ phiên bản 2.0, dùng `/video --documentary` trong Telegram hoặc dựng từng cảnh từ tệp JSON bằng CLI. [Hướng dẫn dựng một tập](server/documentary/README.md) có các ví dụ chạy ngoại tuyến, cách tiếp tục khi gián đoạn, tạo ảnh bìa, trích Shorts và xem lại số liệu theo cảnh. Bản đầy đủ được lưu trên máy dựng. Việc đăng lên kênh là thao tác riêng của người vận hành.
 
-[Strategy Layer](server/strategy/README.md) đặt định hướng trước khi chọn cách dựng. Bảy nhóm chiến lược kế thừa từ toàn hệ thống đến từng cảnh. Khi có dữ liệu phù hợp từ YouTube Analytics hoặc YouTube Studio, engine đề xuất thử nghiệm cho tập sau và lưu mốc để đối chiếu kết quả.
+[Strategy Layer](server/strategy/README.md) đặt định hướng trước khi chọn cách dựng. Bảy nhóm chiến lược kế thừa từ toàn hệ thống đến từng cảnh. Khi có dữ liệu phù hợp từ YouTube Analytics hoặc YouTube Studio, engine đề xuất thử nghiệm cho tập sau và lưu mốc để đối chiếu kết quả. Xem [cách lập lịch năm tập, chia cảnh cho nhiều tiến trình và đo kết quả](server/OPERATIONS.md).
 
 ### Cách kể mặc định
 
@@ -39,7 +39,7 @@ Nếu chỉ muốn duyệt ý tưởng trước, hãy nói rõ “Dừng ở sto
 
 ## Giao việc từ Telegram
 
-[Server Telegram tùy chọn](server/README.md) chạy trên máy đã đăng nhập Codex bằng ChatGPT. Bot tự nạp menu lệnh cho chủ bot. Nhắn riêng để trò chuyện, dùng `/model` để chọn model, gửi `/story` kèm ý tưởng để viết kịch bản, rồi dùng `/video Dựng theo kịch bản trên` khi đã bật dựng phim. Sau khi nhận việc dựng phim, bot chỉ gửi một MP4 đã duyệt, không kèm chú thích hay tin tiến độ. Nếu sửa vẫn chưa đạt, bot [tự đổi phương án](server/README.md#tự-đổi-phương-án-dựng) và dựng lại dưới cùng mã việc. Mặc định bot tiếp tục thử đến khi đạt hoặc bạn hủy, miễn là các công cụ còn hoạt động. Mỗi lượt có thể dùng thêm hạn mức Codex. Dùng `/queue` để xem trạng thái hoặc `/cancel 12` để dừng việc số 12. Mặc định tính năng dựng phim được tắt.
+[Server Telegram tùy chọn](server/README.md) chạy trên máy đã đăng nhập Codex bằng ChatGPT. Bot tự nạp menu lệnh cho chủ bot. Nhắn riêng để trò chuyện, dùng `/model` để chọn model, gửi `/story` kèm ý tưởng để viết kịch bản, rồi dùng `/video Dựng theo kịch bản trên` khi đã bật dựng phim. Sau khi nhận việc dựng phim, bot chỉ gửi một MP4 đã duyệt, không kèm chú thích hay tin tiến độ. Nếu sửa vẫn chưa đạt, bot [tự đổi phương án](server/README.md#tự-đổi-phương-án-dựng) và dựng lại dưới cùng mã việc. Mặc định một việc được thử tối đa ba phương án, dùng chung [giới hạn thời gian, dung lượng và số lượt gọi agent](server/OPERATIONS.md). Mỗi lượt có thể dùng thêm hạn mức Codex. Dùng `/queue` để xem trạng thái hoặc `/cancel 12` để dừng việc số 12. Mặc định tính năng dựng phim được tắt.
 
 Gửi một ảnh có chú thích `/video Dựa vào đoạn chat trong ảnh, dựng một phim hài 30 giây` hoặc trả lời ảnh của bạn bằng `/video` kèm đề bài. Mặc định dùng giọng Adam. Có thể ghi “đọc bằng tiếng Anh” ngay trong chat. Xem [ví dụ với ảnh và lựa chọn ngôn ngữ](server/README.md#dựng-phim-từ-ảnh).
 
