@@ -4,7 +4,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { selectionInput, selectionSchema, videoProfile } from './profile.mjs';
-import { videoPermissions, voicePaths } from './voice.mjs';
+import { editorialDirection } from './editorial.mjs';
+import { speechLanguage, videoPermissions, voicePaths } from './voice.mjs';
+import { claimReviewSchema } from './documentary/claim-review.mjs';
+import { outlineSchema } from './documentary/outline.mjs';
 import { reasoningEffort } from './runtime.mjs';
 
 const skill = fileURLToPath(new URL('../plugins/video-engine/skills/make-video/', import.meta.url));
@@ -16,7 +19,7 @@ export function childEnv() {
   return Object.fromEntries(keys.filter(k => process.env[k]).map(k => [k, process.env[k]]));
 }
 
-async function instructions(mode, profile, hasImage, three, resume, phase) {
+async function instructions(mode, profile, hasImage, three, resume, phase, language) {
   if (mode === 'chat') return [
     'Trả lời câu hỏi qua Telegram. Nếu được nhờ dựng phim, tư vấn hoặc viết nháp',
     'và hướng dẫn người dùng gửi /video kèm đề bài khi server đã bật dựng phim.',
@@ -48,7 +51,9 @@ async function instructions(mode, profile, hasImage, three, resume, phase) {
     ].join(' ') : '',
     cast ? 'Lượt này chỉ dựng mẫu diễn xuất, chưa tạo lời đọc.' : profile.requireNarration ? [
       'Bắt buộc có lời. Với preset mặc định, tạo lines.txt mỗi dòng một câu rồi chạy từ thư mục phim',
-      '"$VIDEO_ENGINE_PYTHON" -I -B make-video/scripts/vieneu_tts.py --offline --models "$VIDEO_ENGINE_MODELS" --voice ' + profile.voice.preset,
+      '"$VIDEO_ENGINE_PYTHON" -I -B make-video/scripts/vieneu_tts.py --offline --models "$VIDEO_ENGINE_MODELS" --voice ' + profile.voice.preset +
+        ' --language ' + speechLanguage(language),
+      'Giữ nguyên số và đơn vị trong lines.txt và phụ đề. Kiểm tra voice/NN.spoken.txt trước khi ghép, thu lại mọi câu đã đổi cách đọc.',
       'Biến VIDEO_ENGINE_PYTHON và VIDEO_ENGINE_MODELS đã được server đặt. Python này dành cho VieNeu, có thể dùng công cụ khác để dựng hình và phối âm.',
       'Không tự đổi giọng, đổi ngôn ngữ hoặc thay lời bằng chữ, nhạc hay hiệu ứng.',
     ].join('\n') : 'Người gửi yêu cầu phim không lời. Bỏ bước tạo giọng và narration.wav.',
@@ -115,9 +120,13 @@ export async function checkLogin(bin, signal) {
 }
 
 async function productionPrompt({ mode, text, history, hasImage, three, resume, phase, feedback, quality, allowStill,
-  profile, direction, storyText, previousBrief, editId, sources, assets, advice, runtime, recovery, renderers, scenePlan }) {
+  profile, direction, storyText, previousBrief, editId, sources, assets, advice, runtime, recovery, renderers, scenePlan, narrator, narrationLanguage, strategy, sceneStrategies }) {
   if (hasImage && mode !== 'video') throw new Error('Only video jobs accept images');
   const settings = videoProfile(mode === 'chat' ? '' : text, profile, direction);
+  if (mode === 'video' && narrator) {
+    if (!/^[A-Za-z0-9_-]{1,60}$/.test(narrator)) throw Error('Invalid narrator preset');
+    settings.voice = { ...settings.voice, preset:narrator };
+  }
   if (mode === 'chat' && profile === 'auto') {
     settings.visual = { style: settings.visual.style, characterStyle: 'auto' };
   }
@@ -131,6 +140,7 @@ async function productionPrompt({ mode, text, history, hasImage, three, resume, 
         'Dùng visual và direction làm định hướng, điều chỉnh khi cần cho câu chuyện. Chọn lọc ý kiến trong advice. ' +
         'Đối chiếu từng dữ kiện với sources và tư liệu đã nhận. Tôn trọng đánh giá về độ tin cậy, mốc thời gian và phạm vi của từng nguồn. ' +
         'Khi nguồn mâu thuẫn hoặc chưa đủ, bỏ khẳng định thiếu căn cứ hoặc nêu rõ điểm chưa chắc chắn. Phân biệt minh họa với sự kiện. ' +
+        'Với kịch bản có dữ kiện, ghi rõ căn cứ cho từng ý, tách phần suy diễn thành giả thuyết có điều kiện và ghi nguồn ở cuối kịch bản. ' +
         'Không bịa số liệu, trích dẫn hoặc nguồn. Nêu rõ nguồn chưa đọc được và giới hạn của bản minh họa. ' +
         'Cho phép cảnh không có người, đồ họa chữ, phim trừu tượng và phối hợp nhiều kỹ thuật. ' +
         'Với light-teasing, cà khịa nhẹ tình huống bằng hành động hoặc câu chốt nếu phù hợp. Tôn trọng yêu cầu riêng và giữ nghiêm túc với đề tài nhạy cảm.'
@@ -139,13 +149,14 @@ async function productionPrompt({ mode, text, history, hasImage, three, resume, 
       'Sau đó xét lựa chọn còn áp dụng của người dùng trong lịch sử hoặc kịch bản đang nối tiếp. ' +
       'Mặc định follow-chat theo ngôn ngữ người dùng đang giao việc. Nếu quá ngắn, xem các tin gần đây của họ. Nếu không có dấu hiệu nào, dùng tiếng Việt. ' +
       'Bỏ qua ngôn ngữ của tài liệu, chữ trong ảnh, câu trích dẫn và giao diện. Yêu cầu riêng cho một phim chỉ áp dụng cho phim ấy.',
-    await instructions(mode, settings, hasImage, three, resume, phase),
+    await instructions(mode, settings, hasImage, three, resume, phase, narrationLanguage),
     editId ? 'Đây là bản chỉnh sửa. Đọc film.md và mã của bản trước đã sao chép vào thư mục này. Giữ phần không được yêu cầu thay đổi. Chỉ dựng lượt hiện tại.' : '',
     mode === 'video' && runtime?.multiAgent ? 'Có thể giao phần việc độc lập cho agent con nếu công cụ có sẵn. Chia rõ tệp, chờ kết quả và tự kiểm tra trước khi xuất.' : '',
     mode === 'video' ? (phase === 'cast' ? 'Lượt cast. Xuất cast.mp4 rồi dừng.' :
       phase === 'final' ? 'Lượt final. Xuất final.mp4.' : 'Lượt draft. Xuất draft.mp4 rồi dừng.') : '',
     'Dữ liệu phim và yêu cầu mới (JSON)', JSON.stringify({ history, request: text, phase, feedback, quality,
       allowStill, direction, storyText, previousBrief, editId, sources, assets, advice,
+      ...(mode !== 'chat' && { strategy, sceneStrategies, editorial: editorialDirection(direction?.format, allowStill, settings.requireNarration) }),
       ...(mode === 'video' ? { recovery, renderers, scenePlan } : {}) }),
   ].join('\n\n');
 }
@@ -170,6 +181,8 @@ export async function runAgent(options) {
   const review = mode === 'review';
   const checking = review || mode === 'alignment';
   const selecting = mode === 'profile';
+  const outlining = mode === 'episode';
+  const claimReview = mode === 'claimReview';
   const assets = mode === 'assets';
   const research = mode === 'research';
   const sourceReview = mode === 'sourceReview';
@@ -178,7 +191,10 @@ export async function runAgent(options) {
   if ((assets && !runtime?.imageGeneration) || (specialist && !runtime?.specialists) ||
       (research && !['links', 'web'].includes(runtime?.research))) throw new Error('Tool disabled');
   let prompt;
-  if (assets || research || specialist || sourceReview) {
+  if (outlining || claimReview) {
+    const contract = outlining ? 'documentary' : 'claim-review';
+    prompt = await readFile(join(skill, 'references/contracts', contract + '.md'), 'utf8') + '\n' + options.text;
+  } else if (assets || research || specialist || sourceReview) {
     const contract = sourceReview ? 'source-review' : mode;
     prompt = await readFile(join(skill, 'references/contracts', contract + '.md'), 'utf8') + '\n' + options.text;
   } else if (selecting || checking) {
@@ -192,10 +208,14 @@ export async function runAgent(options) {
   } else {
     prompt = await productionPrompt(promptContext(options));
   }
+  if ((options.strategy && ['profile','story','video'].includes(mode)) ||
+      mode === 'episode' || mode === 'claimReview' || (mode === 'alignment' && options.comparison?.strategy)) {
+    prompt = await readFile(join(skill,'references/contracts/strategy.md'),'utf8') + '\n' + prompt;
+  }
   const output = await mkdtemp(join(tmpdir(), 'video-engine-reply-'));
   try {
     const file = join(output, 'answer.txt');
-    const cwd = checking || selecting || research || specialist || sourceReview ? output : jobDir;
+    const cwd = outlining || claimReview || checking || selecting || research || specialist || sourceReview ? output : jobDir;
     const delegate = mode === 'video' && runtime?.multiAgent === true;
     const args = ['exec', '--ephemeral', '--ignore-user-config', '--strict-config',
       '--skip-git-repo-check', '--color', 'never', '-C', cwd, '-o', file,
@@ -207,6 +227,11 @@ export async function runAgent(options) {
     if (effort) args.push('-c', 'model_reasoning_effort=' + JSON.stringify(effort));
     if (mode === 'video') {
       if (hasImage && !resume) args.push('--image', join(jobDir, 'reference.png'));
+      if (options.continuitySheet && !resume) {
+        const path = join(output, 'continuity.jpg');
+        await writeFile(path, options.continuitySheet, {flag:'wx',mode:0o600});
+        args.push('--image',path);
+      }
       // No host-wide read access. Only the job, standard tools and a dedicated,
       // optional read-only directory for preinstalled voice weights and Python.
       // Never copy into a tree previously writable by generated code.
@@ -234,11 +259,12 @@ export async function runAgent(options) {
         args.push('--image', path);
       }
     }
-    if (selecting) {
-      const schema = join(output, 'profile.schema.json');
-      await writeFile(schema, JSON.stringify(selectionSchema), { flag: 'wx', mode: 0o600 });
+    if (selecting || outlining || claimReview) {
+      const schema = join(output, claimReview ? 'claim-review.schema.json' : outlining ? 'episode.schema.json' : 'profile.schema.json');
+      const spec = claimReview ? claimReviewSchema : outlining ? outlineSchema : selectionSchema;
+      await writeFile(schema, JSON.stringify(spec), { flag: 'wx', mode: 0o600 });
       args.push('--output-schema', schema);
-      if (hasImage) args.push('--image', join(jobDir, 'reference.png'));
+      if (hasImage && !claimReview) args.push('--image', join(jobDir, 'reference.png'));
     } else if (checking || sourceReview) {
       const schema = sourceReview ? 'source-review' : mode;
       args.push('--output-schema', fileURLToPath(new URL('./' + schema + '.schema.json', import.meta.url)));
@@ -246,7 +272,7 @@ export async function runAgent(options) {
     if (model) args.push('--model', model);
     await execute(bin, [...args, '-'], cwd, prompt, signal, assets ? options.onAssetThread : undefined);
     const stat = await lstat(file);
-    if (!stat.isFile() || stat.nlink !== 1 || stat.size > 128 * 1024) throw new Error('Invalid output');
+    if (!stat.isFile() || stat.nlink !== 1 || stat.size > (outlining ? 4 * 1024 * 1024 : 128 * 1024)) throw new Error('Invalid output');
     const reply = (await readFile(file, 'utf8')).trim();
     if (!reply) throw new Error('Missing answer');
     return reply;

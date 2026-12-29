@@ -1,0 +1,23 @@
+{
+  "id": "robots",
+  "title": "Ca trực của những cỗ máy",
+  "channel": "channel.json",
+  "description": "Đoạn thử Blender và đồ họa dữ liệu. Toàn bộ số liệu đều được sáng tác.",
+  "fiction": true,
+  "chapters": [
+    {
+      "title": "Nhận ca",
+      "shots": [
+        { "id": "enter", "kind": "robot-hall", "seconds": 3, "data": { "rows": 4 } },
+        { "id": "order", "kind": "terminal", "title": "Một đơn hàng cuối ngày", "seconds": 4,
+          "data": { "kicker": "NHẬT KÝ HỆ THỐNG", "lines": ["23:57   Đơn mới", "23:58   320 máy đăng ký", "23:59   Chưa ai nhận ca"] } },
+        { "id": "council", "kind": "council", "seconds": 3, "data": { "rows": 5 } },
+        { "id": "wage", "kind": "chart", "title": "Làm việc cũng không đủ tiền điện", "seconds": 4,
+          "data": { "kicker": "CHI PHÍ MỖI CA", "values": [9, 14], "labels": ["Tiền công", "Tiền điện"], "unit": " xu", "source": "TÌNH HUỐNG GIẢ TƯỞNG" } },
+        { "id": "crowd", "kind": "crowd", "seconds": 3, "data": { "rows": 8 } }
+      ]
+    }
+  ],
+  "shortChapters": [0],
+  "thumbnailTimes": [1.3, 8.5]
+}

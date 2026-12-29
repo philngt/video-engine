@@ -9,7 +9,7 @@ const privateHost = /(?:^|\.)(?:localhost|localdomain|local|lan|home|corp|intern
 const github = /^(?:www\.)?github\.com$/i;
 const commit = /^[0-9a-f]{40}$/i;
 
-function publicLink(value) {
+export function publicLink(value) {
   if (typeof value !== 'string' || value.length > 768 || !/^https:\/\//i.test(value) ||
     /[\\\s]|%(?:25|2f|5c)/i.test(value)) return;
   try {
@@ -19,6 +19,17 @@ function publicLink(value) {
     // path credentials. Queries/fragments are never sent to a search tool.
     if (u.username || u.password || u.port || privateHost.test(host) ||
       !/^(?:[a-z0-9-]+\.)+[a-z]{2,24}$/i.test(host)) return;
+    // Normalize a public YouTube video identifier only. Drop sharing and time
+    // markers locally. Never forward arbitrary query strings to the researcher.
+    if (/^(?:(?:www\.|m\.|music\.)?youtube\.com|youtu\.be)$/i.test(host)) {
+      const watch = host !== 'youtu.be' && u.pathname === '/watch';
+      const video = watch ? u.searchParams.get('v') :
+        (host === 'youtu.be' ? /^\/([^/]+)\/?$/ : /^\/(?:shorts|embed|live)\/([^/]+)\/?$/).exec(u.pathname)?.[1];
+      if (!video || !/^[A-Za-z0-9_-]{11}$/.test(video) ||
+          u.searchParams.getAll('v').length !== Number(watch) ||
+          [...u.searchParams.keys()].some(k => !/^(?:v|si|t|start|feature|utm_\w+)$/i.test(k))) return;
+      return new URL('https://youtu.be/' + video);
+    }
     // Removing a document ID can turn a specific source into a generic landing page.
     if ([...u.searchParams.keys()].some(key => !/^(?:utm_\w+|fbclid|gclid)$/i.test(key))) return;
     u.search = '';
@@ -26,10 +37,12 @@ function publicLink(value) {
     const path = decodeURIComponent(u.pathname);
     if (!/^\/[\p{L}\p{N}\p{M}_ .~+/-]*$/u.test(path) || secret.test(host + path) ||
       /\/(?:invite|login|auth|token|reset|\.env|credentials)(?:[./]|$)/i.test(path)) return;
-    // Reject opaque path tokens, except a GitHub commit ID in the ref slot.
+    // Keep opaque tokens out. A report slug can contain three long words,
+    // e.g. /reports/powering-artificial-intelligence.
     const parts = path.split('/');
     if (parts.some((part, i) => /[\w-]{30,}/.test(part) &&
       !(github.test(host) && i === 4 && commit.test(part)) &&
+      !(parts[i-1] === 'reports' && /^[a-z]{3,14}(?:-[a-z]{3,14}){2}$/.test(part)) &&
       !/^[a-z]+(?:-[a-z]+){3,}$/.test(part))) return;
     return u;
   } catch { return undefined; }

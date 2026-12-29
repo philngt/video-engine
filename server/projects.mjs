@@ -37,14 +37,22 @@ export function projectRecord(data, id) {
 export function rememberProject(data, task, answer) {
   const { mode, id, text, profile, direction, messageIds, folder, storyId, editId } = task;
   const entry = { mode, request: text, profile };
+  for (const key of ['series','strategyVideo']) if (task[key]) entry[key] = task[key];
+  const scope = task.strategyPin?.policy?.context;
+  if (scope?.series) entry.series = scope.series;
   if (mode === 'story' && typeof answer === 'string') entry.answer = answer;
   else if (mode === 'video' && task.delivered && filmFolder.test(folder)) {
     entry.folder = folder;
+    if (scope?.video) entry.strategyVideo = scope.video;
+    // Keep a resolved default distinct from a user-selected profile on edit.
+    if (task.requestedProfile === 'auto') entry.automaticProfile = true;
+    if (task.documentary) entry.documentary = true;
     if (storyId) entry.storyId = storyId;
     if (editId) entry.parentId = editId;
   } else return;
   if (direction) entry.direction = direction;
   if (task.sources || task.previousSources) entry.sources = task.sources || task.previousSources;
+  if (task.evidence?.length) entry.evidence = task.evidence;
   if (messageIds?.length) entry.messageIds = messageIds.filter(validId);
   (data.projects ??= {})[id] = entry;
 }
@@ -97,10 +105,12 @@ export function projectBrief(text, data, reply) {
 }
 
 export function attachStory(task, id, story) {
+  inheritScope(task,story);
   task.storyId = id;
   task.storyText = story.answer;
   if (story.direction) task.previousDirection = story.direction;
   if (story.sources) task.previousSources = story.sources;
+  if (story.evidence) task.evidence = story.evidence;
   if (task.profile === 'auto' && story.profile) task.storyProfile = story.profile;
 }
 
@@ -121,11 +131,16 @@ export function pinProject(data, task, { project, profileOverride }) {
     attachStory(task, id, entry);
   } else {
     task.context = [];
+    inheritScope(task,entry);
     task.editId = id;
     task.previousBrief = entry.request;
     if (entry.direction) task.previousDirection = entry.direction;
     if (entry.sources) task.previousSources = entry.sources;
-    if (!profileOverride && entry.profile) task.profile = entry.profile;
+    if (entry.evidence) task.evidence = entry.evidence;
+    if (!profileOverride && entry.profile) {
+      task.profile = entry.profile;
+      if (entry.automaticProfile) task.requestedProfile = 'auto';
+    }
     const story = projectRecord(data, entry.storyId);
     if (story?.mode === 'story') {
       task.storyId = entry.storyId;
@@ -134,7 +149,12 @@ export function pinProject(data, task, { project, profileOverride }) {
   }
 }
 
-const omit = /^(?:make-video|three|model-tools|node_modules|__pycache__|venv|(?:draft-|final-)?frames(?:[-_](?:draft|final))?|qa-.*|(?:previous-)?(?:cast|draft|final)\.mp4|reference\.png|(?:cast|review)-times\.json)$/iu;
+function inheritScope(task,entry) {
+  if (task.series && task.series !== entry.series) return;
+  for (const key of ['series','strategyVideo']) if (entry[key]) task[key] ??= entry[key];
+}
+
+const omit = /^(?:strategy\.json|make-video|three|model-tools|node_modules|__pycache__|venv|(?:draft-|final-)?frames(?:[-_](?:draft|final))?|qa-.*|(?:previous-)?(?:cast|draft|final)\.mp4|reference\.png|(?:cast|review)-times\.json)$/iu;
 const readFlags = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK;
 
 function check(ok) {

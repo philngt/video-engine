@@ -41,6 +41,7 @@ export function helpText(video, admin = true, profile) {
       'Dùng /video --edit 15 Đổi cảnh cuối hoặc trả lời phim của bot bằng /video Đổi cảnh cuối. Bản cũ được giữ nguyên.',
       'Mã dự án chỉ dùng trong hội thoại này. /new xóa liên kết dự án, các tệp phim vẫn nằm trên máy chủ.',
       'Tin nhắn và /story dùng chung hàng chờ riêng, bạn có thể trò chuyện khi bot đang dựng phim.',
+      'Dùng /video --documentary kèm chủ đề và thời lượng để dựng nhiều chương. Bot gửi bản xem thử, xem vị trí bản đầy đủ bằng /queue.',
       'Dùng /video --profile cinematic kèm đề bài để đổi phong cách cho một phim.',
       'Bot duyệt hình bản nháp và bản cuối. Dùng /video --still nếu chủ ý giữ hình tĩnh.',
       'Lời đọc theo ngôn ngữ bạn đang chat. Có thể ghi “đọc bằng tiếng Anh” hoặc dùng /video --silent để bỏ lời.'] : []),

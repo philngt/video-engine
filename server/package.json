@@ -1,6 +1,6 @@
 {
   "name": "video-engine-telegram",
-  "version": "0.18.0",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
   "engines": { "node": "^22.22.0 || >=24.2.0" },
@@ -16,6 +16,10 @@
     "setup:voice": "node --env-file-if-exists=.env setup-voice.mjs",
     "check:video": "node --env-file-if-exists=.env check-video.mjs",
     "check:voice": "node --env-file-if-exists=.env check-voice.mjs",
+    "stock": "node --env-file-if-exists=.env documentary/stock.mjs",
+    "studio": "node --env-file-if-exists=.env documentary/studio.mjs",
+    "strategy": "node --env-file-if-exists=.env strategy/cli.mjs",
+    "channel": "node --env-file-if-exists=.env documentary/channel.mjs",
     "test": "node --test"
   }
 }

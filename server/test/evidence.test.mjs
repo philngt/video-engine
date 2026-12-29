@@ -87,6 +87,66 @@ test('conflicting and discarded evidence stays distinct, including out-of-order 
   assert.match(task.sources, /\[2\] Chưa chắc chắn/);
   assert.doesNotMatch(task.sources, /untrusted|spam/);
   assert.deepEqual(task.investigation.records, [first, second]);
+  assert.deepEqual(task.evidence, []);
+});
+
+test('only reliable structured records survive, even when a summary embeds an unrelated URL', async () => {
+  const task = {};
+  const extra = { url: 'https://museum.example.org/three', summary: 'Tài liệu khác' };
+  const bogus = { url: 'https://museum.example.org/unrelated', summary: 'Không rõ' };
+  const original = { ...first, summary: first.summary + ' https://example.org/extra' };
+  await run(taskJob(), task, {
+    search: () => [original, second, extra, bogus],
+    rate: input => assessment(input, '', ['primary', 'uncertain', 'independent', 'discard']),
+  });
+  assert.deepEqual(task.evidence, [
+    { ...original, reliability: 'primary', reason: 'Kết quả đọc.' },
+    { ...extra, reliability: 'independent', reason: 'Kết quả đọc.' },
+  ]);
+});
+
+test('corrected plans use only re-read evidence and survive a same-round restart', async () => {
+  const job = taskJob({ VIDEO_RESEARCH_ROUNDS: '1' }), task = {};
+  await run(job, task);
+  replan(task, job, 2);
+  await run(job, task, { search: () => [second] });
+  const expected = [{ ...second, reliability: 'primary', reason: 'Kết quả đọc.' }];
+  assert.deepEqual(task.evidence, expected);
+  const restart = structuredClone(task);
+  await run(job, restart, { search: assert.fail });
+  assert.deepEqual(restart.evidence, expected);
+  replan(restart, job, 3);
+  assert.equal(requiresFactCheck(restart, job.runtime), false);
+  await run(job, restart);
+  assert.deepEqual(restart.evidence ?? [], []);
+});
+
+test('failed re-fetch cannot certify cached records even if the assessor says enough', async () => {
+  const job = taskJob(), task = {};
+  await run(job, task);
+  replan(task, job, 2);
+  await run(job, task, { search: () => [] });
+  assert.deepEqual(task.evidence, []);
+  assert.match(task.sources, /Chưa đủ căn cứ/);
+});
+
+test('a search result cannot stand in for re-reading a pinned file with the same URL', async () => {
+  const job = taskJob(), task = {};
+  const url = 'https://github.com/example/railway/blob/' + '12ab'.repeat(10) + '/README.md';
+  const summary = 'Pinned archive';
+  const brief = job.text;
+  job.text += ' ' + url;
+  await run(job, task, {
+    fetch: () => Response.json({ type: 'file', path: 'README.md', size: Buffer.byteLength(summary),
+      encoding: 'base64', content: Buffer.from(summary).toString('base64') }),
+    search: () => [],
+  });
+  assert.ok(task.evidence[0].pinned);
+  replan(task, job, 2);
+  job.text = brief;
+  await run(job, task, { search: () => [{ url, summary }] });
+  assert.deepEqual(task.evidence, []);
+  assert.match(task.sources, /Chưa đủ căn cứ/);
 });
 
 test('unknown IDs, invented links, duplicate evaluations and empty support cannot certify facts', async () => {
@@ -106,6 +166,7 @@ test('unknown IDs, invented links, duplicate evaluations and empty support canno
     } });
     assert.match(task.sources, /Chưa đủ căn cứ/);
     assert.doesNotMatch(task.sources, /invented/);
+    assert.deepEqual(task.evidence, []);
   }
   const task = {};
   await run(taskJob(), task, { search: () => [] });
@@ -197,6 +258,7 @@ test('a failed factual reassessment keeps earlier evidence with a warning', asyn
   assert.match(task.sources, /Tư liệu gốc/);
   assert.doesNotMatch(task.sources, /Báo cáo chưa rõ/);
   assert.deepEqual(task.investigation.records, [first]);
+  assert.deepEqual(task.evidence, []);
 });
 
 test('a rejected link does not spend a correction round or reopen prior evidence for search', async () => {

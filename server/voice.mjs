@@ -5,10 +5,16 @@ import { homedir, tmpdir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { readVoiceClip } from './artifact.mjs';
 import { videoProfile } from './profile.mjs';
 
 const run = promisify(execFile);
 const scripts = fileURLToPath(new URL('../plugins/video-engine/skills/make-video/scripts/', import.meta.url));
+
+export function speechLanguage(language) {
+  const code = language?.split('-')[0];
+  return code === 'vi' || code === 'en' ? code : 'auto';
+}
 
 export function voicePaths(override, env = process.env) {
   const local = join(env.HOME || homedir(), '.local', 'share', 'video-engine', 'voice');
@@ -25,6 +31,37 @@ export function voicePaths(override, env = process.env) {
   return { root, venv, fallbackRoot: legacyDefault ? local : undefined,
     python: join(venv, 'bin/python'), models: join(root, 'models'),
     script: join(scripts, 'vieneu_tts.py'), requirements: join(scripts, 'requirements-voice.txt') };
+}
+
+// Recalculate the expected words with the installed script, never a copy in
+// the writable job. The --normalize-only path requires no models or network.
+export async function speechPreview(lines, language, signal) {
+  const args = ['-I', '-B', voicePaths().script, '--normalize-only', '--language', speechLanguage(language)];
+  const task = run('python3', args, { signal, timeout: 10000, maxBuffer: 1024 * 1024,
+    env: { PATH: process.env.PATH, LANG: 'C.UTF-8' } });
+  task.child.stdin.on('error', () => {}); // early exit is reported by execFile
+  task.child.stdin.end(lines);
+  return (await task).stdout.trim();
+}
+
+export async function verifySpeech(job, lines) {
+  const {jobDir, signal, narrationLanguage, narrator} = job;
+  // A short film can use an external recording. Generated takes keep the
+  // preset sidecar. Episode sections always use the channel's preset.
+  if (!job.section && !existsSync(join(jobDir,'voice','00.voice'))) return;
+  const original = lines.split(/\r?\n/);
+  if (original.length > 2048) throw Error('Too many voice clips');
+  const expected = await speechPreview(original.map(line => line.trim()).join('\n'),narrationLanguage,signal);
+  const words = expected.split('\n');
+  for (const [i,line] of original.entries()) {
+    signal.throwIfAborted();
+    const take = await readVoiceClip(jobDir,i);
+    if (take.line !== line.trim() || (narrator && take.preset !== narrator) ||
+        /[\r\n]/.test(take.spoken)) throw Error('Stale recording');
+    if (take.spoken !== words[i]) throw Error('Unexpected TTS transcript');
+  }
+  if (words.length !== original.length) throw Error('Unexpected TTS transcript');
+  return expected;
 }
 
 export function videoPermissions({ venv, models }) {

@@ -64,6 +64,7 @@ test('a stored project cannot point outside the server film directory or reuse a
 test('full stories and chosen direction survive history rollover and restart; reset removes the bindings', async t => {
   const dir = await temp(t);
   const message = 'Đoạn đầu. '.repeat(2000) + 'Kết thúc bất ngờ.';
+  const evidence = [{ url: 'https://example.org/a', summary: 'Tư liệu', reason: 'Tài liệu gốc', reliability: 'primary' }];
   const state = openState(dir);
   const direction = { profile: 'custom', artDirection: 'Nét than' };
   const queue = jobs(state, task => {
@@ -71,6 +72,7 @@ test('full stories and chosen direction survive history rollover and restart; re
       task.profile = 'custom';
       task.direction = direction;
       task.sources = 'Nguồn công khai';
+      task.evidence = evidence;
       task.messageIds = [8, 9];
       return message;
     }
@@ -99,6 +101,7 @@ test('full stories and chosen direction survive history rollover and restart; re
     assert.equal(film.storyProfile, 'custom');
     assert.deepEqual(film.previousDirection, direction);
     assert.equal(film.previousSources, 'Nguồn công khai');
+    assert.deepEqual(film.evidence, evidence);
   }
   assert.deepEqual(explicit.context, [{ user: 'Truyện', assistant: message }]);
   again.cancel(undefined, true);
@@ -133,10 +136,11 @@ test('an explicit pending story stays pinned even if another story is waiting', 
 
 test('a failed revision keeps the selected parent, script, sources and direction through retry', async () => {
   const data = conversation();
+  const evidence = [{ url: 'https://example.org/b', summary: 'Báo cáo', reason: 'Đối chiếu', reliability: 'independent' }];
   data.nextId = 3;
   rememberProject(data, { mode: 'story', id: 1, text: 'Script' }, 'Long story');
   rememberProject(data, { id: 2, mode: 'video', text: 'Original', delivered: true, storyId: 1,
-    profile: 'cinematic', folder: 'film-abc123', direction: { style: '3D' }, sources: 'Source' });
+    profile: 'cinematic', folder: 'film-abc123', direction: { style: '3D' }, sources: 'Source', evidence });
   const calls = [];
   const queue = jobs({ data, save() {} }, task => {
     calls.push(structuredClone(task));
@@ -159,7 +163,10 @@ test('a failed revision keeps the selected parent, script, sources and direction
     assert.equal(task.previousBrief, 'Original');
     assert.deepEqual(task.previousDirection, { style: '3D' });
     assert.equal(task.previousSources, 'Source');
+    assert.deepEqual(task.evidence, evidence);
   }
+  assert.equal(data.recent.find(j => j.id === 3).evidence, undefined);
+  assert.deepEqual(projectRecord(data, 2).evidence, evidence);
 });
 
 test('cancelling one explicit script never redirects a retry to a newer story', async () => {

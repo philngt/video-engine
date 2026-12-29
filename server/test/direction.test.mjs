@@ -21,7 +21,9 @@ test('the selector sees relevant job data and capabilities, never the process co
   const input = selectionInput({ ...options, bin: 'private', jobDir: 'private', runtime: { secret: 'private' } });
   const { text, ...other } = options;
   assert.deepEqual(input, { ...other, request: text, switches: { silent: true, still: false },
-    choices: input.choices, fallbackStyle: 'slice-of-life' });
+    editorial: input.editorial, choices: input.choices, fallbackStyle: 'slice-of-life' });
+  assert.match(input.editorial.staging, /nét chữ/);
+  assert.equal(input.editorial.speech, undefined);
   assert.deepEqual(Object.keys(input.choices), selectionSchema.properties.profile.enum);
   assert.deepEqual([...selectionSchema.required].sort(), Object.keys(plan).sort());
   assert.equal(selectionSchema.additionalProperties, false);

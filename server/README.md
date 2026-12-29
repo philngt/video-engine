@@ -4,6 +4,21 @@ Bot có **một chủ tài khoản** và các thành viên do chủ bot cấp qu
 
 Server dùng [phiên đăng nhập Codex](https://developers.openai.com/codex/auth/) của tài khoản hệ điều hành đang chạy bot. Chọn **Sign in with ChatGPT** để sử dụng quyền Codex của tài khoản. Lịch sử Telegram được quản lý riêng trên máy này. Bot không mở hoặc đồng bộ các cuộc trò chuyện trên chatgpt.com. Không dán cookie, mật khẩu hoặc token ChatGPT vào Telegram.
 
+## Chiến lược kênh
+
+Chủ bot có thể cấu hình `VIDEO_STRATEGY_FILE`, `VIDEO_CHANNEL_PROFILE`, `VIDEO_STRATEGY_SERIES` và `VIDEO_CHANNEL_HISTORY`. Xem [cách đặt 7 nhóm chiến lược, thử nghiệm và đo lại](strategy/README.md). Đặt `--series` và `--video-id` trước các cờ khác, ngay sau `--documentary` nếu dùng. Các mã chỉ chọn mục đã cấu hình.
+
+```text
+/story --series gioi-han-ai --video-id ai-cho-dien Điều gì giữ chân một trung tâm dữ liệu?
+/video --documentary --series gioi-han-ai --video-id ai-cho-dien --story 1
+```
+
+## Phim nhiều chương
+
+Mỗi đoạn có nhãn dữ kiện kèm mã nguồn, giả thuyết hoặc hư cấu. Bot đối chiếu lời và nội dung hình dự kiến với bản ghi nguồn trước khi dựng. Xem [cách kiểm tra từng nhận định](documentary/README.md#dữ-kiện-giả-thuyết-và-hư-cấu) và hồ sơ `release/evidence.json` trước khi phát hành.
+
+Với `/video --documentary`, bot lập đề cương, dựng và duyệt từng đoạn rồi ghép phim. Telegram nhận một MP4 xem thử tối đa 180 giây. Dùng `/queue` để xem đường dẫn bản đầy đủ trên máy chủ. Giới hạn dung lượng phim ngắn áp dụng cho từng đoạn và bản xem thử. Bản đầy đủ có thể vượt 50 MB. Xem [cấu hình, ví dụ và cách phục hồi](documentary/README.md). Lệnh `/video` thông thường giữ cách giao phim hiện có.
+
 ## Chạy lần đầu
 
 Dùng Linux với Node.js nhánh 22 từ 22.22.0 hoặc Node.js từ 24.2.0. Đã chạy kiểm thử trên Node 22.22.0 và 24.24.0. Server chỉ dùng thư viện tích hợp của Node. Nếu đã cài Codex thì bỏ qua lệnh cài CLI.
@@ -145,12 +160,13 @@ Tăng số luồng dựng sẽ dùng thêm RAM, CPU, ổ đĩa và hạn mức C
 
 | Cách gửi | Kết quả |
 | --- | --- |
+| `/video --documentary --story 12` | Tạo phim nhiều chương từ kịch bản số 12. Có thể thay `--story 12` bằng đề bài. |
 | `/video --story 12` | Dựng từ toàn văn kịch bản số 12, kể cả khi đã ra khỏi sáu lượt gần nhất. Nếu đang viết, bot chờ kịch bản này. |
 | `/video --edit 15 Chỉ đổi màu áo và giữ lời đọc` | Tạo bản sửa từ phim số 15 đã giao. Mỗi lần sửa có mã mới. |
 | Trả lời một tin kịch bản của bot bằng `/video` | Chọn đúng kịch bản, kể cả khi được chia thành nhiều tin. |
 | Trả lời video của bot bằng `/video Thêm một khoảng lặng ở cuối` | Sửa phim được trả lời. Có thể kèm `--profile`, `--silent` hoặc `--still`. |
 
-Mã trong `/queue` thuộc về cuộc trò chuyện của bạn. Mã tường minh ưu tiên hơn tin trả lời. Dùng một trong hai cờ `--story` hoặc `--edit` ở đầu đề bài. Bot lưu thông tin liên kết trong `session.json`. Sau `/new` hoặc thu hồi quyền, không thể dùng lại liên kết cũ. Dữ liệu từ trước bản 0.10 chỉ khôi phục được khi còn bản ghi phù hợp.
+Mã trong `/queue` thuộc về cuộc trò chuyện của bạn. Mã tường minh ưu tiên hơn tin trả lời. Dùng một trong hai cờ `--story` hoặc `--edit` ở đầu đề bài, sau `--documentary` nếu có. Bot lưu thông tin liên kết trong `session.json`. Sau `/new` hoặc thu hồi quyền, không thể dùng lại liên kết cũ. Dữ liệu từ trước bản 0.10 chỉ khôi phục được khi còn bản ghi phù hợp.
 
 Bản sửa cần thư mục phim gốc còn trên máy và có `film.md`. Bot chép mã, tư liệu, bản thu vào thư mục mới trước khi dựng. Bot bỏ qua tệp ẩn, bộ công cụ, thư mục frame tạm, ảnh tham chiếu riêng, bản duyệt và MP4 đầu ra cũ. Tệp liên kết và tệp đặc biệt bị từ chối. Giới hạn mỗi lần sao chép là 1 GiB, 8.192 mục, sâu 12 cấp. Nếu cần đọc lại ảnh riêng, trả lời ảnh của bạn bằng `/video --edit 15 ...`. Mỗi bản sửa phải duyệt lại mẫu khi có vai diễn, rồi duyệt nháp và bản cuối.
 
@@ -337,11 +353,11 @@ Nếu tác vụ cũ hoặc phương án dự phòng thiếu danh sách, bot ưu 
 
 ## Duyệt hình và sửa cảnh
 
-1. Agent chốt vai trò, hành động và kết quả trong `film.md`. Với phim có lời, giữ lời đọc thực tế trong `lines.txt` UTF-8 tối đa 32 KiB, mỗi câu một dòng. Tạo mã và `draft.mp4` cho toàn bộ phim. Bản nháp có thể chưa ghép tiếng.
+1. Agent chốt vai trò, hành động và kết quả trong `film.md`. Với phim có lời, giữ kịch bản gốc với số và đơn vị trong `lines.txt` UTF-8 tối đa 32 KiB, mỗi câu một dòng. Tạo mã và `draft.mp4` cho toàn bộ phim. Bản nháp có thể chưa ghép tiếng.
 2. Server giải mã, đo khổ hình, fps, độ tĩnh và trích tối đa 24 ô trên mỗi bảng. Bảng chính giữ đầu và cuối phim, hai đầu đoạn ít thay đổi, các mốc cần xem lại, biến đổi hình ảnh và tối đa 12 gợi ý từ `review-times.json` khi còn chỗ. Phim trên 60 giây có thêm tối đa ba bảng lấy mẫu đều theo thời gian, mỗi bảng tối đa 24 ô, độc lập với gợi ý. Số ô tiếp tục qua các bảng theo thứ tự `metrics.times` rồi `metrics.extraTimes`. Hình đen ở mọi mẫu hoặc hoàn toàn tĩnh sẽ bị trả lại. Dùng `--still` ở đầu đề bài khi chủ ý giữ ảnh tĩnh, có thể kết hợp `--silent`. Hình đen vẫn bị chặn.
 3. Phiên đọc hình độc lập nhận bảng ảnh, số đo và loại phim để chọn tiêu chí. Phiên này không thấy đề bài, kịch bản, ảnh nguồn hay hội thoại riêng. Những chi tiết trong khung hình vẫn hiển thị cho model duyệt. Phim chuyển động phải có bằng chứng từ cả đầu, giữa, cuối và các ô được chỉ định trong đoạn lặp. Nếu chỉ đổi bảng bên cạnh nhân vật, bot yêu cầu dàn lại. Trường `characterForm` mô tả tạo hình. Mỗi mục `characterChecks` ghi số ô, nhận diện (`identity`), hướng nhìn và biểu cảm (`face`), bàn tay (`hands`), khớp, điểm tựa, tiếp xúc và tính liên tục. Trường `figureView` phân biệt chuyển trọng lượng (`transfer`), toàn thân có điểm tựa (`supported`), toàn thân không thấy điểm tựa (`full`) và ngoài phạm vi (`not-visible`). Mục `figure` đánh giá tỷ lệ và dáng đồng thời với cấu tạo. Khi chuyển trọng lượng, cần hai tư thế ở hai thời điểm, có nhận xét về điểm tựa và tính liên tục. Với `handAction` là `grip`, cần một ô xác nhận cả bàn tay và điểm cầm (`contact`). Khi tay khuất toàn bộ, dùng `not-visible`. Máy chủ kiểm tra nhận xét của phiên đọc hình. Độ chính xác phụ thuộc vào khả năng nhìn thấy và nhận ra lỗi trong các ô. Với mặt khuất, dùng dấu hiệu hình thể còn thấy và bỏ qua biểu cảm. Lỗi cụ thể sẽ chặn cả kết luận đạt. Với nghi vấn, bot trích thêm hình trong giới hạn. Sau khi sửa, tối đa bốn mốc lỗi nhân vật được đánh dấu trong `recheckFrames` ngay từ bảng đầu và phải có nhận xét trong `characterChecks` kể cả khi trích thêm hình. Khi có mẫu, phiên duyệt còn nhận bảng mẫu cuối cùng, tách khỏi các ô phim. `castMatch` phải xác nhận đúng mẫu.
 4. Khi hình đạt, phiên đối chiếu văn bản nhận nhận xét cùng đề bài, tóm tắt mục tiêu, tạo hình, lời đọc, kịch bản liên kết, nguồn và mô tả ảnh liên quan nếu có. Bot đối chiếu đúng diễn biến với phim truyện, thứ tự thao tác với phim hướng dẫn, khả năng đọc với typography và nhịp hoặc biến đổi hình với phim trừu tượng. Cả hai phiên đều có thể yêu cầu xem thêm tối đa bốn mốc mỗi lượt. Bot trích khung lân cận trên cùng bản MP4 và duyệt lại trước khi quyết định có cần dựng lại.
-5. Agent dùng lại mã và bản thu, sửa theo mốc rồi xuất `final.mp4`. Bot kiểm tra tỷ lệ và thời lượng so với nháp, kiểm tra luồng tiếng rồi lặp lại các bước duyệt. Chỉ gửi đúng bản đã kiểm tra. Bảng ảnh có thể bỏ lỡ cử động ngắn. Server so khớp `narration.wav` với bản trộn. Chưa có bước nhận dạng tiếng nói để kiểm chứng từng chữ trong `lines.txt`. Khi phiên duyệt cần thêm chứng cứ, bot trích thêm hình trong giới hạn. Nếu vẫn chưa rõ, bot yêu cầu dựng lại cảnh đó. Khi công cụ duyệt không hoạt động hoặc liên tiếp trả sai cấu trúc, bot dừng để tránh gửi phim chưa được xác minh.
+5. Với VieNeu, máy chủ đối chiếu lời gốc với `voice/NN.spoken.txt` và yêu cầu thu lại nếu bản đọc đã cũ. Người duyệt kiểm tra khung chữ lặp và phân biệt với bố cục so sánh có chủ đích. Agent dùng lại mã và bản thu, sửa theo mốc rồi xuất `final.mp4`. Bot kiểm tra tỷ lệ và thời lượng so với nháp, kiểm tra luồng tiếng rồi lặp lại các bước duyệt. Chỉ gửi đúng bản đã kiểm tra. Bảng ảnh có thể bỏ lỡ cử động ngắn. Server so khớp `narration.wav` với bản trộn. Chưa có bước nhận dạng tiếng nói để kiểm chứng từng chữ trong `lines.txt`. Khi phiên duyệt cần thêm chứng cứ, bot trích thêm hình trong giới hạn. Nếu vẫn chưa rõ, bot yêu cầu dựng lại cảnh đó. Khi công cụ duyệt không hoạt động hoặc liên tiếp trả sai cấu trúc, bot dừng để tránh gửi phim chưa được xác minh.
 
 Mặc định dùng model đang chọn trong phiên riêng cho mỗi lần duyệt. Với model dựng yếu về hình ảnh, đặt `VIDEO_REVIEW_MODEL` thành mã model đọc được ảnh và hỗ trợ đầu ra JSON trong tài khoản. Nếu có `CODEX_MODELS`, mã này phải nằm trong danh sách đó. Chạy `npm run check:video -- --review` để gọi thử đúng một phiên bằng ảnh mẫu tổng hợp, có dùng hạn mức Codex. Phép thử dùng cấu hình trong môi trường, không đọc lựa chọn lưu qua `/model`. Bỏ `--review` để kiểm tra ngoại tuyến.
 

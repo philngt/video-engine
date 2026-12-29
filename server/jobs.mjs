@@ -151,13 +151,18 @@ export function jobQueues({ state, config, signal, perform, activity, fatal, per
     const queue = data.queues[lane];
     const task = { id: data.nextId, mode: input.mode, text: input.text, model: input.model,
       profile: profileMode(input.profile) };
+    for (const key of ['series','strategyVideo']) if (input[key]) task[key] = input[key];
     if (input.fileId) task.fileId = input.fileId;
+    if (input.mode === 'video' && input.documentary) {
+      task.documentary = true;
+      if (original?.folder) task.resumeFolder = original.folder;
+    }
     if (original) {
       task.retryOf = original.id;
       task.context = original.context;
       if (original.profileFallback) task.profileFallback = true;
       for (const key of ['storyProfile', 'storyId', 'storyText', 'editId', 'previousBrief', 'previousDirection',
-        'direction', 'previousSources', 'sources', 'requestedProfile', 'recovery', 'investigation']) {
+        'direction', 'previousSources', 'sources', 'evidence', 'requestedProfile', 'recovery', 'investigation', 'strategyPin']) {
         if (Object.hasOwn(original, key)) task[key] = original[key];
       }
     }
@@ -175,7 +180,9 @@ export function jobQueues({ state, config, signal, perform, activity, fatal, per
       (queue.length ? 'Xem /queue để chọn việc cần hủy.' : 'Hãy thử lại sau.');
     if (original) {
       original.retriedAs = task.id;
+      delete original.strategyPin;
       delete original.investigation;
+      delete original.evidence;
       delete original.context;
       delete original.fileId;
     }
@@ -216,7 +223,7 @@ export function jobQueues({ state, config, signal, perform, activity, fatal, per
       delete task.fileId;
       delete task.text;
       for (const key of ['storyText', 'previousBrief', 'previousDirection', 'direction',
-        'previousSources', 'sources', 'messageIds', 'recovery', 'requestedProfile', 'uploadStarted', 'investigation']) delete task[key];
+        'previousSources', 'sources', 'evidence', 'messageIds', 'recovery', 'requestedProfile', 'uploadStarted', 'investigation', 'strategyPin']) delete task[key];
     }
     if (task.missingStory || task.waitFor) delete task.context;
     data.recent = [task, ...data.recent].slice(0, 20);
@@ -253,7 +260,8 @@ export function jobQueues({ state, config, signal, perform, activity, fatal, per
     }
     for (const task of data.running.splice(0)) {
       // Resume an automatic replan only when we know upload never started.
-      if (task.mode === 'video' && task.recovery && !task.uploadStarted && !task.delivered) {
+      if (task.mode === 'video' && (task.recovery || task.documentary) && !task.uploadStarted && !task.delivered) {
+        if (task.documentary && task.folder) task.resumeFolder = task.folder;
         data.queues.video.push(task);
         continue;
       }
@@ -318,6 +326,7 @@ export function jobQueues({ state, config, signal, perform, activity, fatal, per
     for (const job of data.recent) {
       const reason = job.status === 'failed' && job.failure ? ' · ' + job.failure : '';
       lines.push(title(job) + ' · ' + states[job.status] + reason + (job.retriedAs ? ' → #' + job.retriedAs :
+        job.delivered && job.documentary ? ' · bản xem thử đã gửi · ' + job.folder + '/release/master.mp4' :
         job.delivered && job.status !== 'done' ? ' · phim đã gửi' : retryable(job) ? ' · /retry ' + job.id : ''));
     }
     const retained = Object.keys(data.projects ?? {}).filter(id => !data.recent.some(task => task.id === Number(id)));

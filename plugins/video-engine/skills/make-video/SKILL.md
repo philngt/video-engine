@@ -7,9 +7,15 @@ description: Create, revise or review films, animation, explainers, walkthroughs
 
 Chọn đúng phạm vi. Chỉ mở hướng dẫn của bước đang làm và các nhánh liên quan. Đường dẫn bên dưới tính từ tệp này. Yêu cầu cụ thể của người dùng được ưu tiên. Chọn cách thể hiện theo mục đích của phim. Khi thiếu căn cứ, dùng hoạt hình 2.5D với [nhân vật có hình khối](references/contracts/character-design.md) nếu có người. Cà khịa nhẹ khi phù hợp. Khi dựng qua [Telegram](references/contracts/telegram-render.md), đọc hướng dẫn của lượt hiện tại và dừng đúng bước được giao. Khi sửa hoặc hoàn thiện, mở lại `film.md` và mã của cảnh liên quan.
 
+Mặc định kể bằng điều thay đổi trong cảnh. Nối một chi tiết ở cảnh trước với hành động hoặc hệ quả ở cảnh sau. Bỏ thanh tên kênh, số thứ tự và khung nguồn lặp trên từng cảnh. Chỉ hiện số liệu lúc cần đối chiếu. Giữ dấu hiệu giả thuyết hoặc hư cấu khi cần. Với lời Việt, mặc định dùng Adam. Giữ số và đơn vị gốc cho phụ đề và nguồn, dùng [bản đọc đã chuẩn hóa](references/vieneu.md) để thu rồi canh hình theo thời lượng thật. Tôn trọng yêu cầu riêng về chữ, giọng, ảnh tĩnh hoặc phim không lời.
+
 - **Chỉ góp ý phim** — Xem và nghe phần truy cập được, đọc [góc nhìn khán giả](references/contracts/audience-review.md) và [dấu hiệu trình chiếu](references/contracts/anti-slideshow.md). Nêu bằng chứng và giới hạn, trả nhận xét rồi dừng. Không tạo dự án.
 - **Sửa một phần** — Tìm lại hồ sơ và mã của phim. Xác định điều phải giữ, vào bước liên quan rồi kiểm tra lại các phần chịu ảnh hưởng.
 - **Dẫn dắt từng bước** — Đọc [cách chia nhỏ công việc](references/guided.md) khi được yêu cầu, khi nhiều chủ đề rời nhau, khó chỉ ra hành động quyết định, bị mất ngữ cảnh hoặc sửa mãi một lỗi. Tự bật theo tình huống, không phụ thuộc tên model. Vẫn dừng đúng đầu ra được giao.
+
+Với phim tài liệu nhiều chương, đọc [quy ước tập phim](references/contracts/documentary.md). Giữ hồ sơ tạo hình và nguồn xuyên tập, dựng thử cảnh khó rồi ghép các đoạn đã duyệt. Khi dùng bot, máy chủ quản lý bản đầy đủ và bản xem thử. Chỉ xuất phần được giao trong lượt hiện tại.
+
+Nếu được cung cấp chiến lược, đọc [quy ước chiến lược](references/contracts/strategy.md) trước khi chọn cách kể. Giữ đúng phạm vi của kênh, loạt phim, tập và từng cảnh.
 
 ## Quy trình
 

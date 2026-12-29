@@ -1,0 +1,51 @@
+{
+  "id": "moxie",
+  "channel": "channel.json",
+  "title": "Sao Hỏa có thể cung cấp oxy cho chuyến về?",
+  "thumbnailText": "Oxy cho chuyến về?",
+  "description": "MOXIE đã thử tạo oxy trên Sao Hỏa. Cùng tìm hiểu kết quả thử nghiệm và điều còn phải chứng minh để áp dụng cho một chuyến bay.",
+  "sourceRecords": [
+    {
+      "url": "https://www.jpl.nasa.gov/news/nasas-oxygen-generating-experiment-moxie-completes-mars-mission/",
+      "reliability": "primary",
+      "reason": "NASA/JPL là đơn vị công bố kết quả nhiệm vụ ngày 06/09/2023. Con số là tổng lượng oxy của thiết bị thử nghiệm.",
+      "summary": "NASA/JPL công bố kết quả MOXIE trên Sao Hỏa. Qua 16 lần vận hành, MOXIE đã tạo tổng cộng 122 g oxy từ khí quyển Sao Hỏa. Việc phóng tàu đưa người về Trái Đất sẽ cần oxy ở quy mô công nghiệp."
+    }
+  ],
+  "thumbnailTimes": [4, 10],
+  "shorts": [{ "start": 6, "end": 14, "title": "Nếu có một nhà máy oxy trên Sao Hỏa?" }],
+  "chapters": [
+    {
+      "title": "Kết quả thử nghiệm",
+      "shots": [
+        {
+          "id": "test", "kind": "terminal", "seconds": 6, "claim": "fact",
+          "title": "MOXIE đã làm được gì trên Sao Hỏa?",
+          "data": {
+            "kicker": "KẾT QUẢ THỬ NGHIỆM",
+            "lines": ["Thiết bị      MOXIE", "Số lần chạy   16", "Tổng lượng    122 g oxy"],
+            "source": "NASA / JPL  ·  06.09.2023"
+          },
+          "sources": ["https://www.jpl.nasa.gov/news/nasas-oxygen-generating-experiment-moxie-completes-mars-mission/"],
+          "support": ["Qua 16 lần vận hành, MOXIE đã tạo tổng cộng 122 g oxy từ khí quyển Sao Hỏa."]
+        }
+      ]
+    },
+    {
+      "title": "Một khả năng cho tương lai",
+      "shots": [
+        {
+          "id": "return", "kind": "terminal", "seconds": 8, "claim": "hypothesis",
+          "title": "Nếu có một nhà máy oxy trên Sao Hỏa?",
+          "data": {
+            "kicker": "KỊCH BẢN TƯƠNG LAI",
+            "lines": ["Liệu tàu có thể lấy oxy tại chỗ", "cho chuyến trở về Trái Đất?", "Hệ thống sẽ cần bao nhiêu điện?"],
+            "source": "Câu hỏi mở về khả năng mở rộng quy mô"
+          },
+          "sources": ["https://www.jpl.nasa.gov/news/nasas-oxygen-generating-experiment-moxie-completes-mars-mission/"],
+          "support": ["Việc phóng tàu đưa người về Trái Đất sẽ cần oxy ở quy mô công nghiệp."]
+        }
+      ]
+    }
+  ]
+}
