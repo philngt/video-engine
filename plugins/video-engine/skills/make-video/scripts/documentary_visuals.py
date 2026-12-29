@@ -20,7 +20,7 @@ import subprocess
 from tempfile import TemporaryDirectory
 import textwrap
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageColor, ImageDraw, ImageFont
 
 SETS = ('robot-hall', 'council', 'crowd')
 KINDS = ('chart', 'infographic', 'network', 'map', 'terminal', 'news', 'social', *SETS)
@@ -156,18 +156,22 @@ def ease(t):
 @lru_cache(maxsize=192)
 def _font(size, style):
     face = {'bold': 'DejaVuSans-Bold', 'regular': 'DejaVuSans',
-            'serif': 'DejaVuSerif', 'mono': 'DejaVuSansMono'}[style]
+            'serif': 'DejaVuSerif'}[style]
     return ImageFont.truetype(face+'.ttf', size)
 
 
-def label(draw, x, y, text, size, color=WHITE, *, style='bold', width=1100, anchor='lm'):
+def label(draw, x, y, text, size, color=WHITE, *, style='bold', width=1100, anchor='lm', stroke=0):
     face = _font(size, style)
     if face.getlength(text) > width:
         size = int(size*width/face.getlength(text))
         if size < 12:
             raise ValueError('Text too long. Use shorter labels or split the shot.')
         face = _font(size, style)
-    draw.text((x, y), text, font=face, fill=color, anchor=anchor)
+    draw.text((x, y), text, font=face, fill=color, anchor=anchor, stroke_width=stroke, stroke_fill=BG)
+
+
+def _blend(a, b, progress):
+    return tuple(round(x+(y-x)*progress) for x, y in zip(ImageColor.getrgb(a), ImageColor.getrgb(b)))
 
 
 def _dot(draw, x, y, r, color):
@@ -175,36 +179,49 @@ def _dot(draw, x, y, r, color):
 
 
 def _chart(draw, data, t, vertical):
+    """Reveal whole measurements in reading order. Never interpolate a value or scale."""
     values, accent = data['values'], data['accent']
     n, peak = len(values), max(values) or 1
+    unit = data.get('unit', '')
+    label(draw, 640 if vertical else 76, 151 if data.get('kicker') else 127,
+          data['title'], 44, anchor='mm' if vertical else 'lm')
+    bottom = 555 if data.get('source') else 610
+    baseline = bottom - 62
+    if vertical:
+        draw.line((90, baseline, 1190, baseline), GRID, 3)
     for i, (name, v) in enumerate(zip(data['labels'], values)):
-        p = ease((t-.22*i/n)/.47)
-        ratio = v/peak
-        ink = accent if v == peak else '#79a2b9'
-        unit = data.get('unit', '')
+        progress = ease((t-.55*i/max(1, n-1))/.19)
+        # Fade the entire bar into place at its exact length. In particular, a
+        # shorter bar never overtakes a larger one while they are both visible.
+        ink = accent if v == peak else '#84aec5'
+        color = _blend(BG if vertical else GRID, ink, progress)
         number = str(v) + (' ' if unit[:1].isalpha() else '') + unit
         if vertical:
             pitch = 1100/n
             x = 90+(i+.5)*pitch
-            w = min(70, pitch*.32)
-            y = 555-285*ratio*p
-            label(draw, x, 596, name, 25, MUTED, width=pitch-14, anchor='mm')
-            if v and p:
-                draw.rectangle((x-w, y, x+w, 555), fill=ink)
-            if p == 1:
-                label(draw, x, y-30, number, 30, width=pitch-8, anchor='mm')
+            w = min(83, pitch*.32)
+            height = round((baseline-231)*v/peak)
+            label(draw, x, baseline+37, name, 28, MUTED, width=pitch-14, anchor='mm')
+            if height and progress:
+                draw.rectangle((x-w, baseline-height, x+w, baseline-1), fill=color)
+            if progress:
+                label(draw, x, baseline-height-32, number, 40 if n < 4 else 31,
+                      _blend(BG, WHITE, progress), width=pitch-8, anchor='mm')
         else:
-            y = 190+420*(i+.5)/n
-            label(draw, 76, y, name, 27, width=230)
-            draw.rectangle((334, y-14, 1002, y+14), fill=GRID)
-            if v and p:
-                draw.rectangle((334, y-14, 334+668*ratio*p, y+14), fill=ink)
-            if p == 1:
-                label(draw, 1204, y, number, 30, width=175, anchor='rm')
+            y = round(190+(bottom-190)*(i+.5)/n)
+            h = min(22, 118//n)
+            label(draw, 305, y, name, 30, width=230, anchor='rm')
+            draw.rectangle((334, y-h, 1001, y+h), fill=GRID)
+            width = round(668*v/peak)
+            if width:
+                draw.rectangle((334, y-h, 333+width, y+h), fill=color)
+            if progress:
+                label(draw, 1204, y, number, 34, _blend(BG, WHITE, progress),
+                      width=175, anchor='rm')
 
 
 def _map(base, data):
-    """Local equirectangular projection. Clip geography to the chart rectangle."""
+    """Local equirectangular projection. Plot only the supplied geography."""
     draw = ImageDraw.Draw(base)
     nodes = [(p['lon'], p['lat']) for p in data['points']]
     xy = nodes+[pt for polygon in data['polygons'] for ring in polygon for pt in ring]
@@ -216,10 +233,10 @@ def _map(base, data):
     def project(pt):
         return 640+(pt[0]-mid_x)*stretch*scale, 377-(pt[1]-mid_y)*scale
 
-    for x in range(80, 1201, 56):
-        draw.line((x, 178, x, 620), GRID)
-    for y in range(180, 621, 44):
-        draw.line((80, y, 1200, y), GRID)
+    for x in range(0, 1280, 80):
+        for y in range(17, 720, 60):
+            draw.line((x-3, y, x+3, y), GRID)
+            draw.line((x, y-3, x, y+3), GRID)
     for polygon in data['polygons']:
         for i, ring in enumerate(polygon):
             draw.polygon([project(point) for point in ring], fill=BG if i else '#214258',
@@ -227,84 +244,189 @@ def _map(base, data):
     return [project(p) for p in nodes]
 
 
-def _network(draw, coords, names, edges, accent, t, is_map):
+def _map_labels(coords, names):
+    """Choose stable callouts without moving the actual geographical points."""
+    occupied = [(x-16, y-16, x+16, y+16) for x, y in coords]
+    labels = []
+    for (x, y), name in zip(coords, names):
+        half = min(200, _font(27, 'bold').getlength(name))/2+5
+        # Search outward in both directions, including for repeated stops
+        # at the same location. Leaders connect displaced labels to the point.
+        candidates = [(x+half+24, y), (x-half-24, y)]
+        nearby = [(cx, cy) for cx in range(60, 1221, 24) for cy in range(205, 543, 44)]
+        candidates.extend(sorted(nearby, key=lambda pt: math.hypot(pt[0]-x, pt[1]-y)))
+        for cx, cy in candidates:
+            if not (56+half <= cx <= 1224-half and 203 <= cy <= 542):
+                continue
+            if all(cx+half < left or cx-half > right or cy+20 < top or cy-20 > bottom
+                   for left, top, right, bottom in occupied):
+                break
+        else:
+            raise ValueError('Map labels overlap. Split the route into shorter shots.')
+        occupied.append((cx-half, cy-20, cx+half, cy+20))
+        labels.append((cx, cy))
+    return labels
+
+
+def _layout(names, edges):
+    n = len(names)
+    if n == 1:
+        return [(640, 358)]
+    if n <= 4 and edges == [[i, i+1] for i in range(n-1)]:
+        return [(222+836*i/(n-1), 358) for i in range(n)]
+    offset = .5 if (n-1) % 4 == 0 else 0
+    angles = [2*math.pi*(i+offset)/(n-1) for i in range(n-1)]
+    return [(640, 358)]+[(640+426*math.cos(a), 358+147*math.sin(a)) for a in angles]
+
+
+def _network(draw, coords, names, edges, accent, t, map_labels):
+    is_map = bool(map_labels)
+    # Sites become visible on arrival, including the start of each independent
+    # edge. A map follows a continuous itinerary, a network can branch.
+    arrivals, starts = {}, []
     for i, (a, b) in enumerate(edges):
+        # A branch may leave its origin only after the signal gets there.
+        start = max(i*(1 if is_map else .42), arrivals.get(a, 0))
+        starts.append(start)
+        arrivals.setdefault(a, start)
+        arrivals.setdefault(b, start+1)
+    span = .76/(1+max(starts, default=0))
+    for (a, b), tick in zip(edges, starts):
+        start = tick*span
+        if t < start:
+            continue
         x, y = coords[a]
         u, v = coords[b]
-        p = ease(1.18*t*len(edges)-i) if is_map else ease(t*2-i*.44/len(edges))
-        draw.line((x, y, u, v), '#486b7d', 2)
-        draw.line((x, y, x+(u-x)*p, y+(v-y)*p), accent, 4)
-        k = p if is_map else (t*1.35+i*.23) % 1
-        if k <= p:
-            _dot(draw, x+(u-x)*k, y+(v-y)*k, 8, WHITE)
-    for i, ((x, y), name) in enumerate(zip(coords, names)):
-        radius = 11 if is_map else (27 if not i else 18)
-        if not edges:
-            r = radius+8+20*t
-            draw.ellipse((x-r, y-r, x+r, y+r), outline=accent, width=2)
-        _dot(draw, x, y, radius+5, GRID)
-        _dot(draw, x, y, radius, accent)
-        _dot(draw, x, y, radius*.52, BG)
+        p = ease((t-start)/span)
+        head = x+(u-x)*p, y+(v-y)*p
+        draw.line((x, y, *head), accent, 4)
+        if p < 1:
+            _dot(draw, *head, 9, WHITE)
+
+    visible = []
+    for i, (x, y) in enumerate(coords):
+        # Disconnected nodes also belong in the final diagram.
+        start = arrivals[i]*span if i in arrivals else .55*i/len(names)
+        if t < start:
+            continue
+        visible.append(i)
         if is_map:
-            anchor = 'lm' if x < 980 else 'rm'
-            label(draw, x+(26 if anchor == 'lm' else -26), y, name, 24, width=184, anchor=anchor)
-        else:
-            # Hide connecting lines under the label.
-            w = min(190, _font(24, 'bold').getlength(name))/2+6
-            draw.rectangle((x-w, y+radius+8, x+w, y+radius+43), BG)
-            label(draw, x, y+radius+25, name, 24, width=190, anchor='mm')
+            cx, cy = map_labels[i]
+            if abs(cy-y) > 1 or abs(cx-x) > 130:
+                draw.line((x, y, cx, cy), MUTED, 1)
+        p = ease((t-start)/(.17 if edges else .42))
+        r = 11 if is_map else 19
+        halo = r+6+31*p
+        draw.ellipse((x-halo, y-halo, x+halo, y+halo), outline=_blend(accent, GRID, p), width=2)
+        _dot(draw, x, y, r+4, BG)
+        _dot(draw, x, y, r, accent)
+        _dot(draw, x, y, r*.43, BG)
+    for i in visible:
+        x, y = coords[i]
+        cx, cy = map_labels[i] if is_map else (x, y+45)
+        label(draw, cx, cy, names[i], 27, width=200, anchor='mm', stroke=4)
 
 
-def _text(draw, data, t, kind):
-    color = data['accent']
-    if kind == 'terminal':
-        lines = data['lines']
-        total = sum(map(len, lines))
-        left = int(total*min(1, t/.83))
-        draw.rectangle((76, 180, 1204, 620), '#03101b')
-        for i, line in enumerate(lines):
-            y = 185+420*(i+.5)/len(lines)
-            if left < 0:
+def _terminal(draw, data, t):
+    """Enter complete words and figures, tracking the active line up the screen."""
+    lines = data['lines']
+    accent = data['accent']
+    label(draw, 91, 151 if data.get('kicker') else 130, data['title'], 37)
+    # DejaVu Sans Mono separates Vietnamese accents from some vowels. Align
+    # fields on repeated spaces, measuring the full columns before revealing.
+    rows = [re.split(r' {2,}', line.rstrip()) for line in lines]
+    face = _font(48, 'regular')
+    widths = [max((face.getlength(row[j]) for row in rows if j < len(row)))+70
+              for j in range(max(map(len, rows)))]
+    pitch = min(100, 345/len(rows))
+    size = min(48, int(pitch*.67), int(48*1070/sum(widths)))
+    if size < 12:
+        raise ValueError('Text too long. Use shorter terminal lines or split the shot.')
+    position = min(1, t/.78)*len(rows)
+    focus = min(len(rows)-1, position)
+    for i, row in enumerate(rows):
+        if i > position:
+            break
+        y = 367+pitch*(i-focus/2)
+        label(draw, 89, y, '›', size+8, accent)
+        words = sum(len(field.split()) for field in row)
+        remaining = int((position-i)*words)
+        x = 144
+        for field, width in zip(row, widths):
+            tokens = field.split()
+            active = remaining < len(tokens)
+            content = ' '.join(tokens[:remaining])+('▏' if active else '')
+            label(draw, x, y, content, size, accent if active else WHITE, style='regular')
+            if active:
                 break
-            label(draw, 113, y, '›', 32, color, style='mono')
-            label(draw, 159, y, line[:left]+('▏' if left <= len(line) else ''),
-                  max(12, min(34, int(990/((len(line)+1)*.61)))), WHITE, style='mono')
-            left -= len(line)
-        return
-    paper = kind == 'news'
-    top = 204+round(56*(1-ease(3*t)))
-    ink = BG if paper else WHITE
-    draw.rounded_rectangle((112, top, 1168, top+370), 2 if paper else 32,
-                           fill='#f1ece0' if paper else '#17344b')
-    label(draw, 174, top+57, data['author'], 28, ink if paper else color, width=900)
-    draw.line((174, top+98, 1106, top+98), '#6d7979' if paper else '#38617c', 2)
+            remaining -= len(tokens)
+            x += size*width/48
+
+
+def _story(draw, data, t, news):
+    """A close-up of a printed excerpt or a message as it arrives."""
     lines = textwrap.wrap(data['body'], 43)
+    style = 'serif' if news else 'regular'
+    face = _font(50, style)
+    size = min(50, int(50*1030/max(face.getlength(line) for line in lines)))
+    if news:
+        label(draw, 104, 143 if data.get('kicker') else 111, data['author'], 25, '#695342')
+        label(draw, 104, 203 if data.get('kicker') else 171, data['title'], 50, BG, style='serif')
+        draw.line((104, 247, 1176, 247), '#776e60', 2)
+    else:
+        _dot(draw, 149, 201, 43, data['accent'])
+        label(draw, 149, 200, data['author'].strip()[0], 42, BG, anchor='mm')
+        label(draw, 220, 179, data['author'], 39, width=930)
+        label(draw, 220, 226, data['title'], 26, MUTED, style='regular', width=930)
     for i, line in enumerate(lines):
-        y = top+140+i*46
-        if i == len(lines)-1:
-            draw.rectangle((174, y+7, 174+min(930, len(line)*19)*ease((t-.3)*2), y+21),
-                           color if paper else '#275976')
-        label(draw, 174, y, line, 34, ink, style='serif' if paper else 'regular', width=930)
+        y = 401+(i-(len(lines)-1)/2)*61
+        progress = ease((t-.09)*len(lines)/.68-i)
+        if news:
+            length = _font(size, style).getlength(line)
+            if progress:
+                draw.rectangle((101, y-size*.2, 101+length*progress, y+size*.48),
+                               _blend('#f3eee2', data['accent'], .6))
+            label(draw, 104, y, line, size, BG, style=style)
+        elif progress:
+            label(draw, 104, y+round(18*(1-progress)), line, size,
+                  _blend('#2a4d61', WHITE, progress), style=style)
+        elif i == 0:
+            for j in range(3):
+                _dot(draw, 116+j*28, y, 6, data['accent'])
 
 
 def frames(kind, data, count):
-    """Generate RGB graphics on a common 1280×720 design grid."""
-    base = Image.new('RGB', (1280, 720), BG)
-    draw = ImageDraw.Draw(base)
+    """Generate RGB graphics on a common 1280×720 design grid.
+
+    Keep the upper right free for the mixer's disclosure and the lower 16%
+    for subtitles. Show only the context the author supplied or the explicit
+    sample warning from prepare(), never a generated type name or scene ID.
+    """
+    paper = kind == 'news'
+    inner, outer = {
+        'news': ('#fffbf0', '#e4decd'), 'social': ('#17354b', '#040f1e'),
+        'terminal': ('#0a2226', '#02090f'), 'map': ('#17374c', '#03121f'),
+    }.get(kind, ('#132e41', '#050f19'))
+    vignette = Image.radial_gradient('L').resize((1280, 720))
+    base = Image.composite(Image.new('RGB', vignette.size, outer),
+                           Image.new('RGB', vignette.size, inner), vignette)
     accent = data['accent']
-    draw.rectangle((76, 51, 105, 58), accent)
-    label(draw, 125, 55, data.get('kicker', kind.upper()), 22, accent, style='mono')
-    label(draw, 76, 121, data['title'], 53)
-    label(draw, 76, 665, data.get('source', ''), 20, MUTED, style='regular')
+    map_labels = None
     if kind == 'network':
         names, edges = data['nodes'], data['edges']
-        n = len(names)-1
-        angles = [2*math.pi*i/n for i in range(n)]
-        coords = [(640, 386)]+[(640+414*math.cos(a), 386+178*math.sin(a)) for a in angles]
+        coords = _layout(names, edges)
     elif kind == 'map':
         coords = _map(base, data)
         names = [pt['label'] for pt in data['points']]
         edges = [(i, i+1) for i in range(len(names)-1)]
+        map_labels = _map_labels(coords, names)
+    draw = ImageDraw.Draw(base)
+    if data.get('kicker'):
+        label(draw, 89, 100, data['kicker'], 21, BG if paper else accent, style='regular')
+    if data.get('source'):
+        label(draw, 89, 586, data['source'], 22, BG if paper else MUTED, style='regular')
+    if kind in ('map', 'network'):
+        label(draw, 89, 151 if data.get('kicker') else 123, data['title'], 37, stroke=3)
     for index in range(count):
         t = index/(count-1) if count > 1 else 1
         image = base.copy()
@@ -312,9 +434,11 @@ def frames(kind, data, count):
         if kind in ('chart', 'infographic'):
             _chart(draw, data, t, kind == 'infographic')
         elif kind in ('network', 'map'):
-            _network(draw, coords, names, edges, accent, t, kind == 'map')
+            _network(draw, coords, names, edges, accent, t, map_labels)
+        elif kind == 'terminal':
+            _terminal(draw, data, t)
         else:
-            _text(draw, data, t, kind)
+            _story(draw, data, t, paper)
         yield image
 
 
@@ -327,16 +451,17 @@ def _blender(args, data, count, folder):
                '--accent', color, '--device', args.device]
     for key in ('width', 'height', 'fps', 'samples'):
         command.extend(['--'+key, str(getattr(args, key))])
-    overlay = None
-    if data.get('title') or data.get('source'):
+    # Let the scene take over once the title has been read. Explicit source
+    # credits remain visible throughout, clear of captions and disclosures.
+    def overlay(key, y, size):
+        if not data.get(key):
+            return None
         layer = Image.new('RGBA', (1280, 720))
-        draw = ImageDraw.Draw(layer)
-        for y in range(500, 720):
-            draw.line((0, y, 1280, y), (4, 12, 20, round(238*ease((y-500)/195))))
-        draw.rectangle((72, 597, 80, 638), data['accent'])
-        label(draw, 100, 617, data.get('title', ''), 43)
-        label(draw, 100, 667, data.get('source', ''), 20, MUTED, style='regular')
-        overlay = layer.resize((args.width, args.height), Image.Resampling.LANCZOS)
+        label(ImageDraw.Draw(layer), 86, y, data[key], size, stroke=3)
+        return layer.resize((args.width, args.height), Image.Resampling.LANCZOS)
+
+    title = overlay('title', 470 if data.get('source') else 499, 42)
+    credit = overlay('source', 516, 23)
     recent = deque(maxlen=20)
     expected = 1
     with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
@@ -350,8 +475,13 @@ def _blender(args, data, count, folder):
                 with Image.open(path) as src:
                     frame = src.convert('RGB')
                 path.unlink()
-                if overlay:
-                    frame.paste(overlay, mask=overlay)
+                if title:
+                    alpha = ease((4-expected/args.fps)/.5)
+                    if alpha:
+                        mask = title.getchannel('A').point(lambda a: round(a*alpha))
+                        frame.paste(title, mask=mask)
+                if credit:
+                    frame.paste(credit, mask=credit)
                 expected += 1
                 yield frame
             if proc.wait() or expected != count+1:

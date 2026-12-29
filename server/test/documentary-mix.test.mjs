@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { compareTranscript, masterEpisode, mediaDuration } from '../documentary/mix.mjs';
+import { loadChannel, packageEpisode } from '../documentary/channel.mjs';
 
 const codecs = spawnSync('ffmpeg', ['-encoders'], { encoding: 'utf8' }).stdout;
 const skip = codecs?.includes('libx264 ') && codecs.includes(' aac ') ? false : 'Requires FFmpeg with x264 and AAC';
@@ -62,12 +63,12 @@ test('documentary mix normalizes mixed frame rates and permits intentionally sil
 });
 
 const drawtext = spawnSync('ffmpeg', ['-filters'], { encoding: 'utf8' }).stdout?.includes('drawtext');
-test('every frame of a labeled segment carries its disclosure in both exports',
+test('legacy corner disclosure remains on every frame in both exports',
   { skip: skip || (!drawtext && 'Requires FFmpeg drawtext') }, async t => {
     const { dir } = await media(t);
     const path = join(dir, 'black.mp4');
     generate('color=black:s=320x180:r=12:d=1', '-c:v', 'libx264', '-threads', '1', path);
-    const result = await masterEpisode({ dir, width: 320, height: 180, fps: 12, inputs: [
+    const result = await masterEpisode({ dir, disclosureStyle: 'corner', width: 320, height: 180, fps: 12, inputs: [
       { path, claim: 'fact', sourceIds: [1, 5, 7] },
       { path, claim: 'hypothesis', sourceIds: [1] },
       { path, claim: 'fiction' },
@@ -86,6 +87,75 @@ test('every frame of a labeled segment carries its disclosure in both exports',
       }
     }
   });
+
+function brightFrames(output, width, height, x, y) {
+  const { status, stderr, stdout } = spawnSync('ffmpeg', ['-v', 'error', '-i', output, '-an', '-vf',
+    'crop=' + [width, height, x, y].join(':'), '-f', 'rawvideo', '-pix_fmt', 'gray', '-threads', '1', '-'],
+    { timeout: 30000, maxBuffer: 8 * 1024 * 1024 });
+  assert.equal(status, 0, stderr.toString());
+  const size = width * height;
+  return Array.from({ length: stdout.length / size }, (_, i) =>
+    stdout.subarray(i * size, (i + 1) * size).filter(v => v > 100).length > 20);
+}
+
+test('credits use indexed hosts, survive fast cuts, reset on a new chapter and leave captions clear',
+  { skip: skip || (!drawtext && 'Requires FFmpeg drawtext') }, async t => {
+    const { dir } = await media(t);
+    const path = join(dir, 'footage.mp4');
+    generate('color=black:s=320x180:r=8:d=2', '-c:v', 'libx264', '-threads', '1', path);
+    const source = { id: 1, url: 'https://www.example.org/report', summary: 'notes to keep private' };
+    const fact = { path, chapter: 1, claim: 'fact', sourceIds: [1] };
+    const inputs = [fact, fact, fact, { ...fact, chapter: 2, point: { kind: 'chart' } },
+      { path, claim: 'hypothesis', sourceIds: [1] }, { path, claim: 'fiction' }];
+    const { master, preview, qa, duration } = await masterEpisode({
+      dir, width: 320, height: 180, fps: 8, evidenceSources: [source], inputs,
+    });
+    assert.deepEqual(qa.chapters.map(c => c.labelFrames), [16, 12, 0, 16, 16, 16]);
+    assert.deepEqual(qa.chapters.map(c => c.label),
+      ['example.org [1]', 'example.org [1]', 'example.org [1]', 'example.org [1]', 'Giả thuyết', 'Hư cấu']);
+    for (const output of [master, preview]) {
+      assert.deepEqual(brightFrames(output, 180, 24, 0, 128),
+        Array.from({ length: 96 }, (_, i) => i < 28 || i >= 64));
+      assert.deepEqual(brightFrames(output, 160, 30, 160, 0),
+        Array.from({ length: 96 }, (_, i) => i >= 48 && i < 64));
+      assert.ok(brightFrames(output, 320, 28, 0, 152).every(lit => !lit));
+    }
+    const evidence = { sources: [source], entries: inputs.map(({ claim, sourceIds }, i) =>
+      ({ start: i * 2, end: i * 2 + 2, claim, sourceIds })) };
+    const clips = await packageEpisode({ dir, master, duration,
+      chapters: [{ title: 'One', start: 0, end: 6 }, { title: 'Two', start: 6, end: 12 }],
+      episode: { title: 'Điện', evidence, shorts: [{ start: 4, end: 7 }] } });
+    const meta = JSON.parse(await readFile(clips.metadata, 'utf8'));
+    assert.deepEqual(meta.shorts[0].sources, [{ id: 1, url: source.url }]);
+    assert.deepEqual(meta.shorts[0].openingCredit, { text: 'example.org [1]', duration: 2 });
+    assert.deepEqual(brightFrames(clips.shorts[0], 510, 48, 40, 944),
+      Array.from({ length: 24 }, (_, i) => i < 16));
+    assert.ok(!JSON.stringify({ qa, meta }).includes(source.summary));
+  });
+
+test('small graphics retain source IDs when the hostname would cover the title',
+  { skip: skip || (!drawtext && 'Requires FFmpeg drawtext') }, async t => {
+    const { dir, path } = await media(t);
+    const result = await masterEpisode({
+      dir, ...target, language: 'en',
+      evidenceSources: [{ id: 2, url: 'https://www.documentation.example.org/report' }],
+      inputs: [{ path, claim: 'fact', sourceIds: [2], point: { kind: 'terminal' } }],
+    });
+    assert.equal(result.qa.chapters[0].label, 'Source [2]');
+    assert.equal(result.qa.chapters[0].labelPosition, 'upper-right');
+  });
+
+test('source numbers cannot escape the indexed public evidence or switch off disclosure', async () => {
+  assert.equal((await loadChannel()).disclosureStyle, 'credit');
+  const attempt = (evidenceSources, disclosureStyle) => masterEpisode({
+    dir: tmpdir(), inputs: [{ claim: 'fact', sourceIds: [1] }], evidenceSources, disclosureStyle,
+  });
+  await assert.rejects(attempt([], 'disabled'), /invalid disclosure/);
+  await assert.rejects(attempt([{ id: 1, url: 'https://user@example.org/' }]), /evidence source/);
+  await assert.rejects(attempt([{ id: 2, url: 'https://example.org/' }]), /invalid source ids/);
+  const duplicate = { id: 1, url: 'https://example.org/' };
+  await assert.rejects(attempt([duplicate, duplicate]), /evidence source/);
+});
 
 test('a fact needs a source number and labels never accept arbitrary filter text', async () => {
   const attempt = (input, font) => masterEpisode({ dir: tmpdir(), inputs: [input], font });

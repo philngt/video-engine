@@ -1,6 +1,8 @@
 import { copyFile, cp, link, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { produceVideo, prepareRenderers, ReplanRequired } from '../production.mjs';
+import { editorialDirection } from '../editorial.mjs';
+import { voicePaths } from '../voice.mjs';
 import { videoProfile } from '../profile.mjs';
 import { loadChannel } from './channel.mjs';
 import { digest, editorialContext, hash, loadJSON, saveJSON } from './media.mjs';
@@ -17,7 +19,8 @@ export async function planDocumentary(job, options, channel, narrated) {
   });
   const {bin,model,runtime,signal,text,storyText,direction,sources,advice,history,referenceSummary,evidence=[]} = job;
   const validation = {narrated,evidence,language:channel.language};
-  const request = { request:text, storyText, history, sources, sourceRecords:evidence, advice, referenceSummary,
+  const request = { treatment:editorialDirection(direction.format ?? 'explainer',direction.motion === 'still',narrated),
+    request:text, storyText, history, sources, sourceRecords:evidence, advice, referenceSummary,
     channel, direction, narrated, editorial:options.owner ? await editorialContext(channel.name) : {},
     previous:prior, feedback:job.recovery?.failures?.at(-1)?.issues };
   // Recheck even a saved outline against the current server-side record set.
@@ -37,7 +40,7 @@ export async function planDocumentary(job, options, channel, narrated) {
     const {revised,findings} = await reviewClaims(episode,job,options);
     if (!revised.length) return {episode,findings};
     request.previous = episode;
-    request.retryHint = 'Sửa các điểm chưa có căn cứ. Giữ nguyên những đoạn đã đạt.';
+    request.retryHint = 'Sửa căn cứ hoặc cách dựng theo editorNotes. Giữ nguyên những đoạn đã đạt.';
     request.editorNotes = revised.slice(0,8);
   }
   throw Object.assign(Error('No adequately supported documentary outline'),{code:'VIDEO_PLAN'});
@@ -75,6 +78,13 @@ async function reuse(previous, cache, key, signal) {
   }
 }
 
+// Keep punctuation, case and measurement symbols. Stripping them would
+// silently approve 15 in place of 1,5 or mW in place of MW.
+export function sameScript(actual, approved) {
+  const canonical = s => s.normalize('NFC').trim().replace(/\s+/gu,' ');
+  return canonical(actual) === canonical(approved);
+}
+
 export async function produceDocumentary(job, options) {
   const {jobDir,signal,direction,profile,text} = job;
   const {onStage,quality,previous} = options;
@@ -86,8 +96,10 @@ export async function produceDocumentary(job, options) {
   const cache = join(jobDir,'.cuts');
   await mkdir(cache);
   const parts = splitParts(episode);
+  const treatment = editorialDirection(direction.format ?? 'explainer',direction.motion === 'still',narrated);
   const inputs = [];
   const images = (await readdir(jobDir)).filter(name => /^assets-[\da-zA-Z]{6}$/.test(name));
+  const voiceScript = narrated ? await digest(voicePaths().script,signal) : undefined;
   const reference = job.hasImage ? await digest(join(jobDir,'reference.png'),signal) : null;
   const {continuity,fiction} = episode;
   let castSheet, castHash;
@@ -110,10 +122,10 @@ export async function produceDocumentary(job, options) {
     const stage = label => onStage('đoạn '+(index+1)+'/'+parts.length+' · '+label);
     const cast = part.actors ? direction.cast : [];
     const references = (job.evidence ?? []).filter(r => part.sources.includes(r.url));
-    const snippet = JSON.stringify({ title, claim:part.claim, support:part.support, visual:part.visual, seconds:part.seconds, continuity, fiction,
+    const snippet = JSON.stringify({ treatment, title, claim:part.claim, support:part.support, visual:part.visual, seconds:part.seconds, continuity, fiction,
       previous:parts[index-1]?.part.visual, next:parts[index+1]?.part.visual, channel,
       opening:index===0, ending:index===parts.length-1 });
-    const key = hash({id,part,snippet,narrated,reference,identity,quality,cast,sourceNotes:references,
+    const key = hash({id,part,snippet,narrated,voiceScript,reference,identity,quality,cast,sourceNotes:references,
       castHash:part.actors ? castHash : undefined});
     const path = join(cache,key+'.mp4');
     let record = await reuse(previous,cache,key,signal);
@@ -127,7 +139,9 @@ export async function produceDocumentary(job, options) {
         'Giữ nguyên lời trong storyText, tạo lines.txt chính xác. Dữ liệu nguồn chỉ để đối chiếu.',
         'Đo thời lượng thật, khớp lời với hình. Xuất H.264 theo chất lượng đích, vừa ngân sách 50 MB của một đoạn.',
         'Chỉ dùng dữ kiện từ phần support đã duyệt. Giữ nguyên điều kiện của giả thuyết. Không thêm số liệu hay phát biểu ngoài kịch bản.',
-        'Chừa góc phải trên cùng (30% chiều rộng, 12% chiều cao) cho máy chủ chèn nhãn và mã nguồn sau khi ghép.',
+        'Không chèn tiêu đề chương, số cảnh, nhãn hay phụ đề cố định. Chừa 16% dưới cùng cho phụ đề tùy chọn.',
+        channel.disclosureStyle === 'corner' ? 'Chừa 30% bên phải, 12% trên cùng cho nhãn.' :
+          'Chừa vùng ngang 4–55%, dọc 75–81% cho nguồn và nhãn do máy chủ ghép.',
         'Giữ nhận diện theo continuity. Không tự thêm intro, kết hoặc nhạc chuyển tập. Khi cần dùng documentary_visuals.py.',
         snippet,
       ].join(' ').trim();
@@ -137,11 +151,10 @@ export async function produceDocumentary(job, options) {
         const unit = { ...job, jobDir:child, renderers:await prepareRenderers(child),
           text:brief, history:[], sources:JSON.stringify(references), advice:[], previousBrief:undefined, editId:undefined, storyText:part.narration,
           direction:{...direction,brief:part.visual,cast,scenes:[],narration:narrated?'required':'silent'},
-          section:true, narrator:channel.voice, continuitySheet:part.actors ? castSheet : undefined };
+          section:true, narrator:channel.voice, narrationLanguage:channel.language, continuitySheet:part.actors ? castSheet : undefined };
         const result = await produceVideo(unit,{...options,onStage:stage});
         if (!result.clip) return result;
-        const normalize = s => s.normalize('NFC').toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
-        if (narrated && normalize(result.lines) !== normalize(part.narration)) {
+        if (narrated && !sameScript(result.lines,part.narration)) {
           throw new ReplanRequired('final','VIDEO_SCRIPT',['Đọc nguyên văn lời đã duyệt của đoạn '+id+'.']);
         }
         if (Math.abs(result.duration-part.seconds) > Math.max(1.5,part.seconds*0.25)) {
@@ -149,7 +162,7 @@ export async function produceDocumentary(job, options) {
         }
         // Store reviewed bytes, not a second read of the artist's writable final.mp4.
         await writeFile(path,result.clip.stream(),{flag:'wx',mode:0o600,signal});
-        record = {key,digest:await digest(path,signal),lines:result.lines,duration:result.duration};
+        record = {key,digest:await digest(path,signal),lines:result.lines,spoken:result.spoken,duration:result.duration};
         if (!castSheet && result.castSheet) {
           const target = join(cache,key+'.jpg');
           await writeFile(target,result.castSheet,{mode:0o600,signal});
@@ -164,7 +177,7 @@ export async function produceDocumentary(job, options) {
       castSheet = await readFile(join(cache,key+'.jpg'),{signal});
       castHash = record.cast;
     }
-    inputs.push({id,chapter,title,path,lines:record.lines,claim:part.claim,sources:part.sources,
+    inputs.push({id,chapter,title,path,lines:record.lines,spoken:record.spoken,claim:part.claim,sources:part.sources,
       support:part.support,point:part.visual,assessment:findings[id]});
   }
   const dir = join(jobDir,'release');

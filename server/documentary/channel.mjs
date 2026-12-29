@@ -5,13 +5,13 @@ import { openAsBlob } from 'node:fs';
 import { mkdir, mkdtemp, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { parseArgs, promisify } from 'node:util';
-import { publicLink } from '../research.mjs';
+import { creditHosts, creditSeconds, factCredit } from './mix.mjs';
 import { hash, loadJSON, saveJSON } from './media.mjs';
 
 const run = promisify(execFile);
 const json = async path => JSON.parse(await readFile(path, 'utf8'));
 const defaults = {
-  name: 'Góc nhìn', language: 'vi', voice: 'Adam', style: 'documentary',
+  name: 'Góc nhìn', language: 'vi', voice: 'Adam', style: 'documentary', disclosureStyle: 'credit',
   colors: { background: '#091622', accent: '#FFBF59', text: '#FFFFFF' },
   font: '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',
   thumbnailVariants: ['left', 'bottom'], preview: { maxBytes: 49_000_000 },
@@ -39,6 +39,7 @@ function profile(input = {}) {
     p[key] = string(p[key], key, key === 'font' ? 1024 : 80);
   }
   check(/^[a-z]{2,3}(-[a-zA-Z0-9]{2,8})*$/.test(p.language), 'language');
+  check(['credit', 'corner'].includes(p.disclosureStyle), 'disclosureStyle');
   // No user-controlled filtergraph syntax or relative paths.
   check(/^\/[a-zA-Z0-9_.\/-]+\.(?:ttf|otf)$/u.test(p.font) && resolve(p.font) === p.font, 'font');
   check(Object.values(p.colors).every(c => typeof c === 'string' && /^#[a-f0-9]{6}$/iu.test(c)), 'colors');
@@ -81,11 +82,8 @@ function publicEvidence(evidence, duration, vi) {
   const labels = vi ? { fact: 'Dữ kiện', hypothesis: 'Giả thuyết', fiction: 'Hư cấu' } :
     { fact: 'Sourced claim', hypothesis: 'Hypothesis', fiction: 'Fiction' };
   check(Array.isArray(evidence?.sources) && Array.isArray(evidence.entries) && evidence.entries.length, 'evidence');
-  const ids = new Set(), urls = new Map(), groups = [];
+  const hosts = creditHosts(evidence.sources), urls = new Map(), groups = [];
   for (const { id, url } of evidence.sources) {
-    check(Number.isSafeInteger(id) && id > 0 && !ids.has(id) && typeof url === 'string' &&
-      publicLink(url)?.href === url, 'evidence source');
-    ids.add(id);
     if (!urls.has(url)) urls.set(url, []);
     urls.get(url).push('[' + id + ']');
   }
@@ -95,15 +93,31 @@ function publicEvidence(evidence, duration, vi) {
       Math.abs(start - (prior?.end ?? 0)) < 0.001 && typeof claim === 'string' &&
       Object.hasOwn(labels, claim), 'evidence interval');
     check(Array.isArray(sourceIds) && (claim !== 'fact' || sourceIds.length) &&
-      sourceIds.every(id => ids.has(id)), 'evidence reference');
-    const refs = [...new Set(sourceIds)].sort((a, b) => a - b).map(id => ' [' + id + ']').join('');
+      sourceIds.every(id => hosts.has(id)), 'evidence reference');
+    const ids = [...new Set(sourceIds)].sort((a, b) => a - b);
+    const refs = ids.map(id => ' [' + id + ']').join('');
     if (prior?.claim === claim && prior.refs === refs) prior.end = end;
-    else groups.push({ start, end, claim, refs });
+    else groups.push({ start, end, claim, refs, ids });
   }
   check(Math.abs(groups.at(-1).end - duration) < 0.001, 'evidence duration');
   const tag = (start, end) => ['hypothesis', 'fiction'].filter(kind =>
     groups.some(g => g.claim === kind && g.start < end && g.end > start)).map(kind => labels[kind]).join(' · ');
-  return { groups, labels, tag, urls };
+  // A Short may start after the master credit has disappeared. Restore only
+  // that opening citation in the empty vertical margin, until the claim changes.
+  function excerpt(start, end, chapters, style) {
+    const selected = groups.filter(g => g.start < end && g.end > start);
+    const ids = new Set(selected.flatMap(g => g.ids));
+    const sources = evidence.sources.filter(s => ids.has(s.id)).map(({ id, url }) => ({ id, url }));
+    const first = selected[0];
+    const chapter = chapters.find(c => c.start <= start && c.end > start);
+    if (style === 'credit' && first?.claim === 'fact' &&
+        start >= Math.max(first.start, chapter?.start ?? 0) + creditSeconds) {
+      const duration = Math.min(creditSeconds, Math.min(end, first.end, chapter?.end ?? end) - start);
+      return { sources, openingCredit: { text: factCredit(first.ids, hosts, vi), duration } };
+    }
+    return { sources };
+  }
+  return { groups, labels, tag, urls, excerpt };
 }
 
 function titleWithTag(title, tag) {
@@ -154,7 +168,8 @@ function describe(episode, chapters, duration, channel, evidence) {
   const row = g => '• ' + at(g.start) + '–' + at(g.end) + ' ' + labels[g.claim] + g.refs;
   const entries = groups.map(row).join('\n');
   const scenarios = groups.filter(g => g.claim !== 'fact').map(row).join('\n');
-  const note = vi ? 'Xem nhãn ở từng cảnh trong phim.' : 'See the labels on each scene in the film.';
+  const note = vi ? 'Đối chiếu số nguồn trên hình với danh sách bên dưới.' :
+    'Match the source numbers in the film to the list below.';
   // Keep the complete source key and licenses. If these alone exceed the
   // upload budget, deliver the local master and require an editorial revision.
   const variants = [
@@ -243,6 +258,7 @@ export async function packageEpisode({ dir, master, episode, channel, chapters, 
     const clipTitle = string(label ?? original, 'short title', 200);
     return { start, end, title: evidence ? titleWithTag(clipTitle, clipTag) : clipTitle,
       ...(clipTag ? { disclosure: clipTag } : {}),
+      ...evidence?.excerpt(start, end, chapters, channel.disclosureStyle),
       file: 'short-' + String(i + 1).padStart(2, '0') + '.mp4' };
   });
   const thumbnails = channel.thumbnailVariants.map((v, i) => {
@@ -271,7 +287,14 @@ export async function packageEpisode({ dir, master, episode, channel, chapters, 
     }
     for (const clip of clips) {
       const headline = clip.disclosure ? clip.title.slice(clip.disclosure.length + 3) : clip.title;
-      const labels = await overlay(temp, channel, headline, 'short', clip.disclosure);
+      let labels = await overlay(temp, channel, headline, 'short', clip.disclosure);
+      if (clip.openingCredit) {
+        const { text, duration } = clip.openingCredit;
+        const size = Math.min(26, Math.floor(612 / (text.length * 0.8)));
+        labels += ',drawtext=fontfile=' + channel.font + ":text='" + text + "':expansion=none" +
+          ':fontcolor=white:fontsize=' + size + ':x=54:y=952:shadowx=1:shadowy=2:shadowcolor=black@0.65' +
+          ":enable='lt(t," + duration.toFixed(6) + ")'";
+      }
       // Preserve the entire source frame, including side labels and captions.
       const graph = '[0:v:0]split[bg][fg];[bg]scale=360:640:force_original_aspect_ratio=increase,' +
         'crop=360:640,boxblur=16:2,scale=720:1280,setsar=1,drawbox=color=' +

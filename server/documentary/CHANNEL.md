@@ -12,6 +12,7 @@ Chạy các lệnh bên dưới từ thư mục `server`. Bước đóng gói ch
   "language": "vi",
   "voice": "Adam",
   "style": "documentary",
+  "disclosureStyle": "credit",
   "colors": { "background": "#091622", "accent": "#FFBF59", "text": "#FFFFFF" },
   "font": "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
   "thumbnailVariants": ["left", "bottom"],
@@ -55,7 +56,11 @@ Khi dựng bằng CLI hoặc bot, hệ thống lập chỉ mục nguồn theo c�
 
 Dòng thứ hai cho biết tác giả dựa vào nguồn số 1 để suy luận. Giả thuyết đó vẫn cần kiểm chứng. URL dùng lại chỉ được ghi một lần trong danh sách nguồn. Ghi công tác giả và giấy phép tư liệu vẫn được giữ riêng. Xem lại từng nguồn trước khi xuất bản, nhất là ngày quan sát, phạm vi và đơn vị đo.
 
+Hồ sơ mặc định dùng `disclosureStyle` bằng `credit`. Tên miền và mã nguồn xuất hiện khoảng 3,5 giây khi bắt đầu một nhóm dữ kiện hoặc sang chương mới. Các đoạn giả thuyết và hư cấu luôn có nhãn. Đặt `disclosureStyle` thành `corner` để giữ nhãn góc phải suốt cảnh theo mẫu cũ. Xem [vùng đặt nhãn](MIX.md#nhãn-trên-hình) trước khi dàn chữ.
+
 Tiêu đề và cả hai ảnh bìa gắn nhãn **Giả thuyết**, **Hư cấu** hoặc cả hai khi trong tập có nội dung tương ứng. Mỗi Short dùng nhãn của phần thực sự nằm trong khoảng cắt của nó. Kênh tiếng Anh dùng nhãn **Hypothesis** và **Fiction**. Các nhãn được giữ ở đầu khi rút gọn tiêu đề dài.
+
+Khi có chỉ mục, `shorts[].sources` trong `youtube.json` chỉ chứa các mã và URL liên quan đến đoạn cắt. Nếu Short bắt đầu giữa một đoạn dữ kiện sau khi dòng nguồn trên bản gốc đã biến mất, hệ thống hiện lại dòng này ở lề dưới của khung dọc. Mục `openingCredit` ghi nội dung và thời lượng, tối đa 3,5 giây và dừng khi đổi nguồn, đổi chương hoặc hết đoạn cắt.
 
 Nếu mô tả vượt ngân sách 5.000 byte UTF-8, hệ thống ưu tiên giữ đủ URL và ghi công, có thể lược phần giới thiệu, mốc chương hoặc thay bảng mốc chi tiết bằng hướng dẫn xem nhãn trong phim. Nếu chỉ riêng phần bắt buộc đã quá dài, tệp `youtube.json` ghi `descriptionOverBudget: true`. Vẫn có thể xem bản dựng trên máy. Hãy biên tập lại phần mô tả và kiểm tra đủ nguồn trước khi tải.
 

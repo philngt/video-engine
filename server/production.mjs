@@ -9,6 +9,7 @@ import { checkCharacterStyle, parseAlignment, parseReview, poseRechecks, reviewT
 import { stageModelTools } from './model-tools.mjs';
 import { resolveScenes } from './scene-plan.mjs';
 import { stageThree } from './three.mjs';
+import { verifySpeech } from './voice.mjs';
 import { analyzeVideo } from './visual.mjs';
 
 const unavailable = new Set(['IMAGE_UNSUPPORTED', 'VOICE_UNAVAILABLE', 'VOICE_UNSUPPORTED']);
@@ -36,6 +37,7 @@ const fixes = {
   VIDEO_NARRATION: 'Kiểm tra narration.wav và độ khớp của lời với luồng âm thanh đầu tiên.',
   VIDEO_FILE: 'Xuất lại đúng MP4 H.264 của lượt này. Kiểm tra giải mã toàn bộ bằng FFmpeg.',
   VIDEO_SCRIPT: 'Cần lines.txt UTF-8, tối đa 32 KiB, chỉ chứa lời đọc thực tế mỗi câu một dòng.',
+  VIDEO_SPEECH: 'Thu lại các câu bằng VieNeu theo preset và ngôn ngữ đã chọn. Giữ số gốc trong lines.txt. Kiểm tra voice/NN.spoken.txt và NN.voice.',
   VIDEO_PLAN: 'Cần film.md ghi cách dựng lại, diễn biến, mốc thời gian và kiểm tra cảnh khó.',
   VIDEO_CAST: 'Thiếu mô hình nhân vật hoặc mô hình đã thay đổi. Tạo ở lượt cast, giữ nguyên tệp cast đã duyệt khi dựng phim.',
 };
@@ -84,6 +86,10 @@ async function inspect(job, phase, quality, still, approved, model, recheck) {
       if (error.code && !['ENOENT', 'ERR_ENCODING_INVALID_ENCODED_DATA'].includes(error.code)) throw error;
       throw failure('VIDEO_SCRIPT');
     }) : null;
+  const spoken = !draft && lines ? await verifySpeech(job, lines).catch(() => {
+    signal.throwIfAborted();
+    throw failure('VIDEO_SPEECH');
+  }) : undefined;
   const hints = await readTimes(jobDir, cast);
   const analysis = await analyzeVideo(clip, signal, { ...quality, draft, cast, allowStill: still, hints, recheck });
   if (cast && (analysis.metrics.duration < 2 || analysis.metrics.duration > 30)) {
@@ -98,7 +104,7 @@ async function inspect(job, phase, quality, still, approved, model, recheck) {
       analysis.issues.push('Đối chiếu thời lượng với bản nháp đã duyệt (' + approved.duration + ' giây).');
     }
   }
-  return { clip, lines, modelHash, castSheet: model?.sheet, ...analysis };
+  return { clip, lines, spoken, modelHash, castSheet: model?.sheet, ...analysis };
 }
 
 // Reading failures and focused rechecks share a bounded allowance per phase.
@@ -132,8 +138,9 @@ async function review(agent, job, model, phase, still, check, budget, stage, sav
       answer => parseReview(answer, metrics, still, format, cast), 'VIDEO_REVIEW');
     if (visual.verdict !== 'pass') return visual;
     const comparison = {
-      phase, request: job.text, lines, visual, profile: videoProfile(job.text, job.profile, direction).visual,
+      phase, request: job.text, lines, spoken:check.spoken, visual, profile: videoProfile(job.text, job.profile, direction).visual,
       times: reviewTimes(metrics), duration: metrics.duration, layoutWindow: metrics.layoutWindow,
+      still, slideshowRisk:metrics.slideshowRisk,
       cast: direction?.cast,
       focusTimes: metrics.focusTimes, format, brief: direction?.brief,
       storyText: job.storyText, sources: job.sources, referenceSummary: job.referenceSummary,
@@ -318,7 +325,7 @@ export async function produceVideo(job, { agent, quality = qualityFromEnv(), rev
       if (readerFailure) throw readerFailure;
       if (verdict.verdict === 'pass') {
         if (phase === 'final') return { answer, clip: check.clip,
-          ...(job.section ? { lines: check.lines, duration: check.metrics.duration, castSheet: model?.sheet } : {}) };
+          ...(job.section ? { lines: check.lines, spoken: check.spoken, duration: check.metrics.duration, castSheet: model?.sheet } : {}) };
         if (cast) {
           // Keep approved pixels in memory, never reopen a writable QA file.
           model = { hash: check.modelHash, sheet: check.sheet, sheetName: check.sheetName };

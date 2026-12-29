@@ -47,7 +47,10 @@ export async function reviewClaims(episode, job, {agent,reviewModel,onStage}) {
     onStage('đối chiếu căn cứ ' + (i+1) + '–' + Math.min(i+batchSize,all.length) + '/' + all.length);
     const parts = all.slice(i,i+batchSize);
     const records = evidence.filter(r => episode.credits.includes(r.url));
-    const text = JSON.stringify({title,thumbnailText,description,fiction,parts,records});
+    // Read across batch boundaries without exposing the original request.
+    const previousVisual = all[i-1]?.visual, nextVisual = all[i+batchSize]?.visual;
+    const text = JSON.stringify({title,thumbnailText,description,fiction,parts,records,
+      format:job.direction?.format, motion:job.direction?.motion, previousVisual, nextVisual});
     let assessment;
     for (let attempt=0; attempt<2; attempt++) {
       const reply = await agent({mode:'claimReview',model:reviewModel||model,bin,runtime,signal,text});

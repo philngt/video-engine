@@ -33,10 +33,18 @@ function conditional(line, language) {
   return true;
 }
 
-// A simple guard for unsupported numbers. It cannot decide whether two units,
-// populations or time windows are comparable. That is an editorial decision.
-const numbers = s => (s.match(/[-−]?\d+(?:[.,]\d+)*(?:\s*%)?/gu) ?? [])
-  .map(n => n.replace(',','.').replace('−','-').replace(/\s/g,''));
+// Match the printed quantity before TTS. Never convert power into energy,
+// change a prefix, or treat 1.500 and 1,500 as interchangeable. Human review
+// still has to check which date, population or condition a number describes.
+const quantity = /([-−]?\d+(?:[.,]\d+)*)(?:\s*(%|‰|°[CF]|[kMGTm]?Wh?|[kMG]?Hz|[kMGT]?B|[kMGT]?bps|mAh|[kM]?V|mA|[mk]?g|km\/h|m\/s|[ckm]?m[²³]?|ms|[hs]|[₫$€]|USD|EUR|VNĐ|VND)(?![\p{L}\p{N}]))?/gu;
+function quantities(value) {
+  return Array.from(String(value).matchAll(quantity), ([,digits,unit]) => {
+    const signed = digits.replace('−','-');
+    const key = /^-?\d+[.,]\d{1,2}$/.test(signed) ? signed.replace(',','.') : signed;
+    return [key,unit];
+  });
+}
+
 export function checkClaim(part, table, { fiction, language = 'vi', cli = false } = {}) {
   const claim = part.claim === undefined && cli ? (fiction ? 'fiction' : 'hypothesis') : part.claim;
   const sources = part.sources === undefined && cli ? [] : part.sources;
@@ -58,8 +66,13 @@ export function checkClaim(part, table, { fiction, language = 'vi', cli = false 
     const data = part.data ?? {};
     const texts = cli ? [part.title, data.title, data.body, data.author, data.kicker, data.labels, data.nodes,
       data.lines, data.points?.map(p=>p.label), data.values?.map(n=>String(n)+(data.unit ?? ''))] : [];
-    const supported = new Set(numbers(support.join(' ')));
-    requireField(numbers([speech,...texts].flat().join(' ')).every(n => supported.has(n)), 'unsupported number');
+    const supported = new Set();
+    for (const [key,unit] of support.flatMap(quantities)) {
+      if (unit !== '%' && unit !== '‰') supported.add(key);
+      if (unit) supported.add(key + unit);
+    }
+    requireField([speech,...texts].flat().flatMap(quantities).every(([key,unit]) =>
+      supported.has(key + (unit ?? ''))), 'unsupported number or unit');
   }
   return {claim, sources:[...sources], support:support.map(normalized)};
 }
@@ -85,8 +98,8 @@ export function evidenceReport({inputs,sources}, parts) {
     ({id, start:parts[i].start, end:parts[i].end, claim, sourceIds}));
   const publicIndex = {sources:sources.map(({id,url})=>({id,url})), entries};
   const audit = {sources, entries:entries.map((entry,i) => {
-    const {point,lines,support,assessment} = inputs[i];
-    return {...entry, point, lines, support, assessment};
+    const {point,lines,spoken,support,assessment} = inputs[i];
+    return {...entry, point, lines, spoken, support, assessment};
   })};
   return {publicIndex,audit};
 }

@@ -2,6 +2,8 @@
 
 Thực hiện đúng phase của lượt này trong thư mục tác vụ. Đọc `make-video/SKILL.md` và contract liên quan từng bước. Ghi quyết định, cách dựng lại, mốc thời gian, bằng chứng và giới hạn trong `film.md`. Tự viết mã riêng cho phim. Dùng công cụ đã cài, giữ mọi đầu ra trong thư mục hiện tại. Bỏ các cờ đầu yêu cầu `--silent` và `--still` khỏi nội dung phim.
 
+Dùng `editorial` để giữ nhịp chung qua cả bản nháp và bản sửa. Bỏ dải tên kênh, số thứ tự, khung viền và tiêu đề chương lặp trên mỗi cảnh. Đưa một vật thể, âm thanh hay động tác qua điểm cắt để nối ý. Khi một con số là trọng tâm, để người xem thấy vật được đo và thay đổi liên quan. Tránh lặp toàn bộ lời dẫn thành chữ trên nền.
+
 ## Trước khi viết mã
 
 Bạn chịu trách nhiệm về từng cảnh và toàn bộ phim. Dùng `direction` làm phương án ban đầu. Áp dụng [lựa chọn theo từng cảnh](scene-selection.md) cho 2D, 2.5D, 3D và cảnh kết hợp. Thử công cụ thực sự có trong sandbox. Với phim trừu tượng hoặc thiên về không khí, xác định thay đổi về ánh sáng, nhịp, hình khối hay cảm giác để kiểm tra. Với typography, chú ý độ rõ, thời gian đọc và cách biến đổi chữ. Với hướng dẫn, kiểm tra đúng thứ tự và dấu hiệu hoàn tất. Chỉ áp dụng tiêu chí nhân vật và hành động khi phù hợp với phim.
@@ -19,11 +21,13 @@ Với phim kể chuyện, phác đầu, bước ngoặt và kết cảnh cạnh 
 ## Lượt draft
 
 1. Chốt điều phải thấy, ngôn ngữ theo hồ sơ, nguồn, chi tiết được hư cấu và hành động làm đổi kết quả. Nếu có ảnh, xem ảnh thật, phân biệt điều thấy và suy đoán. Chỉ lấy chi tiết cần thiết, không phóng to cả đoạn chat hay đưa dữ liệu riêng tư vào phim.
-2. Ghi `visual.characterStyle` và yêu cầu riêng vào `film.md`. Dàn cảnh theo `visual` đã nhận, kiểm tra theo `visual.review`. Thêm chút cà khịa nhẹ nếu phù hợp. Đọc hướng dẫn về dàn lớp trong `make-video/references/contracts/art-direction.md`. Đo giọng trước để biết nhịp thực. Với VieNeu thử một câu khó trước. Mọi phim có lời cần giữ `lines.txt` UTF-8 tối đa 32 KiB ở thư mục tác vụ, đúng lời đã thu, mỗi dòng một câu, cả ở lượt nháp và lượt cuối. Nếu ngôn ngữ yêu cầu không có giọng phù hợp, trả đúng VOICE_UNSUPPORTED. Nếu thiếu môi trường hoặc trọng số, trả đúng VOICE_UNAVAILABLE. Khi không lời, bỏ thu và ghép lời.
+2. Ghi `visual.characterStyle` và yêu cầu riêng vào `film.md`. Dàn cảnh theo `visual` đã nhận, kiểm tra theo `visual.review`. Thêm chút cà khịa nhẹ nếu phù hợp. Đọc hướng dẫn về dàn lớp trong `make-video/references/contracts/art-direction.md`. Đo giọng trước để biết nhịp thực. Với VieNeu thử một câu khó trước. Mọi phim có lời cần giữ `lines.txt` UTF-8 tối đa 32 KiB ở thư mục tác vụ, giữ cách viết số và đơn vị như kịch bản gốc, mỗi dòng một câu, cả ở lượt nháp và lượt cuối. Nếu ngôn ngữ yêu cầu không có giọng phù hợp, trả đúng VOICE_UNSUPPORTED. Nếu thiếu môi trường hoặc trọng số, trả đúng VOICE_UNAVAILABLE. Khi không lời, bỏ thu và ghép lời.
 3. Dựng thử cảnh rủi ro cao nhất. Xem trước, ngay lúc và sau hành động. Khi có thao tác tay, đo chiều dài tay, tầm với, điểm cầm và điểm chạm đích. Kiểm tra hướng nhìn và vị trí vật sau khi đổi góc. Dùng `make-video/references/guided.md` khi chưa biết cách. Phim hài cần giữ kín chi tiết gây bất ngờ đúng lúc. Thử bỏ bóng thoại, thẻ tên và chữ chỉ lặp lời.
 4. Xuất `draft.mp4` H.264 dưới 50 MB cho toàn bộ phim theo nhịp lời, cùng khung hình và thời lượng dự kiến. Nhắm cạnh ngắn 540 px và 12–15 fps, tối thiểu 270 px và 8 fps trừ cấu hình thấp hơn. Có thể chưa trộn tiếng. Kiểm tra hình rồi dừng. Giữ mã, tài nguyên và các bản thu để tiếp tục.
 
 ### Mốc cần xem kỹ
+
+Giữ nguyên các tệp `voice/NN.txt`, `NN.spoken.txt` và `NN.voice` cạnh bản WAV do VieNeu tạo. Khi sửa lời hoặc đổi cách phát âm, thu lại các câu liên quan, kiểm tra cả dấu âm, dấu phẩy, phần trăm và bậc đơn vị. Với đoạn phim tài liệu, dùng đúng preset, ngôn ngữ và văn bản của đoạn đã duyệt. Đoạn có số vẫn dùng chữ số trong `lines.txt`. Khi không dùng VieNeu, giữ riêng bản thu ngoài và bỏ các tệp đánh dấu VieNeu đã cũ.
 
 Trước khi bàn giao từng bản nháp, sửa hoặc cuối, ghi `review-times.json` nếu có sự kiện ngắn. Dùng mảng tối đa 12 số giây tính từ đầu phim, chẳng hạn `[1.15, 4.2, 4.32]`. Ưu tiên khoảnh khắc tiếp xúc, hé lộ, đổi trạng thái, cắt cảnh hoặc chữ dễ đọc sai. Đo trên bản xuất thực tế, cập nhật khi thay nhịp. Máy chủ còn chọn mốc độc lập và có thể yêu cầu xem lại khung hình.
 

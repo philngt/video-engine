@@ -2,19 +2,25 @@
 
 Hai cách dựng dùng chung khâu ghép phim và đóng gói. Telegram nhận đề bài bằng tiếng Việt và gọi Codex cho từng đoạn. CLI đọc danh sách cảnh do người dựng quản lý và chạy ngoại tuyến với tư liệu đã chuẩn bị. Có thể chạy thử ba ví dụ CLI bên dưới mà không cần Codex, Telegram, tài khoản YouTube hay mô hình giọng đọc.
 
+## Mạch hình và lời đọc
+
+Mở từ một chi tiết cụ thể và cho thấy cơ chế dẫn tới hệ quả. Chỉ đưa biểu đồ vào lúc cần đối chiếu. Ví dụ, khi nói đến hàng chờ đấu nối điện, cho thấy tủ máy chờ cấp nguồn, trạm điện đang hoạt động, rồi mới so sánh công suất. Khi dựng qua Telegram, người duyệt đề cương xem cả các chuyển cảnh giữa hai nhóm đoạn. CLI ghi cảnh báo `layoutWarnings` khi có từ ba cảnh đồ họa cùng loại liền nhau vào kết quả `plan`, `render` và `production.json`. Người dựng tự kiểm tra xem có cần đổi cách kể.
+
+Giọng mặc định là Adam. Với kênh tiếng Việt, giữ nguyên `1,5 GW` trong lời gốc và phụ đề. [VieNeu](../../plugins/video-engine/skills/make-video/references/vieneu.md) nhận “một phẩy năm ghi ga oát”. Xem `lines` và `spoken` trong `evidence.json` khi hệ thống tự thu. CLI ưu tiên WAV có sẵn. Cả bản chính và bản xem thử đều có phụ đề có thể bật tắt khi có lời đi kèm. Bản xuất SRT giữ nguyên số và đơn vị.
+
 ## Dữ kiện, giả thuyết và hư cấu
 
 Chuyển cảnh ngay tại điểm lời kể chuyển từ quan sát sang suy luận. Ví dụ trong [tập thử MOXIE](examples/evidence.json) dùng [báo cáo của NASA/JPL ngày 06/09/2023](https://www.jpl.nasa.gov/news/nasas-oxygen-generating-experiment-moxie-completes-mars-mission/). Sáu giây đầu cho biết thiết bị tạo tổng cộng 122 g oxy sau 16 lần vận hành. Tám giây sau đặt câu hỏi về khả năng mở rộng quy mô. Kết quả thử nghiệm chưa cho biết một nhà máy tương lai sẽ hoạt động ra sao.
 
 | Phân loại | Điều kiện | Khán giả thấy gì |
 | --- | --- | --- |
-| `fact` | Có bản ghi nguồn, đoạn căn cứ và số liệu khớp. Nêu rõ đối tượng, đơn vị, phạm vi và thời điểm. | Mã như **NGUỒN [1]** trong phim và liên kết trong mô tả |
-| `hypothesis` | Nêu giả định hoặc câu hỏi từ đầu đoạn. Nếu dựa vào tiền đề có thật, dẫn nguồn cho tiền đề đó. Bỏ tin đồn, cáo buộc hoặc câu nói không kiểm chứng. | Nhãn **GIẢ THUYẾT**. Nguồn ghi kèm mốc này giải thích cơ sở của giả định. |
-| `fiction` | Tình tiết sáng tác có chủ ý. Đặt `fiction: true` ở cấp tập. Không dùng nguồn như bằng chứng cho tình tiết hư cấu. | Nhãn **HƯ CẤU** |
+| `fact` | Có bản ghi nguồn, đoạn căn cứ và số liệu khớp. Nêu rõ đối tượng, đơn vị, phạm vi và thời điểm. | Tên miền và mã như **jpl.nasa.gov [1]** hiện tối đa 3,5 giây đầu nhóm cảnh cùng nguồn. Liên kết đầy đủ trong mô tả |
+| `hypothesis` | Nêu giả định hoặc câu hỏi từ đầu đoạn. Nếu dựa vào tiền đề có thật, dẫn nguồn cho tiền đề đó. Bỏ tin đồn, cáo buộc hoặc câu nói không kiểm chứng. | Nhãn **Giả thuyết** suốt đoạn. Nguồn ghi kèm mốc này giải thích cơ sở của giả định. |
+| `fiction` | Tình tiết sáng tác có chủ ý. Đặt `fiction: true` ở cấp tập. Không dùng nguồn như bằng chứng cho tình tiết hư cấu. | Nhãn **Hư cấu** suốt đoạn |
 
 Bot chỉ cho phép trích dẫn các nguồn được đánh giá là nguồn gốc hoặc nguồn độc lập trong lần thẩm định đạt yêu cầu. Nếu thiếu bằng chứng, bot phải bỏ nhận định, thu hẹp theo điều đã biết hoặc viết lại thành giả thuyết. Một URL xuất hiện trong đề bài hoặc ghi công cảnh quay không đủ để chứng minh nội dung.
 
-Một phiên đọc độc lập đối chiếu từng nhóm tối đa 12 đoạn với các bản ghi đã chọn trước khi dựng. Phiên này rà cả tên tập, ảnh bìa dự kiến, mô tả và đề mục. Nếu thiếu kết quả, máy chủ yêu cầu đánh giá lại. Đề cương không đạt có tối đa ba lượt viết, tính cả bản đầu tiên. Khi không có đề cương đạt, máy chủ dừng trước khi dựng. Các lần tiếp tục và sửa phim phải đối chiếu lại. Máy chủ chèn nhãn góc phải sau khi duyệt hình. Xem [quy tắc đóng gói kênh](CHANNEL.md) để biết cách áp dụng cho tiêu đề, ảnh bìa, mô tả và Shorts.
+Một phiên đọc độc lập đối chiếu từng nhóm tối đa 12 đoạn với các bản ghi đã chọn trước khi dựng. Phiên này rà cả tên tập, ảnh bìa dự kiến, mô tả và đề mục. Nếu thiếu kết quả, máy chủ yêu cầu đánh giá lại. Đề cương không đạt có tối đa ba lượt viết, tính cả bản đầu tiên. Khi không có đề cương đạt, máy chủ dừng trước khi dựng. Các lần tiếp tục và sửa phim phải đối chiếu lại. Máy chủ tự chèn [nhãn ngắn và phụ đề tùy chọn](MIX.md) sau khi duyệt hình. Dùng `disclosureStyle` bằng `corner` để giữ mẫu cũ. Xem [quy tắc đóng gói kênh](CHANNEL.md) để biết cách áp dụng cho tiêu đề, ảnh bìa, mô tả và Shorts.
 
 Bản xuất có `evidence.json` dành riêng cho biên tập viên, chứa nội dung cần kiểm tra, mốc thời gian, căn cứ và lý do đánh giá nếu có. `timeline.json` có bảng tham chiếu rút gọn. Mô tả công khai dùng tên loại, thời gian, mã và URL. Trước khi phát hành, đọc lại nguồn gốc, kiểm tra đơn vị và mốc thời gian, nhất là với câu dẫn, nội dung gây tranh cãi hoặc thông tin có thể thay đổi. Bước rà tự động dùng bản tóm tắt hoặc đoạn trích và vẫn có thể hiểu sai.
 
@@ -66,7 +72,7 @@ Tệp tập phim có `id`, `title`, `chapters` và tùy chọn `channel` trỏ �
 
 Ở cấp tập, `sourceRecords` là danh sách do người dựng chuẩn bị sau khi đọc tài liệu. Mỗi mục gồm URL công khai chuẩn hóa `url`, phân loại `reliability` là `primary` hoặc `independent`, bản tóm tắt `summary` và lý do chọn `reason`. Với mỗi URL trong `sources` của cảnh, lấy nguyên một phần liên tục dài 12–800 ký tự từ bản tóm tắt tương ứng cho `support`. Đoạn này có thể là lời tóm tắt của người dựng, nên tránh trình bày như phát biểu nguyên văn của tác giả.
 
-CLI chạy ngoại tuyến, kiểm tra cấu trúc và sự khớp của đoạn dẫn, đối chiếu các con số ghi bằng chữ số trong lời và dữ liệu hiển thị. Người dựng chịu trách nhiệm kiểm chứng bản ghi và ý nghĩa của từng nhận định. Lệnh `plan` báo số cảnh theo loại. Cảnh thiếu `claim` được xếp vào `hypothesis`, hoặc `fiction` nếu cả tập được khai báo hư cấu. Với lời giả thuyết tiếng Việt hoặc tiếng Anh, dùng tín hiệu điều kiện trong 120 ký tự đầu như “Nếu…”, “Giả sử…” hay “What if…”. Cung cấp `say` khớp lời thu sẵn trong `voice` cho các cảnh có lời ngoài hư cấu.
+CLI chạy ngoại tuyến, kiểm tra cấu trúc và sự khớp của đoạn dẫn, đối chiếu chữ số cùng các ký hiệu đơn vị phổ biến trong lời và dữ liệu hiển thị. Giữ cùng cách ghi đơn vị và phân tách hàng nghìn với nguồn. Người dựng chịu trách nhiệm kiểm chứng bản ghi và ý nghĩa của từng nhận định. Lệnh `plan` báo số cảnh theo loại. Cảnh thiếu `claim` được xếp vào `hypothesis`, hoặc `fiction` nếu cả tập được khai báo hư cấu. Với lời giả thuyết tiếng Việt hoặc tiếng Anh, dùng tín hiệu điều kiện trong 120 ký tự đầu như “Nếu…”, “Giả sử…” hay “What if…”. Cung cấp `say` khớp lời thu sẵn trong `voice` cho các cảnh có lời ngoài hư cấu.
 
 ### Âm thanh và trích đoạn
 

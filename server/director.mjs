@@ -40,6 +40,7 @@ function alternative(options) {
   const { code, phase } = failures.at(-1);
   const focus = {
     VIDEO_NARRATION: 'Dựng nhịp từ bản thu gốc, thử ghép và đối chiếu lời trước khi dựng hình.',
+    VIDEO_SPEECH: 'Thu lại từ lời gốc bằng preset đã chọn, đối chiếu từng số và đơn vị với bản đọc trước khi ghép.',
     VIDEO_SCRIPT: 'Đặt lời đã chốt làm nguồn chung cho bản thu, văn bản và thời gian từng cảnh.',
     VIDEO_TOO_LARGE: 'Đo dung lượng trên cảnh phức tạp rồi tính lại ngân sách mã hóa cho toàn phim.',
     VIDEO_FILE: 'Thử một đường xuất H.264 khác và giải mã thử trước khi dựng cả phim.',

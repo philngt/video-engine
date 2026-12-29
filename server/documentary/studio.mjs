@@ -3,7 +3,8 @@ import { copyFile, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs, promisify } from 'node:util';
-import { voicePaths } from '../voice.mjs';
+import { editorialDirection, layoutWarnings } from '../editorial.mjs';
+import { speechLanguage, voicePaths } from '../voice.mjs';
 import { loadChannel } from './channel.mjs';
 import { checkClaim, sourceTable } from './claims.mjs';
 import { finishEpisode } from './episode.mjs';
@@ -68,7 +69,9 @@ export function planEpisode(episode, language = 'vi') {
       credits.add([a.title ?? a.id, a.author, a.license, a.source, a.changes].filter(Boolean).join(' · '));
     }
   }
-  return { cuts, catalog, credits: [...credits] };
+  return { cuts, catalog, credits: [...credits],
+    direction: editorialDirection('explainer',false,cuts.some(({shot}) => shot.say || shot.voice)),
+    layoutWarnings: layoutWarnings(cuts) };
 }
 
 async function renderCut(cut, ctx) {
@@ -90,10 +93,15 @@ async function renderCut(cut, ctx) {
     const file = join(path,'image.mp4');
     check(meta.video === await digest(file,signal), 'cached video');
     const voice = autoVoice ? join(path,'voice','00.wav') : wav;
-    if (autoVoice) check(meta.voice === await digest(voice,signal), 'cached voice');
+    let spoken;
+    if (autoVoice) {
+      check(meta.voice === await digest(voice,signal), 'cached voice');
+      spoken = await readFile(join(path,'voice','00.spoken.txt'),'utf8');
+      check(text(spoken) && hash(spoken) === meta.transcript, 'cached transcript');
+    }
     return { path:file, voice, title, chapter, id:shot.id, asset:shot.asset,
       claim:shot.claim, sources:shot.sources, support:shot.support,
-      point:{kind:shot.kind, title:shot.title, data:shot.data}, lines:shot.say, cues:shot.say ? [{start:0, end:meta.spoken, text:shot.say}] : undefined, hit, key };
+      point:{kind:shot.kind, title:shot.title, data:shot.data}, lines:shot.say, spoken, cues:shot.say ? [{start:0, end:meta.spoken, text:shot.say}] : undefined, hit, key };
   };
   try { return await stored(true); }
   catch (error) {
@@ -109,7 +117,8 @@ async function renderCut(cut, ctx) {
     if (autoVoice) {
       const paths = voicePaths();
       await writeFile(join(temp,'lines.txt'), shot.say + '\n');
-      await run(paths.python, ['-I','-B',paths.script,'--offline','--models',paths.models,'--voice',channel.voice], opts);
+      await run(paths.python, ['-I','-B',paths.script,'--offline','--models',paths.models,'--voice',channel.voice,
+        '--language',speechLanguage(channel.language)], opts);
       voice = join(temp,'voice','00.wav');
     }
     const spoken = voice && await mediaDuration(voice,signal);
@@ -137,6 +146,7 @@ async function renderCut(cut, ctx) {
     }
     check(Math.abs(await mediaDuration(file,signal) - duration) <= 1/fps + .01, 'render duration');
     await saveJSON(join(temp,'cut.json'),{video:await digest(file,signal), spoken,
+      transcript:autoVoice ? hash(await readFile(join(temp,'voice','00.spoken.txt'),'utf8')) : undefined,
       voice:autoVoice ? await digest(voice,signal) : undefined});
     await rm(path,{recursive:true,force:true});
     await rename(temp,path);
@@ -153,7 +163,7 @@ export async function renderEpisode(file, { out, draft=false, workers=1, device=
   const root = dirname(resolve(file)), episode = await readEpisode(file);
   const channel = await loadEpisodeChannel(root,episode);
   const plan = planEpisode(episode,channel.language);
-  const {catalog,credits} = plan;
+  const {catalog,credits,direction,layoutWarnings} = plan;
   let cuts = plan.cuts;
   if (shard !== undefined) {
     check(!assemble && /^[1-9]\d*\/[1-9]\d*$/.test(shard),'shard');
@@ -197,9 +207,9 @@ export async function renderEpisode(file, { out, draft=false, workers=1, device=
   if (shard) return {shard,shots:inputs.map(({id,hit})=>({id,hit}))};
   const result = await finishEpisode({dir,inputs,episode:{...episode,credits},channel,signal,music,effects,width,height,fps});
   const cached = inputs.filter(i => i.hit).length;
-  await saveJSON(join(dir,'production.json'),{ settings, channel, episode:episode.id,
+  await saveJSON(join(dir,'production.json'),{ settings, channel, episode:episode.id, direction, layoutWarnings,
     shots:inputs.map(({id,key,hit})=>({id,key,hit})), credits, cached });
-  return { ...result,cached };
+  return { ...result,cached,layoutWarnings };
 }
 
 if (import.meta.main) {
@@ -220,10 +230,10 @@ if (import.meta.main) {
     else if (action === 'plan' && file) {
       const episode = await readEpisode(file);
       const channel = await loadEpisodeChannel(dirname(resolve(file)),episode);
-      const { cuts,credits } = planEpisode(episode,channel.language);
+      const { cuts,credits,direction,layoutWarnings } = planEpisode(episode,channel.language);
       const claims = Object.fromEntries(['fact','hypothesis','fiction'].map(c =>
         [c,cuts.filter(({shot}) => shot.claim===c).length]));
-      result = { shots:cuts.length, credits, chapters:cuts.at(-1).chapter+1, claims };
+      result = { shots:cuts.length, credits, chapters:cuts.at(-1).chapter+1, claims, direction, layoutWarnings };
     } else throw Error('studio render|plan|search <episode.json> or studio inspect <local.mp4>');
     console.log(JSON.stringify(result,null,2));
   } catch (error) {

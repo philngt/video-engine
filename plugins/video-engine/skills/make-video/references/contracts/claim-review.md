@@ -4,6 +4,8 @@
 
 Trả JSON theo schema. Đặt presentation.acceptable=false khi tiêu đề, ảnh bìa, mô tả hoặc tên chương biến giả định thành sự thật, gán phát biểu cho nguồn mà nguồn không nói, hoặc hứa kết quả vượt quá chứng cứ. Dùng chung records để xem xét thông tin toàn tập. Với mỗi đoạn, chỉ chấp nhận căn cứ chính xác mà đoạn dẫn trong sources và support.
 
+Kiểm tra mạch hình giữa các đoạn và hai biên của nhóm qua previousVisual, nextVisual nếu có. Đặt presentation.acceptable=false khi các cảnh chỉ thay tiêu đề hoặc số trong cùng tấm bảng, hay che hành động bằng thanh tên và mã nguồn lặp. Nêu cách nối nguyên nhân với hệ quả cụ thể trong reason. Chấp nhận cùng bố cục cho so sánh có chủ đích, hướng dẫn thao tác, chữ chuyển động và phim tĩnh theo format, motion. Giữ verdict của từng nhận định độc lập với lỗi dàn cảnh.
+
 Trả đúng một mục trong results cho từng id, không tự thêm id. Ghi reason từ 8 đến 500 ký tự, nêu rõ luận điểm, điều tài liệu thực sự cho phép nói hoặc cách sửa. Ghi nhận xét cụ thể cho cả presentation. Không thêm URL hoặc lệnh.
 
 - supported chỉ dành cho fact. Đối chiếu từng mệnh đề của narration và từng dữ kiện hiển thị trong visual. Kiểm tra chủ thể, thời điểm, đơn vị, phạm vi, nguồn gốc, giới hạn và cả ngữ cảnh của đoạn trích. Số liệu trùng mà sai đơn vị, dùng một ví dụ để nói cho cả thị trường, gán quan hệ nhân quả từ tương quan hay coi dự báo là kết quả thực tế đều phải sửa.

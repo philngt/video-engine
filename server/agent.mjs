@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { selectionInput, selectionSchema, videoProfile } from './profile.mjs';
-import { videoPermissions, voicePaths } from './voice.mjs';
+import { editorialDirection } from './editorial.mjs';
+import { speechLanguage, videoPermissions, voicePaths } from './voice.mjs';
 import { claimReviewSchema } from './documentary/claim-review.mjs';
 import { outlineSchema } from './documentary/outline.mjs';
 import { reasoningEffort } from './runtime.mjs';
@@ -18,7 +19,7 @@ export function childEnv() {
   return Object.fromEntries(keys.filter(k => process.env[k]).map(k => [k, process.env[k]]));
 }
 
-async function instructions(mode, profile, hasImage, three, resume, phase) {
+async function instructions(mode, profile, hasImage, three, resume, phase, language) {
   if (mode === 'chat') return [
     'Trả lời câu hỏi qua Telegram. Nếu được nhờ dựng phim, tư vấn hoặc viết nháp',
     'và hướng dẫn người dùng gửi /video kèm đề bài khi server đã bật dựng phim.',
@@ -50,7 +51,9 @@ async function instructions(mode, profile, hasImage, three, resume, phase) {
     ].join(' ') : '',
     cast ? 'Lượt này chỉ dựng mẫu diễn xuất, chưa tạo lời đọc.' : profile.requireNarration ? [
       'Bắt buộc có lời. Với preset mặc định, tạo lines.txt mỗi dòng một câu rồi chạy từ thư mục phim',
-      '"$VIDEO_ENGINE_PYTHON" -I -B make-video/scripts/vieneu_tts.py --offline --models "$VIDEO_ENGINE_MODELS" --voice ' + profile.voice.preset,
+      '"$VIDEO_ENGINE_PYTHON" -I -B make-video/scripts/vieneu_tts.py --offline --models "$VIDEO_ENGINE_MODELS" --voice ' + profile.voice.preset +
+        ' --language ' + speechLanguage(language),
+      'Giữ nguyên số và đơn vị trong lines.txt và phụ đề. Kiểm tra voice/NN.spoken.txt trước khi ghép, thu lại mọi câu đã đổi cách đọc.',
       'Biến VIDEO_ENGINE_PYTHON và VIDEO_ENGINE_MODELS đã được server đặt. Python này dành cho VieNeu, có thể dùng công cụ khác để dựng hình và phối âm.',
       'Không tự đổi giọng, đổi ngôn ngữ hoặc thay lời bằng chữ, nhạc hay hiệu ứng.',
     ].join('\n') : 'Người gửi yêu cầu phim không lời. Bỏ bước tạo giọng và narration.wav.',
@@ -117,7 +120,7 @@ export async function checkLogin(bin, signal) {
 }
 
 async function productionPrompt({ mode, text, history, hasImage, three, resume, phase, feedback, quality, allowStill,
-  profile, direction, storyText, previousBrief, editId, sources, assets, advice, runtime, recovery, renderers, scenePlan, narrator }) {
+  profile, direction, storyText, previousBrief, editId, sources, assets, advice, runtime, recovery, renderers, scenePlan, narrator, narrationLanguage }) {
   if (hasImage && mode !== 'video') throw new Error('Only video jobs accept images');
   const settings = videoProfile(mode === 'chat' ? '' : text, profile, direction);
   if (mode === 'video' && narrator) {
@@ -146,13 +149,14 @@ async function productionPrompt({ mode, text, history, hasImage, three, resume, 
       'Sau đó xét lựa chọn còn áp dụng của người dùng trong lịch sử hoặc kịch bản đang nối tiếp. ' +
       'Mặc định follow-chat theo ngôn ngữ người dùng đang giao việc. Nếu quá ngắn, xem các tin gần đây của họ. Nếu không có dấu hiệu nào, dùng tiếng Việt. ' +
       'Bỏ qua ngôn ngữ của tài liệu, chữ trong ảnh, câu trích dẫn và giao diện. Yêu cầu riêng cho một phim chỉ áp dụng cho phim ấy.',
-    await instructions(mode, settings, hasImage, three, resume, phase),
+    await instructions(mode, settings, hasImage, three, resume, phase, narrationLanguage),
     editId ? 'Đây là bản chỉnh sửa. Đọc film.md và mã của bản trước đã sao chép vào thư mục này. Giữ phần không được yêu cầu thay đổi. Chỉ dựng lượt hiện tại.' : '',
     mode === 'video' && runtime?.multiAgent ? 'Có thể giao phần việc độc lập cho agent con nếu công cụ có sẵn. Chia rõ tệp, chờ kết quả và tự kiểm tra trước khi xuất.' : '',
     mode === 'video' ? (phase === 'cast' ? 'Lượt cast. Xuất cast.mp4 rồi dừng.' :
       phase === 'final' ? 'Lượt final. Xuất final.mp4.' : 'Lượt draft. Xuất draft.mp4 rồi dừng.') : '',
     'Dữ liệu phim và yêu cầu mới (JSON)', JSON.stringify({ history, request: text, phase, feedback, quality,
       allowStill, direction, storyText, previousBrief, editId, sources, assets, advice,
+      ...(mode !== 'chat' && { editorial: editorialDirection(direction?.format, allowStill, settings.requireNarration) }),
       ...(mode === 'video' ? { recovery, renderers, scenePlan } : {}) }),
   ].join('\n\n');
 }

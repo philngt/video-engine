@@ -22,9 +22,11 @@ function parse(answer, duration, alignment = false) {
   const hasResearch = Object.hasOwn(result, 'needsResearch');
   requireReview(!hasResearch || (alignment && typeof result.needsResearch === 'boolean' &&
     (!result.needsResearch || verdict === 'repair')));
+  const hasLayout = alignment && Object.hasOwn(result, 'layout');
+  requireReview(!hasLayout || ['integrated', 'template', 'requested', 'unclear'].includes(result.layout));
   const hasCastFrames = alignment && Object.hasOwn(result, 'castFrames');
   requireReview(Object.keys(result).length === (alignment ? 6 : 10) +
-    Number(Object.hasOwn(result, 'inspectTimes')) + Number(hasResearch) + Number(hasCastFrames));
+    Number(Object.hasOwn(result, 'inspectTimes')) + Number(hasResearch) + Number(hasCastFrames) + Number(hasLayout));
   if (alignment && !hasResearch) result.needsResearch = false;
   return result;
 }
@@ -245,6 +247,19 @@ export function parseAlignment(answer, comparison) {
   }
   if (result.verdict === 'pass' && (result.action !== 'supported' || result.outcome !== 'supported')) {
     return repair(result, 'Đối chiếu lại diễn biến hoặc bố cục và kết quả theo đề bài. ' + result.observation.slice(0, 275));
+  }
+  if (result.verdict === 'pass' && !comparison.still && comparison.phase !== 'cast') {
+    // A quiet shot alone never determines staging. The reader compares
+    // visible changes with intentional typography, UI or a held composition.
+    if (result.layout === 'template') return repair(result,
+      'Bỏ dải tiêu đề và khung chữ lặp. Dựng lại từ diễn biến của chủ thể, chỉ giữ số liệu lúc cần đối chiếu. ' +
+      result.observation.slice(0, 210));
+    // Older comparison clients have no layout field. Low motion alone is
+    // insufficient grounds to reject an otherwise approved performance.
+    if (result.layout === 'unclear') {
+      return repair(result, 'Làm rõ thay đổi trong khung hình và mục đích của phần chữ lặp. ' +
+        result.observation.slice(0, 250));
+    }
   }
   return checkCharacterStyle(result, comparison);
 }

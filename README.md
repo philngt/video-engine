@@ -8,6 +8,10 @@
 
 Từ phiên bản 2.0, dùng `/video --documentary` trong Telegram hoặc dựng từng cảnh từ tệp JSON bằng CLI. [Hướng dẫn dựng một tập](server/documentary/README.md) có hai ví dụ chạy ngoại tuyến, cách tiếp tục khi gián đoạn, tạo ảnh bìa, trích Shorts và xem lại số liệu theo cảnh. Bản đầy đủ được lưu trên máy dựng. Việc đăng lên kênh là thao tác riêng của người vận hành.
 
+### Cách kể mặc định
+
+Dựng theo hành động, thay đổi và hệ quả. Hạn chế lặp khung tiêu đề, số cảnh và bảng chữ. Với tiếng Việt, [VieNeu Adam](plugins/video-engine/skills/make-video/references/vieneu.md) chuyển số và đơn vị thông dụng thành chữ trước khi đọc. Phụ đề giữ số gốc. Phim tài liệu hiển thị nguồn ngắn ở đầu nhóm cảnh có dữ kiện, giữ nhãn giả thuyết và hư cấu suốt đoạn. [Quy trình kiểm tra](server/documentary/README.md) áp dụng từ đề cương tới bản xuất.
+
 ## Dùng ngay trong repo
 
 ```bash

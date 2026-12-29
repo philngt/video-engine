@@ -24,7 +24,8 @@ export function chaptersFromParts(parts, inputs) {
 export async function finishEpisode({ dir, inputs, episode, channel, signal, ...settings }) {
   const index = indexEvidence(inputs,episode.sourceRecords);
   const mix = await masterEpisode({ dir, inputs:index.inputs, signal, previewMaxBytes:channel.preview.maxBytes, ...settings,
-    language:channel.language, font:channel.font,
+    language:channel.language, font:channel.font, disclosureStyle:channel.disclosureStyle,
+    evidenceSources:index.sources,
     asrModel: process.env.VIDEO_ASR_MODEL_DIR || undefined });
   const chapters = chaptersFromParts(mix.chapters, inputs);
   const { duration, master, preview } = mix;

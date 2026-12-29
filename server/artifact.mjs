@@ -63,10 +63,20 @@ function readMedia(bin, fd, format, args, limit, signal) {
 const rate = 4000;
 const flags = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK;
 
-// Only the fixed, bounded narration file may cross into text review. Never
-// follow symlinks, block on a FIFO, or read a renderer-selected path.
-export async function readLines(jobDir) {
-  const path = join(jobDir, 'lines.txt');
+// Only bounded, host-named narration files may cross into text review.
+export const readLines = jobDir => readScriptFile(jobDir, 'lines.txt');
+
+export async function readVoiceClip(jobDir, index) {
+  requireValid(Number.isSafeInteger(index) && index >= 0 && (await lstat(jobDir)).isDirectory());
+  const dir = join(jobDir, 'voice');
+  const stem = String(index).padStart(2, '0');
+  const [line, spoken, preset] = await Promise.all(['.txt', '.spoken.txt', '.voice']
+    .map(ext => readScriptFile(dir, stem + ext)));
+  return { line, spoken, preset };
+}
+
+async function readScriptFile(jobDir, name) {
+  const path = join(jobDir, name);
   requireValid((await lstat(jobDir)).isDirectory() && (await lstat(path)).isFile());
   const file = await open(path, flags);
   try {

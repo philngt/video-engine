@@ -308,6 +308,7 @@ function createChat({ config, api, username, state, signal, chatId, scheduler, m
           error.code === 'VIDEO_NARRATION' ? 'Chưa xác nhận được lời đọc.' :
           error.code === 'VIDEO_REVIEW' ? 'Chưa duyệt được hình.' :
           error.code === 'VIDEO_ALIGNMENT' ? 'Chưa đối chiếu được nội dung.' :
+          error.code === 'VIDEO_SPEECH' ? 'Bản đọc chưa khớp với kịch bản hoặc giọng đã chọn.' :
           error.code === 'VIDEO_SCRIPT' ? 'Thiếu lời đọc hoặc lời đọc không hợp lệ.' :
           error.code === 'VIDEO_QUALITY' ? 'Hình hoặc nội dung chưa đạt sau các lượt kiểm tra.' :
           error.code === 'VIDEO_CAST' ? 'Thiếu mô hình nhân vật hoặc tệp đã thay đổi sau khi duyệt.' :

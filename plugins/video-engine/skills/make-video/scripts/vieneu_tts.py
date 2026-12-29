@@ -3,13 +3,189 @@
 import argparse
 import hashlib
 import os
+import re
 import shutil
+import sys
 import tempfile
+import unicodedata
 from concurrent.futures import ThreadPoolExecutor
+from datetime import date
 from functools import partial
 from pathlib import Path
 from unittest.mock import patch
 from urllib.request import urlopen
+
+# Keep this script self-contained. The diagnostic runs an isolated copy under
+# python -I. The original text remains available for captions and source review.
+_DIGITS = "không một hai ba bốn năm sáu bảy tám chín".split()
+_SCALES = ("", "nghìn", "triệu", "tỷ", "nghìn tỷ", "triệu tỷ")
+
+
+def _integer(n: int) -> str:
+    if not n:
+        return _DIGITS[0]
+    groups = []
+    while n:
+        n, group = divmod(n, 1000)
+        groups.append(group)
+    words = []
+    for i in reversed(range(len(groups))):
+        if not groups[i]:
+            continue
+        hundreds, rest = divmod(groups[i], 100)
+        tens, ones = divmod(rest, 10)
+        if hundreds or words:
+            words.extend((_DIGITS[hundreds], "trăm"))
+        if tens >= 2:
+            words.extend((_DIGITS[tens], "mươi"))
+        elif tens:
+            words.append("mười")
+        elif ones and words:
+            words.append("lẻ")
+        if ones:
+            if ones == 1 and tens > 1:
+                words.append("mốt")
+            elif ones == 5 and tens:
+                words.append("lăm")
+            else:
+                words.append(_DIGITS[ones])
+        if i:
+            words.append(_SCALES[i])
+    return " ".join(words)
+
+
+def _number(raw: str) -> str | None:
+    # Vietnamese 1.234,56 and unambiguous 1,234.56. Keep decimal zeros.
+    if re.fullmatch(r"[1-9][0-9]{0,2}(?:\.[0-9]{3})+(?:,[0-9]+)?", raw):
+        raw = raw.replace(".", "")
+    elif re.fullmatch(r"[1-9][0-9]{0,2}(?:,[0-9]{3})+(?:\.[0-9]+)?", raw) and (
+        raw.count(",") > 1 or "." in raw
+    ):
+        raw = raw.replace(",", "")
+    whole, _, fraction = raw.replace(",", ".").partition(".")
+    if len(whole) > 18 or "." in fraction:
+        return None
+    if len(whole) > 1 and whole.startswith("0"):
+        result = " ".join(_DIGITS[int(d)] for d in whole)
+    else:
+        result = _integer(int(whole))
+    if fraction:
+        result += " phẩy " + " ".join(_DIGITS[int(d)] for d in fraction)
+    return result
+
+
+# Case matters for power, energy, data and mass. Match the longest symbol first.
+_UNITS = {
+    "%": "phần trăm", "‰": "phần nghìn", "đ": "đồng", "₫": "đồng",
+    "VND": "đồng", "VNĐ": "đồng", "USD": "đô la Mỹ", "EUR": "ơ rô",
+    "°C": "độ xê", "°F": "độ ép", "°": "độ",
+    "g": "gam", "kg": "ki lô gam", "mg": "mi li gam",
+    "mm": "mi li mét", "cm": "xen ti mét", "m": "mét", "km": "ki lô mét",
+    "m²": "mét vuông", "km²": "ki lô mét vuông", "m³": "mét khối",
+    "m2": "mét vuông", "km2": "ki lô mét vuông", "m3": "mét khối",
+    "km/h": "ki lô mét trên giờ", "m/s": "mét trên giây",
+    "s": "giây", "ms": "mi li giây", "h": "giờ",
+    "V": "vôn", "kV": "ki lô vôn", "mA": "mi li am pe", "A": "am pe",
+    "mAh": "mi li am pe giờ", "Hz": "héc", "MHz": "mê ga héc", "GHz": "ghi ga héc",
+    "KB": "ki lô bai", "MB": "mê ga bai", "GB": "ghi ga bai", "TB": "tê ra bai",
+    "Mbps": "mê ga bít trên giây", "Gbps": "ghi ga bít trên giây",
+}
+for _prefix, _spoken in (("", ""), ("k", "ki lô "), ("M", "mê ga "), ("G", "ghi ga "), ("T", "tê ra ")):
+    _UNITS[_prefix + "W"] = _spoken + "oát"
+    _UNITS[_prefix + "Wh"] = _spoken + "oát giờ"
+_SYMBOL = "|".join(map(re.escape, sorted(_UNITS, key=len, reverse=True)))
+_CURRENCY = {"₫": "đồng", "$": "đô la", "€": "ơ rô"}
+_TOKEN = re.compile(
+    # Do not partially rewrite inline code, links, emails, model IDs or versions.
+    r"(?P<literal>\x60[^\x60]*\x60|(?i:https?://|www\.)\S+|\b[\w.+-]+@[\w.-]+|"
+    r"\b[A-Za-z_][\w.-]*-[0-9][\w.-]*|(?<!\w)v[0-9][\d.]*)"
+    r"|(?<![\w./])(?:"
+    r"(?P<date>[0-9]{1,2}(?P<sep>[/.-])[0-9]{1,2}(?P=sep)[0-9]{4}|[0-9]{4}-[0-9]{2}-[0-9]{2})(?![\w/])"
+    r"|(?P<month>[0-9]{1,2}/[0-9]{4})(?![\w/])"
+    r"|(?P<clock>[0-9]{1,2}[:h][0-9]{2}(?::[0-9]{2})?)(?![\w:])"
+    r"|(?P<sign>[-−+]?)(?:(?P<currency>[₫$€])[ \t]*)?(?P<number>[0-9]+(?:[.,][0-9]+)*)"
+    r"(?:[ \t\u00a0]+(?P<scale>nghìn|triệu|tỷ|tỉ))?"
+    rf"(?:[ \t\u00a0]*(?P<unit>{_SYMBOL}))?"
+    rf"(?:/(?P<per>{_SYMBOL}|giây|phút|giờ|ngày|tuần|tháng|năm))?(?![\w/]|[.,][0-9])"
+    r")(?P<range>[ \t]*[-–—][ \t]*(?=[−-]?[₫$€]?[0-9]))?"
+    r"|\b(?P<ai>AI)\b(?![-.]\w)"
+)
+_VI = re.compile(r"[ăđơưạ-ỹ]|\b(?:giá|có|là|và|năm|lúc|giờ|hơn|đến|tăng|giảm|máy|ngày|tháng)\b", re.I)
+
+
+def _expand(match: re.Match) -> str:
+    if match["literal"]:
+        return match.group()
+    if match["ai"]:
+        return "ây ai"
+    tail = " đến " if match["range"] else ""
+    if match["date"] or match["month"]:
+        raw = match["date"] or match["month"]
+        fields = list(map(int, re.split(r"[/.-]", raw)))
+        if match["month"]:
+            month, year = fields
+            day = 1
+        elif re.match(r"[0-9]{4}-", raw):
+            year, month, day = fields
+        else:
+            day, month, year = fields
+        try:
+            date(year, month, day)
+        except ValueError:
+            return match.group()
+        prior = match.string[max(0, match.start() - 10):match.start()].lower().rstrip()
+        prefix = "ngày " + _integer(day) + " " if match["date"] else ""
+        said = prefix + "tháng " + _integer(month) + " năm " + _integer(year) + tail
+        return said.partition(" ")[2] if prior.endswith(said.partition(" ")[0]) else said
+    if match["clock"]:
+        hour, minute, *seconds = map(int, re.split("[:h]", match["clock"]))
+        if hour > 23 or minute > 59 or (seconds and seconds[0] > 59):
+            return match.group()
+        said = _integer(hour) + " giờ"
+        if minute:
+            said += " " + _integer(minute) + " phút"
+        if seconds and seconds[0]:
+            said += " " + _integer(seconds[0]) + " giây"
+        return said + tail
+    number = _number(match["number"])
+    if number is None:
+        return match.group()
+    sign = match["sign"]
+    spoken = ("cộng " if sign == "+" else "âm " if sign else "") + number
+    if match["scale"]:
+        spoken += " " + match["scale"]
+    if match["unit"]:
+        spoken += " " + _UNITS[match["unit"]]
+    elif match["currency"]:
+        spoken += " " + _CURRENCY[match["currency"]]
+    if match["per"]:
+        spoken += " trên " + _UNITS.get(match["per"], match["per"])
+    return spoken + tail
+
+
+def spoken_lines(lines: list[str], language: str = "auto") -> list[str]:
+    """A numbered cut may have only a measurement in an otherwise Vietnamese script."""
+    if language == "en":
+        return list(lines)
+    if language not in ("vi", "auto"):
+        raise ValueError("Expected vi, en or auto")
+    original = [unicodedata.normalize("NFC", line) for line in lines]
+    vi = [bool(_VI.search(line)) for line in original]
+    in_vietnamese = any(vi)
+    output = []
+    for line, normalized, detected in zip(lines, original, vi):
+        if language == "vi" or detected or (
+            in_vietnamese and not re.search(r"[a-zA-Z]", _TOKEN.sub("", normalized))
+        ):
+            output.append(_TOKEN.sub(_expand, normalized))
+        else:
+            output.append(line)
+    return output
+
+
+def normalize_speech(text: str, language: str = "auto") -> str:
+    return spoken_lines([text], language)[0]
+
 
 # Fixed Hugging Face revisions and SHA-256 values for preset inference.
 # Include the windowed decoder used by VieNeu for the original recording.
@@ -81,6 +257,12 @@ def prepare(root: Path, offline: bool) -> None:
 def load_model(root: Path):
     # Only the pinned files above may trigger downloads.
     os.environ["HF_HUB_OFFLINE"] = "1"
+    os.environ["HF_HUB_DISABLE_TELEMETRY"] = "1"
+    os.environ["DO_NOT_TRACK"] = "1"
+    os.environ["ORT_DISABLE_TELEMETRY"] = "1"
+    import onnxruntime
+
+    onnxruntime.disable_telemetry_events()
     from vieneu._v3_turbo_engine import onnx_runtime_lite
     from vieneu.v3turbo import V3TurboVieNeuTTS
 
@@ -112,16 +294,33 @@ def main():
         "--voice", default="Adam", help="VieNeu preset name (default Adam)"
     )
     parser.add_argument(
+        "--language", choices=("auto", "vi", "en"), default="auto",
+        help="Expand Vietnamese measurements for speech. Preserve English as written.",
+    )
+    parser.add_argument(
+        "--verbatim", action="store_true", help="Pass pre-written speech to VieNeu unchanged."
+    )
+    parser.add_argument(
+        "--normalize-only", action="store_true",
+        help="Read UTF-8 narration from stdin and write spoken lines to stdout without inference.",
+    )
+    parser.add_argument(
         "clips", type=int, nargs="*", help="Zero-based clip numbers. Default: all"
     )
     args = parser.parse_args()
     if not args.voice.strip() or len(args.voice.splitlines()) != 1:
         parser.error("--voice must be a nonempty preset name")
-    lines = Path("lines.txt").read_text(encoding="utf-8-sig").splitlines()
+    script = (sys.stdin.buffer.read().decode("utf-8-sig") if args.normalize_only
+              else Path("lines.txt").read_text(encoding="utf-8-sig"))
+    lines = script.splitlines()
     if not lines or any(not line.strip() for line in lines):
         parser.error("lines.txt must have one nonempty sentence per line")
     if any(i < 0 or i >= len(lines) for i in args.clips):
         parser.error(f"Clip numbers must be in 0..{len(lines) - 1}")
+    speech = lines if args.verbatim else spoken_lines(lines, args.language)
+    if args.normalize_only:
+        sys.stdout.buffer.write(("\n".join(speech) + "\n").encode("utf-8"))
+        return
 
     os.environ["OPENBLAS_NUM_THREADS"] = "1"
     os.environ["OMP_NUM_THREADS"] = "1"
@@ -140,17 +339,20 @@ def main():
     for i in args.clips or range(len(lines)):
         np.random.seed(229 + i)
         y = model.infer(
-            text=lines[i], voice=preset, temperature=0.64, top_k=20, top_p=0.91
+            text=speech[i], voice=preset, temperature=0.64, top_k=20, top_p=0.91
         )
         if not y.size or not np.isfinite(y).all() or not np.any(y):
             raise ValueError(f"Invalid speech in clip {i}")
         path = out / f"{i:02d}.wav"
         # Mark a recording reusable only after the new WAV is complete.
         transcript = path.with_suffix(".txt")
+        spoken = path.with_suffix(".spoken.txt")
         voice = path.with_suffix(".voice")
         transcript.unlink(missing_ok=True)
+        spoken.unlink(missing_ok=True)
         voice.unlink(missing_ok=True)
         sf.write(path, y, model.sample_rate, subtype="PCM_16")
+        spoken.write_text(speech[i], encoding="utf-8")
         voice.write_text(args.voice, encoding="utf-8")
         transcript.write_text(lines[i], encoding="utf-8")
         print(f"{path}  {len(y) / model.sample_rate:.2f}s  {lines[i]}", flush=True)

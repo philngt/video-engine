@@ -37,10 +37,12 @@ export function publicLink(value) {
     const path = decodeURIComponent(u.pathname);
     if (!/^\/[\p{L}\p{N}\p{M}_ .~+/-]*$/u.test(path) || secret.test(host + path) ||
       /\/(?:invite|login|auth|token|reset|\.env|credentials)(?:[./]|$)/i.test(path)) return;
-    // Reject opaque path tokens, except a GitHub commit ID in the ref slot.
+    // Keep opaque tokens out. A report slug can contain three long words,
+    // e.g. /reports/powering-artificial-intelligence.
     const parts = path.split('/');
     if (parts.some((part, i) => /[\w-]{30,}/.test(part) &&
       !(github.test(host) && i === 4 && commit.test(part)) &&
+      !(parts[i-1] === 'reports' && /^[a-z]{3,14}(?:-[a-z]{3,14}){2}$/.test(part)) &&
       !/^[a-z]+(?:-[a-z]+){3,}$/.test(part))) return;
     return u;
   } catch { return undefined; }
