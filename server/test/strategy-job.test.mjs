@@ -3,6 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { pinProject, rememberProject } from '../projects.mjs';
 import { direct } from '../director.mjs';
 import { planDocumentary } from '../documentary/bot.mjs';
 import { channelProfile } from '../documentary/channel.mjs';
@@ -74,6 +75,32 @@ test('the selector and production receive effective strategy only, retries use a
   assert.equal(guest.strategy.snapshot.feedback.status,'disabled');
   assert.equal(guest.profile,'cinematic');
   assert.equal(guest.strategy.snapshot.origins['audience.viewer'],'default');
+});
+
+test('an edit preserves automatic scene profiles and implicit video scope, an explicit request still wins',async t=>{
+  const root = await mkdtemp(join(tmpdir(),'strategy-edit-'));
+  t.after(()=>rm(root,{force:true,recursive:true}));
+  const settings = {owner:true,series,configFile:join(root,'config.json'),channelFile:join(root,'channel.json'),historyFile:null};
+  await saveJSON(settings.channelFile,{name:channel});
+  const input = structuredClone(config);
+  const episodes = input.channels[channel].series[series].videos;
+  episodes['8'] = episodes[video];
+  await saveJSON(settings.configFile,input);
+  const original = {mode:'video',id:8,profile:'auto',requestedProfile:'auto',documentary:true,
+    text:'Điện',delivered:true,folder:'film-abc123'};
+  const {profile} = await bindStrategy(original,settings);
+  const data = {running:[],queues:{chat:[]}};
+  rememberProject(data,{...original,profile,direction:{profile}});
+  for (const explicit of [false,true]) {
+    const edit = {id:9,mode:'video',profile:explicit ? 'cinematic' : 'auto',documentary:true};
+    pinProject(data,edit,{project:{mode:'video',id:8},profileOverride:explicit});
+    edit.requestedProfile ??= edit.profile;
+    const {strategy} = await bindStrategy(edit,settings);
+    assert.equal(strategy.snapshot.context.video,'8');
+    assert.equal(strategy.snapshot.context.series,series);
+    assert.equal(strategy.snapshot.origins['visual.profile'],explicit ? 'request' : 'series');
+    assert.equal(strategy.forScene('c1-p1').groups.visual.profile,explicit ? 'cinematic' : 'paper-cutout');
+  }
 });
 
 test('a shot-specific opening overrides the experiment even if a later scene inherits it',()=>{

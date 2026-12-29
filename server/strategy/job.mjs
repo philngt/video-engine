@@ -41,7 +41,8 @@ export async function bindStrategy(task, {owner=false,channelFile,configFile,his
   }
   const {snapshot} = strategy;
   const choice = snapshot.groups.visual.profile;
-  const profile = choice === 'auto' && task.documentary ? 'cinematic' : choice;
+  const prior = task.editId && task.requestedProfile === 'auto' ? task.previousDirection?.profile : undefined;
+  const profile = choice === 'auto' ? prior ?? (task.documentary ? 'cinematic' : 'auto') : choice;
   if (strategy.sceneIds.length > (task.documentary ? 512 : 64)) {
     throw Object.assign(Error('Too many bot scene strategies'),{code:'VIDEO_STRATEGY'});
   }

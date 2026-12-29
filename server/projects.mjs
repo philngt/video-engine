@@ -38,9 +38,14 @@ export function rememberProject(data, task, answer) {
   const { mode, id, text, profile, direction, messageIds, folder, storyId, editId } = task;
   const entry = { mode, request: text, profile };
   for (const key of ['series','strategyVideo']) if (task[key]) entry[key] = task[key];
+  const scope = task.strategyPin?.policy?.context;
+  if (scope?.series) entry.series = scope.series;
   if (mode === 'story' && typeof answer === 'string') entry.answer = answer;
   else if (mode === 'video' && task.delivered && filmFolder.test(folder)) {
     entry.folder = folder;
+    if (scope?.video) entry.strategyVideo = scope.video;
+    // Keep a resolved default distinct from a user-selected profile on edit.
+    if (task.requestedProfile === 'auto') entry.automaticProfile = true;
     if (task.documentary) entry.documentary = true;
     if (storyId) entry.storyId = storyId;
     if (editId) entry.parentId = editId;
@@ -132,7 +137,10 @@ export function pinProject(data, task, { project, profileOverride }) {
     if (entry.direction) task.previousDirection = entry.direction;
     if (entry.sources) task.previousSources = entry.sources;
     if (entry.evidence) task.evidence = entry.evidence;
-    if (!profileOverride && entry.profile) task.profile = entry.profile;
+    if (!profileOverride && entry.profile) {
+      task.profile = entry.profile;
+      if (entry.automaticProfile) task.requestedProfile = 'auto';
+    }
     const story = projectRecord(data, entry.storyId);
     if (story?.mode === 'story') {
       task.storyId = entry.storyId;
