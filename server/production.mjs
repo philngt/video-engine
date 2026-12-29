@@ -92,6 +92,10 @@ async function inspect(job, phase, quality, still, approved, model, recheck) {
   }) : undefined;
   const hints = await readTimes(jobDir, cast);
   const analysis = await analyzeVideo(clip, signal, { ...quality, draft, cast, allowStill: still, hints, recheck });
+  const limit = job.strategy?.groups.production.maxSeconds;
+  if (!cast && limit && analysis.metrics.duration > limit + 1e-6) {
+    analysis.issues.push('Rút gọn phim để thời lượng thực không vượt quá ' + limit + ' giây.');
+  }
   if (cast && (analysis.metrics.duration < 2 || analysis.metrics.duration > 30)) {
     analysis.issues.push('Xuất riêng cast.mp4 dài từ 2 đến 30 giây để kiểm tra các tư thế.');
   }
@@ -144,7 +148,7 @@ async function review(agent, job, model, phase, still, check, budget, stage, sav
       cast: direction?.cast,
       focusTimes: metrics.focusTimes, format, brief: direction?.brief,
       storyText: job.storyText, sources: job.sources, referenceSummary: job.referenceSummary,
-      previousBrief: job.previousBrief,
+      previousBrief: job.previousBrief, strategy:job.strategy, sceneStrategies:job.sceneStrategies,
     };
     if (cast === 'none' && !lines && ![job.text, comparison.brief, job.previousBrief, job.storyText, job.sources, job.referenceSummary]
       .some(t => typeof t === 'string' && t.trim())) {

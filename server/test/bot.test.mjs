@@ -471,13 +471,20 @@ test('documentary renders reviewed clips, resumes after a failed cut, edits and 
   });
   config.video=true;
   config.videoMaxPlans=1;
+  config.strategyFile=join(config.dataDir,'policy.json');
+  const scenePolicy = {production:{voice:'Mai'},visual:{profile:'paper-cutout'}};
+  const strategy = {channels:{'Góc nhìn':{series:{paths:{videos:{
+    crossroads:{strategy:{content:{angle:'Chọn một con đường'}},scenes:{'c1-p2':scenePolicy}},
+  }}}}}};
+  await writeFile(config.strategyFile,JSON.stringify(strategy));
   config.runtime={research:'off',imageGeneration:false,specialists:false};
   config.quality={...qualityFromEnv(),minShortSide:144,targetShortSide:144,targetFps:24,repairs:0};
   const bot=boot();
   t.after(()=>bot.stop());
-  await bot.send('/video --documentary --profile editorial --silent Hai lối');
+  await bot.send('/video --documentary --series paths --video-id crossroads --profile editorial --silent Hai lối');
   await bot.idle();
   assert.deepEqual(sessions,['Trái draft','Trái final','Phải draft'],logs.join('\n'));
+  await writeFile(config.strategyFile,'{}');
   assert.equal(videos.length,0);
   await bot.send('/retry 1');
   await bot.idle();
@@ -486,7 +493,23 @@ test('documentary renders reviewed clips, resumes after a failed cut, edits and 
   assert.equal(sessions.filter(s=>s==='Trái draft').length,1);
   const project = bot.state.data.projects[2];
   assert.ok(project.documentary);
+  assert.equal(project.series,'paths');
+  assert.equal(project.strategyVideo,'crossroads');
+  assert.equal(bot.state.data.recent[0].strategyPin,undefined);
+  for (const job of calls.filter(j=>j.mode==='video')) {
+    assert.equal(job.narrator,job.direction.brief==='Trái' ? 'Adam' : 'Mai');
+    assert.equal(job.profile,'editorial');
+    assert.equal(job.direction.narration,'silent');
+    assert.equal(job.strategy.groups.content.angle,'Chọn một con đường');
+  }
+  assert.ok(calls.filter(j=>j.mode==='review').every(j=>!j.strategy && !j.sceneStrategies));
+  assert.ok(calls.filter(j=>j.mode==='alignment').every(j=>j.comparison.strategy?.groups.content.angle));
   const dir=join(config.dataDir,project.folder,'release');
+  const policy = JSON.parse(await readFile(join(dir,'strategy.json'),'utf8'));
+  assert.equal(policy.context.video,'crossroads');
+  assert.equal(policy.origins['visual.profile'],'request');
+  assert.deepEqual(policy.scenes,{'c1-p2':{production:{voice:'Mai'}}});
+  await writeFile(config.strategyFile,JSON.stringify(strategy));
   const preview=await readFile(join(dir,'preview.mp4'));
   assert.deepEqual(Buffer.from(await videos[0][1].arrayBuffer()),preview);
   assert.ok((await readdir(dir)).includes('master.mp4'));
@@ -500,5 +523,7 @@ test('documentary renders reviewed clips, resumes after a failed cut, edits and 
   await bot.idle();
   assert.equal(videos.length,2,logs.join('\n'));
   assert.equal(bot.state.data.projects[3].profile,'editorial');
+  assert.equal(bot.state.data.projects[3].series,'paths');
+  assert.equal(bot.state.data.projects[3].strategyVideo,'crossroads');
   assert.equal(sessions.length,5);
 });

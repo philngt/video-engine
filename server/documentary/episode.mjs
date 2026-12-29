@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { masterEpisode } from './mix.mjs';
 import { packageEpisode } from './channel.mjs';
 import { indexEvidence, evidenceReport } from './claims.mjs';
-import { saveJSON } from './media.mjs';
+import { hash, loadJSON, saveJSON } from './media.mjs';
 
 export function chaptersFromParts(parts, inputs) {
   const chapters = [];
@@ -21,7 +21,7 @@ export function chaptersFromParts(parts, inputs) {
   return chapters;
 }
 
-export async function finishEpisode({ dir, inputs, episode, channel, signal, ...settings }) {
+export async function finishEpisode({ dir, inputs, episode, channel, signal, strategy, ...settings }) {
   const index = indexEvidence(inputs,episode.sourceRecords);
   const mix = await masterEpisode({ dir, inputs:index.inputs, signal, previewMaxBytes:channel.preview.maxBytes, ...settings,
     language:channel.language, font:channel.font, disclosureStyle:channel.disclosureStyle,
@@ -29,6 +29,10 @@ export async function finishEpisode({ dir, inputs, episode, channel, signal, ...
     asrModel: process.env.VIDEO_ASR_MODEL_DIR || undefined });
   const chapters = chaptersFromParts(mix.chapters, inputs);
   const { duration, master, preview } = mix;
+  if (strategy) {
+    const { assertDuration } = await import('../strategy/index.mjs');
+    assertDuration(duration,strategy);
+  }
   const { publicIndex, audit } = evidenceReport(index,mix.chapters);
   const release = { ...episode, evidence:publicIndex };
   delete release.sourceRecords;
@@ -39,7 +43,14 @@ export async function finishEpisode({ dir, inputs, episode, channel, signal, ...
       return { title, start, end: Math.min(end, start + 45) };
     });
   }
-  const files = await packageEpisode({ dir, channel, episode: release, duration, master, chapters, signal });
+  if (strategy && strategy.origins['growth.maxShorts'] !== 'default') {
+    const limit = strategy.groups.growth.maxShorts;
+    if (release.shorts) release.shorts = release.shorts.slice(0,limit);
+    if (release.shortChapters) release.shortChapters = release.shortChapters.slice(0,limit);
+  }
+  const files = await packageEpisode({ dir, channel, episode: release, duration, master, chapters, signal,
+    strategyHash:strategy ? hash(strategy) : undefined });
+  if (strategy) await saveJSON(join(dir,'strategy.json'),{...strategy,releaseHash:hash(await loadJSON(files.metadata))});
   await saveJSON(join(dir, 'timeline.json'), { id:episode.id, title:episode.title, chapters, duration, evidence:publicIndex });
   return { master, preview, duration, chapters, ...files };
 }

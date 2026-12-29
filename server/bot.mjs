@@ -10,6 +10,9 @@ import { MAX_IMAGE_BYTES, splitMessage, validFileId } from './telegram.mjs';
 import { prepareImage } from './image.mjs';
 import { helpText, syncMenu } from './commands.mjs';
 import { modelLabel, modelPicker } from './picker.mjs';
+import { saveJSON } from './documentary/media.mjs';
+import { strategyReport } from './strategy/index.mjs';
+import { scopeBrief } from './strategy/job.mjs';
 import { direct } from './director.mjs';
 import { produceDocumentary } from './documentary/bot.mjs';
 import { projectBrief, projectRecord, restoreProject } from './projects.mjs';
@@ -70,18 +73,20 @@ function parseMessage(message, chatId, username, brief, data) {
   if (command !== 'video' && command !== 'story') return { command, text };
   const documentary = command === 'video' && /^--documentary(?:\s|$)/i.test(text);
   const bodyText = documentary ? text.slice('--documentary'.length).trimStart() : text;
-  const project = command === 'video' ? projectBrief(bodyText, data, reply) : { text };
+  const scoped = scopeBrief(bodyText);
+  if (scoped.hint) return scoped;
+  const project = command === 'video' ? projectBrief(scoped.text, data, reply) : { text:scoped.text };
   if (project.hint) return project;
   const inputBrief = profileBrief(project.text);
   if (inputBrief.hint) return inputBrief;
-  const result = { command, text: inputBrief.text, profile: inputBrief.profile ?? replyProfile };
+  if (Object.keys(scoped.scope).length && !inputBrief.text && !attached) return {hint:'Nhập đề bài sau mã chiến lược.'};
+  const result = { command, ...scoped.scope, text: inputBrief.text, profile: inputBrief.profile ?? replyProfile };
   if (project.project) result.project = project.project;
   if (documentary || (project.project?.mode === 'video' && projectRecord(data, project.project.id)?.documentary)) {
     if (!result.text || (project.project?.mode === 'video' && !projectRecord(data, project.project.id)?.documentary)) {
       return { hint: 'Dùng /video --documentary kèm đề bài hoặc mã một phim dài.' };
     }
     result.documentary = true;
-    if (!project.project) result.profile ??= data.selectedProfile && data.selectedProfile !== 'auto' ? data.selectedProfile : 'cinematic';
   }
   if (command === 'video' && (attached || (hasMedia(reply) && !(result.project && reply?.from?.is_bot)))) {
     const source = attached ? message : reply;
@@ -175,7 +180,7 @@ function createChat({ config, api, username, state, signal, chatId, scheduler, m
     const quality = config.quality ?? qualityFromEnv();
     const deadline = AbortSignal.timeout(video ? quality.timeoutMinutes * 60_000 : task.mode === 'story' ? 360_000 : 180_000);
     const request = AbortSignal.any([signal, cancel, deadline]);
-    let dir, folder;
+    let dir, folder, binding;
     let stage = 'agent';
     try {
       dir = await mkdtemp(join(dataDir, video ? 'film-' : 'chat-'));
@@ -216,7 +221,10 @@ function createChat({ config, api, username, state, signal, chatId, scheduler, m
         request.throwIfAborted();
       }
       if (task.mode !== 'chat') {
-        await direct(job, task, agent, onStage, log);
+        binding = await direct(job, task, agent, onStage, log, {
+          owner:admin,channelFile:config.channelFile,configFile:config.strategyFile,
+          historyFile:config.channelHistory,series:config.strategySeries,
+        });
         onStage(labels[task.mode]);
       }
       request.throwIfAborted();
@@ -224,10 +232,14 @@ function createChat({ config, api, username, state, signal, chatId, scheduler, m
       const previous = task.documentary && (task.resumeFolder || projectRecord(data, task.editId)?.folder);
       const options = { agent, quality, reviewModel: config.reviewModel, onStage };
       const { answer, clip } = task.documentary ? await produceDocumentary(job, {
-        ...options, owner:chatId === config.owner, previous: /^film-[a-z0-9]{6}$/i.test(previous) ? join(dataDir, previous) : undefined,
+        ...options, ...binding, owner:admin, previous: /^film-[a-z0-9]{6}$/i.test(previous) ? join(dataDir, previous) : undefined,
         resume: !!task.resumeFolder,
       }) : video ? await produceVideo(job, options) : { answer: await agent(job) };
       request.throwIfAborted();
+      if (video && clip && !task.documentary) {
+        const ids = (job.direction.scenes ?? []).map((_,i) => String(i+1));
+        await saveJSON(join(dir,'strategy.json'),strategyReport(binding.strategy,ids,{trialMode:'unconfirmed'}));
+      }
       const reply = task.mode !== 'story' && answer.length > 12000 ? answer.slice(0, 11990) + '…' : answer;
       if (video) {
         stage = 'video';
@@ -277,7 +289,8 @@ function createChat({ config, api, username, state, signal, chatId, scheduler, m
           issues: ['Phương án vượt thời gian dựng. Giảm chi phí kết xuất, đo thử một cảnh khó trước khi dựng cả phim.'],
         } : undefined;
         if (rejected?.needsResearch) delete task.evidence;
-        if (rejected && (!config.videoMaxPlans || round < config.videoMaxPlans)) {
+        const maxPlans = binding?.strategy.snapshot.groups.production.maxPlans;
+        if (rejected && (!config.videoMaxPlans || round < config.videoMaxPlans) && (!maxPlans || round < maxPlans)) {
           if (task.documentary) {
             // Only the host-created outline and verified cuts can be resumed.
             // Reassess the script from scratch after a factual correction.
@@ -303,6 +316,7 @@ function createChat({ config, api, username, state, signal, chatId, scheduler, m
       if (deadline.aborted) return failure('Đã hết thời gian. Hãy thử lại với yêu cầu ngắn hơn.');
       if (stage === 'restore') return failure('Không mở được dự án gốc hoặc tệp quá lớn, thiếu hay không an toàn.');
       if (stage === 'image') return failure('Không tải hoặc xử lý được ảnh. ' + imageHint);
+      if (error.code === 'VIDEO_STRATEGY') return failure('Cấu hình chiến lược không hợp lệ. Kiểm tra bằng npm run strategy.');
       if (stage === 'video' || (video && String(error.code).startsWith('VIDEO_'))) {
         const why = error.code === 'VIDEO_TOO_LARGE' ? 'Video vượt giới hạn 50 MB.' :
           error.code === 'VIDEO_NARRATION' ? 'Chưa xác nhận được lời đọc.' :
@@ -415,6 +429,7 @@ function createChat({ config, api, username, state, signal, chatId, scheduler, m
       } else {
         if (command !== 'chat') delete data.brief;
         const task = { mode: command, text, model: picker.active(), profile: msg.profile ?? data.selectedProfile };
+        for (const key of ['series','strategyVideo']) if (msg[key]) task[key] = msg[key];
         if (msg.documentary) task.documentary = true;
         if (msg.project) {
           task.project = msg.project;

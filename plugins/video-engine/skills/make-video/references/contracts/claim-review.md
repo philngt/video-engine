@@ -6,6 +6,8 @@ Trả JSON theo schema. Đặt presentation.acceptable=false khi tiêu đề, �
 
 Kiểm tra mạch hình giữa các đoạn và hai biên của nhóm qua previousVisual, nextVisual nếu có. Đặt presentation.acceptable=false khi các cảnh chỉ thay tiêu đề hoặc số trong cùng tấm bảng, hay che hành động bằng thanh tên và mã nguồn lặp. Nêu cách nối nguyên nhân với hệ quả cụ thể trong reason. Chấp nhận cùng bố cục cho so sánh có chủ đích, hướng dẫn thao tác, chữ chuyển động và phim tĩnh theo format, motion. Giữ verdict của từng nhận định độc lập với lỗi dàn cảnh.
 
+Trong `observedTrials`, chỉ trả mã `id` có trong `trials` của nhóm đang xem và có dấu hiệu cụ thể trong đề cương, tiêu đề hoặc hướng dẫn hình. Bỏ qua đề xuất chưa thể quan sát hoặc trái với thiết lập của cảnh. Trả mảng rỗng khi không có gì để xác nhận. Không suy đoán hiệu quả sau phát hành, không từ chối chỉ vì chưa thực hiện một gợi ý thử nghiệm.
+
 Trả đúng một mục trong results cho từng id, không tự thêm id. Ghi reason từ 8 đến 500 ký tự, nêu rõ luận điểm, điều tài liệu thực sự cho phép nói hoặc cách sửa. Ghi nhận xét cụ thể cho cả presentation. Không thêm URL hoặc lệnh.
 
 - supported chỉ dành cho fact. Đối chiếu từng mệnh đề của narration và từng dữ kiện hiển thị trong visual. Kiểm tra chủ thể, thời điểm, đơn vị, phạm vi, nguồn gốc, giới hạn và cả ngữ cảnh của đoạn trích. Số liệu trùng mà sai đơn vị, dùng một ví dụ để nói cho cả thị trường, gán quan hệ nhân quả từ tương quan hay coi dự báo là kết quả thực tế đều phải sửa.

@@ -15,6 +15,8 @@ Mặc định kể bằng điều thay đổi trong cảnh. Nối một chi ti�
 
 Với phim tài liệu nhiều chương, đọc [quy ước tập phim](references/contracts/documentary.md). Giữ hồ sơ tạo hình và nguồn xuyên tập, dựng thử cảnh khó rồi ghép các đoạn đã duyệt. Khi dùng bot, máy chủ quản lý bản đầy đủ và bản xem thử. Chỉ xuất phần được giao trong lượt hiện tại.
 
+Nếu được cung cấp chiến lược, đọc [quy ước chiến lược](references/contracts/strategy.md) trước khi chọn cách kể. Giữ đúng phạm vi của kênh, loạt phim, tập và từng cảnh.
+
 ## Quy trình
 
 1. Đọc [ngữ cảnh](references/contracts/context.md). Chốt ý chính, nguồn và yêu cầu. Dùng phương án đã chốt cho tác vụ hoặc dự án. Nếu chưa có, [tự thiết kế theo nội dung](references/contracts/profile-selection.md) trước khi viết kịch bản. Với dự án phim, ghi [tiêu chí chất lượng](references/contracts/quality-profile.md) trong [hồ sơ phim](assets/film.md) hoặc tài liệu tương đương ở thư mục làm việc, mặc định `projects/<id>/`. Chỉ hỏi khi thiếu dữ kiện thiết yếu.

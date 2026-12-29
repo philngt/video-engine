@@ -4,8 +4,10 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs, promisify } from 'node:util';
 import { editorialDirection, layoutWarnings } from '../editorial.mjs';
+import { applyChannel, assertDuration, assertFactPolicy, loadStrategy,
+  prepareStrategy, strategyReport } from '../strategy/index.mjs';
 import { speechLanguage, voicePaths } from '../voice.mjs';
-import { loadChannel } from './channel.mjs';
+import { channelProfile } from './channel.mjs';
 import { checkClaim, sourceTable } from './claims.mjs';
 import { finishEpisode } from './episode.mjs';
 import { mediaDuration } from './mix.mjs';
@@ -28,21 +30,48 @@ async function readEpisode(file) {
   return episode;
 }
 
-async function loadEpisodeChannel(root,episode) {
-  return loadChannel(episode.channel ? await localFile(root,episode.channel) : undefined);
+// Explicit CLI inputs belong to the operator. Paths from the episode itself
+// must be regular files inside the project, just like its asset catalog.
+async function loadPlan(file, options) {
+  const root = dirname(resolve(file)), episode = await readEpisode(file);
+  const raw = episode.channel ? await loadJSON(await localFile(root,episode.channel)) : {};
+  const profile = channelProfile(raw);
+  const input = (flag, path) => {
+    if (flag !== undefined) {
+      check(text(flag),'strategy/history path');
+      return resolve(flag);
+    }
+    return path === undefined ? undefined : localFile(root,path);
+  };
+  const policy = await loadStrategy({
+    channel:profile.name, series:options.series ?? episode.series, video:episode.id,
+    configFile:await input(options.strategy,episode.strategy),
+    historyFile:await input(options.history,episode.history),
+    channelVoice:raw.voice,
+  });
+  const channel = applyChannel(profile,policy.snapshot);
+  const plan = planEpisode(episode,channel.language,policy,options.trial);
+  return { root, episode, channel, plan, policy };
 }
 
-export function planEpisode(episode, language = 'vi') {
+export function planEpisode(episode, language = 'vi', policy, trials = []) {
   const table = sourceTable(episode.sourceRecords);
   check(text(episode.id) && /^[a-zA-Z0-9_-]+$/.test(episode.id) && text(episode.title), 'id/title');
+  policy ??= prepareStrategy({channel:channelProfile().name,series:episode.series,video:episode.id});
+  const { snapshot } = policy;
   const catalog = validateCatalog(episode.assets);
   check(Array.isArray(episode.chapters) && episode.chapters.length > 0 && episode.chapters.length <= 120, 'chapters');
   const cuts = [], ids = new Set();
+  let minimumSeconds = 0;
   for (const [chapter, section] of episode.chapters.entries()) {
     check(text(section.title) && Array.isArray(section.shots) && section.shots.length, 'chapter');
     for (const shot of section.shots) {
-      check(text(shot.id) && !ids.has(shot.id) && kinds.has(shot.kind), 'shot.id/kind');
-      ids.add(shot.id);
+      check(cuts.length < 3000, 'too many shots');
+      check(text(shot.id) && kinds.has(shot.kind), 'shot.id/kind');
+      const scene = policy.forScene(shot.id);
+      const id = scene.context.scene;
+      check(!ids.has(id), 'shot.id');
+      ids.add(id);
       check(shot.seconds === undefined || seconds(shot.seconds), 'shot.seconds');
       check(shot.say === undefined || (text(shot.say) && !/[\r\n]/.test(shot.say) && shot.say.length <= 1200), 'shot.say');
       check(shot.voice === undefined || text(shot.voice), 'shot.voice');
@@ -54,13 +83,23 @@ export function planEpisode(episode, language = 'vi') {
           network:['nodes'],terminal:['lines'],news:['author','body'],social:['author','body'] };
         check((fields[shot.kind] ?? []).every(key => shot.data?.[key]?.length),'factual visual data');
       }
-      const editorial = checkClaim(shot,table,{fiction:episode.fiction,language,cli:true});
-      cuts.push({chapter, title:section.title, shot:{...shot,...editorial}});
+      const approved = {...shot,id,...checkClaim(shot,table,{fiction:episode.fiction,language,cli:true})};
+      assertFactPolicy(approved,table,scene);
+      assertDuration(shot.seconds ?? 0,scene);
+      minimumSeconds += shot.seconds ?? 0;
+      cuts.push({chapter, title:section.title, shot:approved});
     }
   }
-  check(cuts.length <= 3000, 'too many shots');
-  if (episode.shortChapters) check(episode.shortChapters.every(i =>
+  minimumSeconds = Number(minimumSeconds.toFixed(6));
+  assertDuration(minimumSeconds,snapshot);
+  const { shorts = [], shortChapters = [] } = episode;
+  check(Array.isArray(shorts) && shorts.length <= 20, 'shorts');
+  check(Array.isArray(shortChapters) && shortChapters.every(i =>
     Number.isInteger(i) && i >= 0 && i < episode.chapters.length), 'shortChapters');
+  // Preserve explicit clip lists from older projects unless the operator
+  // set a limit. Deduplicate chapter numbers before counting clips.
+  const limit = snapshot.origins['growth.maxShorts'] === 'default' ? undefined : snapshot.groups.growth.maxShorts;
+  const clips = {shorts:shorts.slice(0,limit), shortChapters:[...new Set(shortChapters)].slice(0,limit)};
   const credits = new Set(episode.credits ?? []);
   for (const {shot} of cuts) {
     for (const url of shot.sources ?? []) credits.add(url);
@@ -69,13 +108,15 @@ export function planEpisode(episode, language = 'vi') {
       credits.add([a.title ?? a.id, a.author, a.license, a.source, a.changes].filter(Boolean).join(' · '));
     }
   }
-  return { cuts, catalog, credits: [...credits],
+  return { cuts, catalog, credits: [...credits], minimumSeconds, clips,
+    strategy:strategyReport(policy,[...ids],{trials}),
     direction: editorialDirection('explainer',false,cuts.some(({shot}) => shot.say || shot.voice)),
     layoutWarnings: layoutWarnings(cuts) };
 }
 
-async function renderCut(cut, ctx) {
-  const { root, cache, settings, channel, catalog, signal, renderer } = ctx;
+async function renderCut(cut, ctx, scene) {
+  const { root, cache, settings, catalog, signal, renderer } = ctx;
+  const channel = applyChannel(ctx.channel,scene);
   const { width, height, fps, device } = settings;
   const { shot, chapter, title } = cut;
   signal.throwIfAborted();
@@ -85,9 +126,11 @@ async function renderCut(cut, ctx) {
   const deps = await Promise.all([asset,geo,wav].map(p => p && digest(p,signal)));
   // With the same source and render settings, a completed worker cut is
   // usable on a CPU coordinator even if Cycles ran on a GPU.
-  const key = hash({ renderer, settings:{...settings,device:undefined}, shot, channel, deps });
-  const path = join(cache, key);
   const autoVoice = !wav && !!shot.say;
+  const key = hash({ renderer, settings:{...settings,device:undefined}, shot, deps,
+    accent:asset ? undefined : channel.colors.accent,
+    voice:autoVoice ? {preset:channel.voice,language:speechLanguage(channel.language)} : undefined });
+  const path = join(cache, key);
   const stored = async (hit) => {
     const meta = await loadJSON(join(path,'cut.json'));
     const file = join(path,'image.mp4');
@@ -99,7 +142,12 @@ async function renderCut(cut, ctx) {
       spoken = await readFile(join(path,'voice','00.spoken.txt'),'utf8');
       check(text(spoken) && hash(spoken) === meta.transcript, 'cached transcript');
     }
-    return { path:file, voice, title, chapter, id:shot.id, asset:shot.asset,
+    // A stricter budget also applies during --assemble. Probe cached video
+    // when a limit is active instead of relying on an old timing estimate.
+    const frames = hit && (ctx.limit || scene.groups.production.maxSeconds)
+      ? Math.round(await mediaDuration(file,signal) * fps) : meta.frames;
+    check(Number.isSafeInteger(frames) && frames > 0, 'cached frame count');
+    return { path:file, voice, title, chapter, id:shot.id, asset:shot.asset, frames,
       claim:shot.claim, sources:shot.sources, support:shot.support,
       point:{kind:shot.kind, title:shot.title, data:shot.data}, lines:shot.say, spoken, cues:shot.say ? [{start:0, end:meta.spoken, text:shot.say}] : undefined, hit, key };
   };
@@ -124,6 +172,7 @@ async function renderCut(cut, ctx) {
     const spoken = voice && await mediaDuration(voice,signal);
     const duration = Math.ceil(Math.max(shot.seconds ?? 0, spoken ?? 0) * fps) / fps;
     check(seconds(duration), 'voice duration');
+    assertDuration(duration,scene);
     const file = join(temp,'image.mp4');
     if (asset) {
       const offset = shot.offset ?? 0;
@@ -144,8 +193,9 @@ async function renderCut(cut, ctx) {
         '--fps',String(fps),'--title',shot.title ?? '','--data',join(temp,'data.json'),
         '--device',device, ...(settings.draft ? ['--samples','1'] : [])],opts);
     }
-    check(Math.abs(await mediaDuration(file,signal) - duration) <= 1/fps + .01, 'render duration');
-    await saveJSON(join(temp,'cut.json'),{video:await digest(file,signal), spoken,
+    const measured = await mediaDuration(file,signal);
+    check(Math.abs(measured - duration) <= 1/fps + .01, 'render duration');
+    await saveJSON(join(temp,'cut.json'),{video:await digest(file,signal), spoken, frames:Math.round(measured * fps),
       transcript:autoVoice ? hash(await readFile(join(temp,'voice','00.spoken.txt'),'utf8')) : undefined,
       voice:autoVoice ? await digest(voice,signal) : undefined});
     await rm(path,{recursive:true,force:true});
@@ -158,12 +208,12 @@ async function renderCut(cut, ctx) {
 
 // The CLI is for trusted local projects. A bot cannot submit filesystem paths,
 // command names, publication requests or render settings through this entry.
-export async function renderEpisode(file, { out, draft=false, workers=1, device='cpu', shard, assemble=false,
-  signal=new AbortController().signal, onStage=()=>{} } = {}) {
-  const root = dirname(resolve(file)), episode = await readEpisode(file);
-  const channel = await loadEpisodeChannel(root,episode);
-  const plan = planEpisode(episode,channel.language);
-  const {catalog,credits,direction,layoutWarnings} = plan;
+export async function renderEpisode(file, options = {}) {
+  const { out, draft=false, workers=1, device='cpu', shard, assemble=false,
+    signal=new AbortController().signal, onStage=()=>{} } = options;
+  signal.throwIfAborted();
+  const {root,episode,channel,plan,policy} = await loadPlan(file,options);
+  const {catalog,credits,direction,layoutWarnings,strategy,clips} = plan;
   let cuts = plan.cuts;
   if (shard !== undefined) {
     check(!assemble && /^[1-9]\d*\/[1-9]\d*$/.test(shard),'shard');
@@ -172,6 +222,9 @@ export async function renderEpisode(file, { out, draft=false, workers=1, device=
     cuts = cuts.filter((_,i) => i % count === number-1);
   }
   check(Number.isInteger(workers) && workers >= 1 && workers <= 8 && ['cpu','gpu'].includes(device), 'workers/device');
+  const scenes = cuts.map(({shot}) => policy.forScene(shot.id));
+  const { maxWorkers, maxSeconds } = policy.snapshot.groups.production;
+  const concurrency = Math.min(workers, cuts.length, maxWorkers, ...scenes.map(s => s.groups.production.maxWorkers));
   const width = draft ? 640 : episode.width ?? 1920;
   const height = draft ? 360 : episode.height ?? 1080;
   const fps = draft ? 15 : episode.fps ?? 30;
@@ -187,14 +240,16 @@ export async function renderEpisode(file, { out, draft=false, workers=1, device=
   const renderer = await Promise.all([fileURLToPath(import.meta.url),visual,join(scripts,'documentary_blender.py'),join(scripts,'blender_scene.py'),
     voicePaths().script].map(p => digest(p,signal)));
   const controller = new AbortController();
-  const ctx = {root,cache,channel,settings,catalog,renderer,assemble,signal:AbortSignal.any([signal,controller.signal])};
+  const ctx = {root,cache,channel,settings,catalog,renderer,assemble,limit:maxSeconds,
+    signal:AbortSignal.any([signal,controller.signal])};
   const inputs = Array(cuts.length);
   let cursor = 0;
   async function worker() {
     while (cursor < inputs.length) {
       const i = cursor++;
       try {
-        inputs[i] = await renderCut(cuts[i],ctx);
+        inputs[i] = await renderCut(cuts[i],ctx,scenes[i]);
+        assertDuration(inputs[i].frames / fps,scenes[i]);
         onStage(inputs[i].id, inputs[i].hit ? 'cached' : 'rendered');
       } catch (err) {
         if (!controller.signal.aborted) controller.abort(err);
@@ -202,12 +257,15 @@ export async function renderEpisode(file, { out, draft=false, workers=1, device=
       }
     }
   }
-  await Promise.allSettled(Array.from({length:Math.min(workers,inputs.length)},worker));
+  await Promise.allSettled(Array.from({length:concurrency},worker));
   ctx.signal.throwIfAborted();
+  assertDuration(inputs.reduce((total, input) => total + input.frames, 0) / fps,policy.snapshot);
   if (shard) return {shard,shots:inputs.map(({id,hit})=>({id,hit}))};
-  const result = await finishEpisode({dir,inputs,episode:{...episode,credits},channel,signal,music,effects,width,height,fps});
+  const result = await finishEpisode({dir,inputs,episode:{...episode,...clips,credits},channel,strategy,
+    signal,music,effects,width,height,fps});
   const cached = inputs.filter(i => i.hit).length;
-  await saveJSON(join(dir,'production.json'),{ settings, channel, episode:episode.id, direction, layoutWarnings,
+  await saveJSON(join(dir,'production.json'),{ settings:{...settings,workers:concurrency}, channel, strategy,
+    episode:episode.id, direction, layoutWarnings,
     shots:inputs.map(({id,key,hit})=>({id,key,hit})), credits, cached });
   return { ...result,cached,layoutWarnings };
 }
@@ -215,7 +273,9 @@ export async function renderEpisode(file, { out, draft=false, workers=1, device=
 if (import.meta.main) {
   try {
     const {values,positionals:[action,file,...rest]} = parseArgs({ allowPositionals:true,
-      options:{out:{type:'string'}, captions:{type:'string'}, workers:{type:'string'}, device:{type:'string'}, shard:{type:'string'}, assemble:{type:'boolean'}, draft:{type:'boolean'}} });
+      options:{out:{type:'string'}, captions:{type:'string'}, workers:{type:'string'}, device:{type:'string'},
+        strategy:{type:'string'}, history:{type:'string'}, series:{type:'string'}, trial:{type:'string',multiple:true},
+        shard:{type:'string'}, assemble:{type:'boolean'}, draft:{type:'boolean'}} });
     const controller = new AbortController();
     for (const s of ['SIGINT','SIGTERM']) process.once(s,()=>controller.abort());
     const { signal } = controller;
@@ -228,12 +288,12 @@ if (import.meta.main) {
       if (values.out) await saveJSON(resolve(values.out),result);
     } else if (action === 'search' && file) result = searchCatalog((await readEpisode(file)).assets,rest.join(' '));
     else if (action === 'plan' && file) {
-      const episode = await readEpisode(file);
-      const channel = await loadEpisodeChannel(dirname(resolve(file)),episode);
-      const { cuts,credits,direction,layoutWarnings } = planEpisode(episode,channel.language);
+      const {plan} = await loadPlan(file,values);
+      const {cuts,credits,direction,layoutWarnings,strategy,minimumSeconds,clips} = plan;
       const claims = Object.fromEntries(['fact','hypothesis','fiction'].map(c =>
         [c,cuts.filter(({shot}) => shot.claim===c).length]));
-      result = { shots:cuts.length, credits, chapters:cuts.at(-1).chapter+1, claims, direction, layoutWarnings };
+      result = { shots:cuts.length, credits, chapters:cuts.at(-1).chapter+1, claims, direction, layoutWarnings,
+        minimumSeconds, shorts:clips.shorts.length || clips.shortChapters.length, strategy };
     } else throw Error('studio render|plan|search <episode.json> or studio inspect <local.mp4>');
     console.log(JSON.stringify(result,null,2));
   } catch (error) {

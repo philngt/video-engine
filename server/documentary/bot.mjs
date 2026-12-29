@@ -3,8 +3,10 @@ import { join } from 'node:path';
 import { produceVideo, prepareRenderers, ReplanRequired } from '../production.mjs';
 import { editorialDirection } from '../editorial.mjs';
 import { voicePaths } from '../voice.mjs';
-import { videoProfile } from '../profile.mjs';
-import { loadChannel } from './channel.mjs';
+import { fallbackDirection, videoProfile } from '../profile.mjs';
+import { bindStrategy } from '../strategy/job.mjs';
+import { applyChannel, assertDuration, assertFactPolicy, brief, sceneBriefs, strategyReport } from '../strategy/index.mjs';
+import { sourceTable } from './claims.mjs';
 import { digest, editorialContext, hash, loadJSON, saveJSON } from './media.mjs';
 import { finishEpisode } from './episode.mjs';
 import { reviewClaims, splitParts } from './claim-review.mjs';
@@ -13,7 +15,7 @@ import { parseOutline } from './outline.mjs';
 // Only the host can write the plan and the reviewed cut cache. The artist
 // sees a different writable child workspace for each part, never a sibling.
 export async function planDocumentary(job, options, channel, narrated) {
-  const { previous, resume, agent } = options;
+  const { previous, resume, agent, strategy } = options;
   const prior = previous && await loadJSON(join(previous,'outline.json')).catch(error => {
     if (error.code !== 'ENOENT') throw error;
   });
@@ -21,7 +23,9 @@ export async function planDocumentary(job, options, channel, narrated) {
   const validation = {narrated,evidence,language:channel.language};
   const request = { treatment:editorialDirection(direction.format ?? 'explainer',direction.motion === 'still',narrated),
     request:text, storyText, history, sources, sourceRecords:evidence, advice, referenceSummary,
-    channel, direction, narrated, editorial:options.owner ? await editorialContext(channel.name) : {},
+    channel, direction, narrated, editorial:options.owner ?
+      await editorialContext(channel.name,{VIDEO_REFERENCE_REPORT:process.env.VIDEO_REFERENCE_REPORT}) : {},
+    ...(strategy && {strategy:brief(strategy.snapshot),sceneStrategies:sceneBriefs(strategy)}),
     previous:prior, feedback:job.recovery?.failures?.at(-1)?.issues };
   // Recheck even a saved outline against the current server-side record set.
   // Failed reviews get a bounded rewrite, never an automatic change of label.
@@ -30,15 +34,29 @@ export async function planDocumentary(job, options, channel, narrated) {
       effort:direction.effort, text:JSON.stringify(request)});
     signal.throwIfAborted();
     let episode;
-    try { episode = parseOutline(raw,validation); }
+    try {
+      episode = parseOutline(raw,validation);
+      if (strategy) {
+        const table = sourceTable(evidence);
+        let total = 0;
+        for (const {id,part} of splitParts(episode)) {
+          const scene = strategy.forScene(id);
+          assertFactPolicy(part,table,scene);
+          assertDuration(part.seconds,scene);
+          total += part.seconds;
+        }
+        assertDuration(total,strategy.snapshot);
+        episode.shortChapters = [...new Set(episode.shortChapters)].slice(0,strategy.snapshot.groups.growth.maxShorts);
+      }
+    }
     catch (err) {
       const issue = err.code === 'VIDEO_PLAN' ? err.message : 'Invalid schema';
       request.retryHint = issue + '. Kiểm tra từng đoạn. Chỉ dùng sourceRecords và support nguyên văn từ summary. ' +
         'Khi thiếu chứng cứ, bỏ chi tiết sai hoặc viết lại thành giả thuyết có điều kiện ngay từ đầu lời kể.';
       continue;
     }
-    const {revised,findings} = await reviewClaims(episode,job,options);
-    if (!revised.length) return {episode,findings};
+    const {revised,findings,observedTrials:verifiedTrials} = await reviewClaims(episode,job,options);
+    if (!revised.length) return {episode,findings,observedTrials:verifiedTrials};
     request.previous = episode;
     request.retryHint = 'Sửa căn cứ hoặc cách dựng theo editorNotes. Giữ nguyên những đoạn đã đạt.';
     request.editorNotes = revised.slice(0,8);
@@ -88,10 +106,13 @@ export function sameScript(actual, approved) {
 export async function produceDocumentary(job, options) {
   const {jobDir,signal,direction,profile,text} = job;
   const {onStage,quality,previous} = options;
-  const channel = await loadChannel(process.env.VIDEO_CHANNEL_PROFILE || undefined);
+  if (!options.strategy || !options.channel) {
+    options = {...options,...await bindStrategy({profile,id:job.id ?? 'episode',documentary:true},options)};
+  }
+  const {channel,strategy} = options;
   const narrated = videoProfile(text,profile,direction).requireNarration;
   onStage('chia chương và kiểm tra nguồn');
-  const {episode,findings} = await planDocumentary(job,options,channel,narrated);
+  const {episode,findings,observedTrials} = await planDocumentary(job,options,channel,narrated);
   await saveJSON(join(jobDir,'outline.json'),episode);
   const cache = join(jobDir,'.cuts');
   await mkdir(cache);
@@ -120,12 +141,17 @@ export async function produceDocumentary(job, options) {
   for (const [index,{chapter,title,part,id}] of parts.entries()) {
     signal.throwIfAborted();
     const stage = label => onStage('đoạn '+(index+1)+'/'+parts.length+' · '+label);
+    const scene = strategy.forScene(id);
+    const sceneProfile = scene.groups.visual.profile === 'auto' ? profile : scene.groups.visual.profile;
+    const sceneChannel = applyChannel(channel,scene);
+    const visual = sceneProfile === profile ? direction : fallbackDirection({profile:sceneProfile});
+    const scoped = brief(scene);
     const cast = part.actors ? direction.cast : [];
     const references = (job.evidence ?? []).filter(r => part.sources.includes(r.url));
     const snippet = JSON.stringify({ treatment, title, claim:part.claim, support:part.support, visual:part.visual, seconds:part.seconds, continuity, fiction,
-      previous:parts[index-1]?.part.visual, next:parts[index+1]?.part.visual, channel,
+      previous:parts[index-1]?.part.visual, next:parts[index+1]?.part.visual, channel:sceneChannel,
       opening:index===0, ending:index===parts.length-1 });
-    const key = hash({id,part,snippet,narrated,voiceScript,reference,identity,quality,cast,sourceNotes:references,
+    const key = hash({id,part,snippet,scoped,sceneProfile,narrated,voiceScript,reference,identity,quality,cast,sourceNotes:references,
       castHash:part.actors ? castHash : undefined});
     const path = join(cache,key+'.mp4');
     let record = await reuse(previous,cache,key,signal);
@@ -150,8 +176,10 @@ export async function produceDocumentary(job, options) {
         for (const name of images) await cp(join(jobDir,name),join(child,name),{recursive:true});
         const unit = { ...job, jobDir:child, renderers:await prepareRenderers(child),
           text:brief, history:[], sources:JSON.stringify(references), advice:[], previousBrief:undefined, editId:undefined, storyText:part.narration,
-          direction:{...direction,brief:part.visual,cast,scenes:[],narration:narrated?'required':'silent'},
-          section:true, narrator:channel.voice, narrationLanguage:channel.language, continuitySheet:part.actors ? castSheet : undefined };
+          strategy:scoped, sceneStrategies:{}, profile:sceneProfile,
+          direction:{...direction,profile:sceneProfile,artDirection:visual.artDirection,style:visual.style,
+            characterDesign:visual.characterDesign,camera:visual.camera,acting:visual.acting,brief:part.visual,cast,scenes:[],narration:narrated?'required':'silent'},
+          section:true, narrator:sceneChannel.voice, narrationLanguage:channel.language, continuitySheet:part.actors ? castSheet : undefined };
         const result = await produceVideo(unit,{...options,onStage:stage});
         if (!result.clip) return result;
         if (narrated && !sameScript(result.lines,part.narration)) {
@@ -173,6 +201,7 @@ export async function produceDocumentary(job, options) {
         if (reference) await rm(join(child,'reference.png'),{force:true}).catch(()=>{});
       }
     }
+    assertDuration(record.duration,scene);
     if (record.cast && !castSheet) {
       castSheet = await readFile(join(cache,key+'.jpg'),{signal});
       castHash = record.cast;
@@ -183,7 +212,9 @@ export async function produceDocumentary(job, options) {
   const dir = join(jobDir,'release');
   onStage('ghép bản gốc và kiểm tra âm thanh');
   const height = quality.targetShortSide;
-  const result = await finishEpisode({dir,inputs,episode:{...episode,sourceRecords:job.evidence,id:hash(episode).slice(0,16)},channel,signal,
+  const result = await finishEpisode({dir,inputs,strategy:strategyReport(strategy,parts.map(p=>p.id),
+    {trials:observedTrials,trialMode:'outline-reviewed'}),
+    episode:{...episode,sourceRecords:job.evidence,id:hash(episode).slice(0,16)},channel,signal,
     width:Math.round(height*8/9)*2,height,fps:quality.targetFps});
   const summary = episode.title+' · '+episode.chapters.length+' chương · '+parts.length+' đoạn · '+result.duration+' s';
   await writeFile(join(jobDir,'film.md'),['# '+summary,'','Bản đầy đủ tại release/master.mp4.',

@@ -124,4 +124,55 @@ Chọn một lệnh cho mỗi lần phân tích. Lệnh thứ hai chỉ dùng t�
 node documentary/channel.mjs index --root build --channel "Phòng thí nghiệm nhỏ"
 ```
 
-Lệnh quét thư mục dự án đã chỉ định và ghi lại `build/channel-history.json`. Mỗi lần chạy sẽ thay danh sách trước trong cùng thư mục. Chỉ các tệp `youtube.json` đúng tên kênh được lấy, bỏ qua thư mục ẩn, `draft`, `node_modules` và liên kết tượng trưng. Danh sách xếp theo lần ghi tệp mô tả gần nhất. Mỗi mục cho biết đường dẫn gói, thời lượng và số chương. Khi bản phân tích mang cùng dấu kiểm tra dữ liệu mô tả, mục này kèm chỉ số và gợi ý đã lưu. Nếu chỉ thay hình hoặc tiếng mà dữ liệu mô tả giữ nguyên, nên chạy lại phân tích. Lịch sử phản ánh gói hiện còn trên máy. Kiểm tra trạng thái phát hành trong Studio.
+Lệnh quét thư mục dự án đã chỉ định và ghi lại `build/channel-history.json`. Mỗi lần chạy sẽ thay danh sách trước trong cùng thư mục. Chỉ các tệp `youtube.json` đúng tên kênh được lấy, bỏ qua thư mục ẩn, `draft`, `node_modules` và liên kết tượng trưng. Danh sách xếp theo lần ghi tệp mô tả gần nhất. Mỗi mục cho biết đường dẫn gói, thời lượng và số chương. Chỉ dùng phân tích khi `feedback.episode` khớp mã tập và `feedback.metadataHash` khớp `releaseHash` của gói. Gói mới có `mediaHash` trong `youtube.json` để nhận ra cả thay đổi hình, tiếng, ảnh bìa hay Shorts khi đóng gói lại. Với gói cũ thiếu trường này, kiểm tra bản phát hành bằng tay trước khi nhập số liệu. Lịch sử phản ánh gói hiện còn trên máy. Kiểm tra trạng thái phát hành trong Studio.
+
+## Dùng số liệu để thiết kế thử nghiệm cho tập sau
+
+**1. Nhập đúng dữ liệu của bản đã đăng.** Chạy một trong hai lệnh có `--save` ở trên. Ghi lại cùng khoảng ngày cho dữ liệu giữ chân, lượt xem và tỷ lệ nhấp. Nên so sánh các tập có cùng số ngày kể từ lúc đăng. Với tệp ngoại tuyến, CSV có thể bổ sung `Views` và `Average percentage viewed (%)`. Lượt xem phải là số nguyên viết liền. Nếu CSV thiếu lượt xem, có thể nhập riêng báo cáo tổng hợp qua `--overview-json`. Ví dụ dưới đây minh họa định dạng với số liệu giả lập trong `overview.json`.
+
+```json
+{
+  "video": "VIDEO_ID_11",
+  "views": 253,
+  "averageViewPercentage": 43.2,
+  "from": "2026-12-01",
+  "to": "2026-12-28"
+}
+```
+
+```sh
+node documentary/channel.mjs retention --metadata build/ep01/release/youtube.json --input rows.json --video VIDEO_ID_11 --studio table.csv --overview-json overview.json --from 2026-12-01 --to 2026-12-28 --save
+node documentary/channel.mjs index --root build --channel "Phòng thí nghiệm nhỏ"
+```
+
+Mã `video` phải khớp với `--video`. Nếu ghi ngày, dùng cả `from` và `to` khớp hai cờ tương ứng. Khi cung cấp cả hai tệp, lấy `ctrPercent` từ CSV và `overview.views`, `overview.averageViewPercentage` từ JSON. Lệnh trực tuyến `analytics --overview` lấy các chỉ số tổng hợp từ API. Tệp CSV do người vận hành chọn, cần tự đối chiếu khoảng ngày.
+
+**2. Xem trước đề xuất.** Chạy lại `index` sau mỗi lần nhập hoặc đóng gói lại. Truyền tệp lịch sử vừa tạo khi lập kế hoạch. Ví dụ dưới đây dành cho tập tiếp theo của một loạt phim. Bỏ `--series` khi chỉ muốn xét các tập độc lập.
+
+```sh
+npm run --silent strategy -- --channel "Phòng thí nghiệm nhỏ" --series dien --video ep03 --history build/channel-history.json
+node documentary/studio.mjs plan ep03/episode.json --series dien --history build/channel-history.json
+```
+
+- Không cung cấp lịch sử thì `feedback.status` là `disabled`. Sai kênh sẽ báo lỗi. Đọc đúng `series` từ `strategy.json` của gói, kể cả khi chưa có số liệu. Chỉ gắn dữ liệu cho gói có chiến lược nếu `releaseHash` và `context.channel` khớp. Gói mới dùng thêm `strategyHash` trong `youtube.json` để kiểm tra toàn bộ `strategy.json` trừ `releaseHash`. Thiếu tệp hoặc thay khai báo thử nghiệm sau khi đóng gói sẽ làm sai dấu kiểm tra, dù bản phim giữ nguyên. Gói cũ thiếu chiến lược chỉ thuộc nhóm tập độc lập.
+- Mặc định xét tối đa `growth.window = 8` tập đủ điều kiện mới nhất, mỗi mã video YouTube chỉ tính một lần. Bỏ qua tập đang sửa, các báo cáo cũ lệch bản phát hành, mã không hợp lệ, dữ liệu thiếu số lượt xem và tập dưới `growth.minViews = 100`. Đó là ngưỡng lượt xem chung của tập. Mẫu số của CTR là lượt hiển thị.
+- `sampleSize` đếm tập, `counts` đếm riêng số quan sát của mỗi chỉ số. `metrics` dùng trung vị, mỗi tập có trọng số bằng nhau. Giá trị thiếu là `null`. `references` lưu mã rút gọn, lượt xem, giá trị từng chỉ số và khoảng ngày nếu có. Cần ít nhất `growth.minEpisodes = 2` tập có chung một chỉ số để chuyển từ `insufficient` sang `ready`.
+- Các ngưỡng trong nhóm `growth` có thể điều chỉnh. Chỉ đề xuất khi trung vị chưa đạt và ít nhất `minEpisodes` tập trong nhóm so sánh chưa đạt. Mức giảm là mức giảm lớn nhất giữa hai mẫu liền kề trong từng đoạn, tính bằng điểm phần trăm. Đoạn thiếu cặp mẫu liền kề để trống. `--threshold` chỉ lọc các mốc cần xem lại trong báo cáo.
+
+| Chỉ số trong `metrics` | Mục tiêu mặc định | Trường có thể thử |
+| --- | --- | --- |
+| `ctrPercent` | Từ `targetCtrPercent = 5`% | `growth.packaging` |
+| `averageViewPercentage` | Từ `targetViewPercent = 50`% | `narrative.pacing` |
+| `averageViewPercentage` của các tập có CTR đạt mục tiêu | Từ `targetViewPercent = 50`% | `content.angle` |
+| `openingDropPoints` khi mẫu bắt đầu trước giây 30 | Dưới `dropPoints = 5` điểm | `narrative.hook` |
+| `bodyDropPoints` từ giây 30 | Dưới `dropPoints = 5` điểm | `visual.graphics` |
+
+**3. Chọn thử nghiệm và đo lại.** `feedback.experiments` xếp ưu tiên theo độ lệch tương đối nhân số quan sát, tối đa một đề xuất mỗi nhóm. Chỉ các trường còn mặc định mới nhận gợi ý. Xem `strategy.recommended` của lệnh `plan`, tự chỉnh nội dung tập và ghi nhận lựa chọn khi dựng. Ví dụ nếu đã áp dụng thử nghiệm `packaging-specific` trong danh sách đề xuất, dùng lệnh sau.
+
+```sh
+node documentary/studio.mjs render ep03/episode.json --series dien --history build/channel-history.json --trial packaging-specific --out build/ep03
+```
+
+Bản dựng lưu `strategy.json` riêng, gồm `applied` và mốc so sánh trước khi dựng. Studio chỉ ghi nhận mã được xác nhận bằng `--trial`. Giữ tệp này cùng `youtube.json`. Sau khi có số liệu của tập mới, lặp lại hai bước đầu cho tập tiếp theo. `feedback.comparisons` đối chiếu từng thử nghiệm đã ghi nhận qua `baseline`, số tập nền `count`, giá trị mới `observed`, mục tiêu cũ `target`, chênh lệch `deltaPoints` và `metTarget`. Chênh lệch âm có lợi với mức giảm. Khi thử `content.angle`, chỉ so sánh nếu CTR của tập mới vẫn đạt `minCtrPercent` đã ghi lúc đề xuất. Khi nhiều thay đổi cùng lúc, `multipleChanges` là `true` và kết quả chỉ để tham khảo. Nếu `minEpisodes` lần thử riêng lẻ gần đây nhất đều chưa đạt và chưa cải thiện, mã đó vào `feedback.paused` trong cửa sổ đang xét.
+
+Số liệu này giúp đặt giả thuyết cho lần dựng sau. Chủ đề, lịch đăng và nguồn người xem đều có thể ảnh hưởng đến kết quả. Không suy ra quan hệ nhân quả hoặc dùng hiệu suất kênh làm nguồn kiểm chứng nội dung phim. Giữ lịch sử kênh và các báo cáo phân tích ở nơi riêng tư.

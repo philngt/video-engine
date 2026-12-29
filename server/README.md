@@ -4,6 +4,15 @@ Bot có **một chủ tài khoản** và các thành viên do chủ bot cấp qu
 
 Server dùng [phiên đăng nhập Codex](https://developers.openai.com/codex/auth/) của tài khoản hệ điều hành đang chạy bot. Chọn **Sign in with ChatGPT** để sử dụng quyền Codex của tài khoản. Lịch sử Telegram được quản lý riêng trên máy này. Bot không mở hoặc đồng bộ các cuộc trò chuyện trên chatgpt.com. Không dán cookie, mật khẩu hoặc token ChatGPT vào Telegram.
 
+## Chiến lược kênh
+
+Chủ bot có thể cấu hình `VIDEO_STRATEGY_FILE`, `VIDEO_CHANNEL_PROFILE`, `VIDEO_STRATEGY_SERIES` và `VIDEO_CHANNEL_HISTORY`. Xem [cách đặt 7 nhóm chiến lược, thử nghiệm và đo lại](strategy/README.md). Đặt `--series` và `--video-id` trước các cờ khác, ngay sau `--documentary` nếu dùng. Các mã chỉ chọn mục đã cấu hình.
+
+```text
+/story --series gioi-han-ai --video-id ai-cho-dien Điều gì giữ chân một trung tâm dữ liệu?
+/video --documentary --series gioi-han-ai --video-id ai-cho-dien --story 1
+```
+
 ## Phim nhiều chương
 
 Mỗi đoạn có nhãn dữ kiện kèm mã nguồn, giả thuyết hoặc hư cấu. Bot đối chiếu lời và nội dung hình dự kiến với bản ghi nguồn trước khi dựng. Xem [cách kiểm tra từng nhận định](documentary/README.md#dữ-kiện-giả-thuyết-và-hư-cấu) và hồ sơ `release/evidence.json` trước khi phát hành.

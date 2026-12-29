@@ -50,9 +50,10 @@ export const selectionSchema = {
 };
 
 export function selectionInput({ targetMode, text = '', profile, history, hasImage, storyProfile,
-  storyText, previousBrief, previousDirection, capabilities, recovery, sources, quality }) {
+  storyText, previousBrief, previousDirection, capabilities, recovery, sources, quality, strategy, sceneStrategies }) {
   return { targetMode, request: text, profile: profileMode(profile), history, hasImage,
     storyProfile, storyText, previousBrief, previousDirection, capabilities, switches: switches(text),
+    ...(strategy && { strategy, sceneStrategies }),
     ...(targetMode === 'video' && quality ? { quality } : {}),
     ...(targetMode === 'video' && recovery ? { recovery, sources } : {}),
     editorial: editorialDirection(previousDirection?.format, allowStill(text, previousDirection),

@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "global": {
+    "production": { "voice": "Adam", "maxWorkers": 2 },
+    "evidence": { "minSources": 1 },
+    "growth": { "minViews": 100, "minEpisodes": 2, "window": 8 }
+  },
+  "channels": {
+    "Tương lai gần": {
+      "strategy": {
+        "audience": {
+          "viewer": "Người xem Việt Nam quan tâm tới tác động đời thường của công nghệ.",
+          "goal": "Phân biệt việc đang xảy ra với dự báo có điều kiện.",
+          "knowledge": "Giải thích đơn vị bằng một ví dụ quen thuộc."
+        },
+        "visual": { "profile": "cinematic" },
+        "growth": { "targetCtrPercent": 5, "targetViewPercent": 50, "dropPoints": 5, "maxShorts": 2 }
+      },
+      "series": {
+        "gioi-han-ai": {
+          "strategy": {
+            "content": {
+              "topic": "Những giới hạn vật lý của trí tuệ nhân tạo.",
+              "promise": "Mỗi tập theo một giới hạn từ nguyên nhân tới tác động có thể quan sát."
+            },
+            "evidence": { "requirePrimary": true },
+            "visual": { "continuity": "Nối cảnh bằng chuyển động của một vật hoặc một tín hiệu." }
+          },
+          "videos": {
+            "ai-cho-dien": {
+              "strategy": {
+                "content": { "topic": "Vì sao một trung tâm dữ liệu có thể phải chờ đấu nối điện?" },
+                "narrative": { "ending": "Trở lại căn phòng máy và nêu điều kiện để có thể bật nguồn." },
+                "production": { "maxSeconds": 120 }
+              },
+              "scenes": {
+                "c1-p1": {
+                  "narrative": { "hook": "Một kỹ sư đưa tay tới công tắc rồi dừng lại." },
+                  "visual": { "graphics": "Giữ cảnh mở đầu trọn khung, chỉ hiện tên nguồn khi dẫn dữ kiện." }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

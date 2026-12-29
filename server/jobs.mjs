@@ -151,6 +151,7 @@ export function jobQueues({ state, config, signal, perform, activity, fatal, per
     const queue = data.queues[lane];
     const task = { id: data.nextId, mode: input.mode, text: input.text, model: input.model,
       profile: profileMode(input.profile) };
+    for (const key of ['series','strategyVideo']) if (input[key]) task[key] = input[key];
     if (input.fileId) task.fileId = input.fileId;
     if (input.mode === 'video' && input.documentary) {
       task.documentary = true;
@@ -161,7 +162,7 @@ export function jobQueues({ state, config, signal, perform, activity, fatal, per
       task.context = original.context;
       if (original.profileFallback) task.profileFallback = true;
       for (const key of ['storyProfile', 'storyId', 'storyText', 'editId', 'previousBrief', 'previousDirection',
-        'direction', 'previousSources', 'sources', 'evidence', 'requestedProfile', 'recovery', 'investigation']) {
+        'direction', 'previousSources', 'sources', 'evidence', 'requestedProfile', 'recovery', 'investigation', 'strategyPin']) {
         if (Object.hasOwn(original, key)) task[key] = original[key];
       }
     }
@@ -179,6 +180,7 @@ export function jobQueues({ state, config, signal, perform, activity, fatal, per
       (queue.length ? 'Xem /queue để chọn việc cần hủy.' : 'Hãy thử lại sau.');
     if (original) {
       original.retriedAs = task.id;
+      delete original.strategyPin;
       delete original.investigation;
       delete original.evidence;
       delete original.context;
@@ -221,7 +223,7 @@ export function jobQueues({ state, config, signal, perform, activity, fatal, per
       delete task.fileId;
       delete task.text;
       for (const key of ['storyText', 'previousBrief', 'previousDirection', 'direction',
-        'previousSources', 'sources', 'evidence', 'messageIds', 'recovery', 'requestedProfile', 'uploadStarted', 'investigation']) delete task[key];
+        'previousSources', 'sources', 'evidence', 'messageIds', 'recovery', 'requestedProfile', 'uploadStarted', 'investigation', 'strategyPin']) delete task[key];
     }
     if (task.missingStory || task.waitFor) delete task.context;
     data.recent = [task, ...data.recent].slice(0, 20);

@@ -37,6 +37,7 @@ export function projectRecord(data, id) {
 export function rememberProject(data, task, answer) {
   const { mode, id, text, profile, direction, messageIds, folder, storyId, editId } = task;
   const entry = { mode, request: text, profile };
+  for (const key of ['series','strategyVideo']) if (task[key]) entry[key] = task[key];
   if (mode === 'story' && typeof answer === 'string') entry.answer = answer;
   else if (mode === 'video' && task.delivered && filmFolder.test(folder)) {
     entry.folder = folder;
@@ -99,6 +100,7 @@ export function projectBrief(text, data, reply) {
 }
 
 export function attachStory(task, id, story) {
+  inheritScope(task,story);
   task.storyId = id;
   task.storyText = story.answer;
   if (story.direction) task.previousDirection = story.direction;
@@ -124,6 +126,7 @@ export function pinProject(data, task, { project, profileOverride }) {
     attachStory(task, id, entry);
   } else {
     task.context = [];
+    inheritScope(task,entry);
     task.editId = id;
     task.previousBrief = entry.request;
     if (entry.direction) task.previousDirection = entry.direction;
@@ -138,7 +141,12 @@ export function pinProject(data, task, { project, profileOverride }) {
   }
 }
 
-const omit = /^(?:make-video|three|model-tools|node_modules|__pycache__|venv|(?:draft-|final-)?frames(?:[-_](?:draft|final))?|qa-.*|(?:previous-)?(?:cast|draft|final)\.mp4|reference\.png|(?:cast|review)-times\.json)$/iu;
+function inheritScope(task,entry) {
+  if (task.series && task.series !== entry.series) return;
+  for (const key of ['series','strategyVideo']) if (entry[key]) task[key] ??= entry[key];
+}
+
+const omit = /^(?:strategy\.json|make-video|three|model-tools|node_modules|__pycache__|venv|(?:draft-|final-)?frames(?:[-_](?:draft|final))?|qa-.*|(?:previous-)?(?:cast|draft|final)\.mp4|reference\.png|(?:cast|review)-times\.json)$/iu;
 const readFlags = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK;
 
 function check(ok) {

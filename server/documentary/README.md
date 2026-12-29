@@ -24,6 +24,10 @@ Một phiên đọc độc lập đối chiếu từng nhóm tối đa 12 đoạ
 
 Bản xuất có `evidence.json` dành riêng cho biên tập viên, chứa nội dung cần kiểm tra, mốc thời gian, căn cứ và lý do đánh giá nếu có. `timeline.json` có bảng tham chiếu rút gọn. Mô tả công khai dùng tên loại, thời gian, mã và URL. Trước khi phát hành, đọc lại nguồn gốc, kiểm tra đơn vị và mốc thời gian, nhất là với câu dẫn, nội dung gây tranh cãi hoặc thông tin có thể thay đổi. Bước rà tự động dùng bản tóm tắt hoặc đoạn trích và vẫn có thể hiểu sai.
 
+## Kế thừa định hướng và kiểm tra trước khi dựng
+
+Dùng [chiến lược kênh](../strategy/README.md) cho `plan` và `render` với các cờ `--strategy`, `--series` và `--history`. Có thể đặt `strategy`, `series` và `history` trong JSON của tập. Đường dẫn trong JSON phải nằm trong thư mục dự án. Chỉ thêm `--trial <mã>` khi thực sự áp dụng gợi ý. Lưu `strategy.json` riêng cùng bản dựng để đo lại sau khi phát hành.
+
 ## Dựng bằng Telegram
 
 Cài theo [hướng dẫn bot](../README.md) và bật chế độ dựng video như với phim ngắn. Đặt `--documentary` ngay sau `/video`. Các ví dụ là những lệnh riêng biệt. Thay mã kịch bản hoặc phim bằng mã trong `/queue` của chính bạn.
@@ -99,7 +103,7 @@ npm run channel -- index --root ./documentary/examples/build --channel "Ngày ma
 
 Lệnh `inspect` nhận MP4 cục bộ tối đa ba giờ. Có thể bỏ `--captions` nếu không có SRT. Lấy mẫu hai khung mỗi giây để ước lượng điểm cắt, màu, độ sáng và chuyển động. Đo khoảng lặng khi có âm thanh. Một liên kết YouTube chỉ hỗ trợ tra cứu theo cấu hình của bot. Cần bản video cục bộ để đo hình và tiếng.
 
-Đặt `VIDEO_REFERENCE_REPORT` tới báo cáo trên và `VIDEO_CHANNEL_HISTORY` tới `channel-history.json` do lệnh `index` tạo. Chỉ đề cương của chủ bot dùng hai tệp này. Tên kênh trong lịch sử phải khớp hồ sơ. Chạy lại `index` sau khi thêm tập hoặc lưu kết quả phân tích.
+Đặt `VIDEO_REFERENCE_REPORT` tới báo cáo trên và `VIDEO_CHANNEL_HISTORY` tới `channel-history.json` do lệnh `index` tạo. Báo cáo tham chiếu dành cho đề cương của chủ bot. [Strategy Layer](../strategy/README.md) đọc lịch sử để đề xuất thử nghiệm cho chủ bot hoặc người dựng qua CLI. Tên kênh trong lịch sử phải khớp hồ sơ. Chạy lại `index` sau khi thêm tập hoặc lưu kết quả phân tích.
 
 1. Xem `master.mp4`, `timeline.json`, `mix-qa.json` và phụ đề khi có lời. Có thể đặt `VIDEO_ASR_MODEL_DIR` để đối chiếu lời với mô hình ngoại tuyến. Xem [ghép phim và kiểm tra âm thanh](MIX.md).
 2. Kiểm tra nguồn, nhãn giả tưởng, `description.txt`, `youtube.json`, ảnh bìa và Shorts. Chọn đoạn cắt phù hợp sau khi xem lại trên màn hình dọc.

@@ -1,3 +1,4 @@
+import { bindStrategy, jobBrief } from './strategy/job.mjs';
 import { resolveScenes } from './scene-plan.mjs';
 import { prepareAssets } from './assets.mjs';
 import { gatherEvidence, requiresFactCheck } from './evidence.mjs';
@@ -69,7 +70,11 @@ function alternative(options) {
 
 // Pin one direction for all repairs of a draft and final. A failed approach
 // starts a fresh plan with the original brief and evidence still in force.
-export async function direct(job, task, agent, stage, log) {
+export async function direct(job, task, agent, stage, log, settings) {
+  const binding = await bindStrategy(task,settings);
+  const {strategy,profile} = binding;
+  Object.assign(job,jobBrief(strategy));
+  if (strategy.snapshot.origins['production.voice'] !== 'default') job.narrator = binding.channel.voice;
   const { bin, model, runtime, signal, hasImage, text, mode, jobDir, history } = job;
   const video = mode === 'video';
   const recovery = video ? task.recovery : undefined;
@@ -78,7 +83,7 @@ export async function direct(job, task, agent, stage, log) {
     stage(recovery ? 'đổi phương án dựng' : 'lập phương án');
     const { research, imageGeneration, specialists, multiAgent, effort } = runtime;
     const options = { mode: 'profile', targetMode: mode, model, bin, jobDir, text, history, hasImage,
-      profile: task.profile, storyProfile: task.storyProfile, storyText: task.storyText,
+      profile, strategy:job.strategy, sceneStrategies:job.sceneStrategies, storyProfile: task.storyProfile, storyText: task.storyText,
       previousDirection: task.previousDirection, previousBrief: task.previousBrief,
       ...(video ? { quality: job.quality } : {}),
       ...(recovery ? { recovery, sources: task.sources } : {}),
@@ -125,6 +130,12 @@ export async function direct(job, task, agent, stage, log) {
   signal.throwIfAborted();
   job.sources = task.sources;
   job.evidence = task.evidence ?? [];
+  const {minSources,requirePrimary} = strategy.snapshot.groups.evidence;
+  if ((minSources > 1 && job.evidence.length < minSources) ||
+      (requirePrimary && !job.evidence.some(r => r.reliability === 'primary'))) {
+    job.sources = ['Chưa đạt chuẩn nguồn của chiến lược. Bỏ khẳng định thiếu căn cứ hoặc nêu giả thuyết có điều kiện.',
+      job.sources].filter(Boolean).join('\n');
+  }
   const wantsArt = video && runtime.imageGeneration && direction.assets.length;
   const wantsAdvice = runtime.specialists && direction.specialists.length;
   if (wantsArt || wantsAdvice) stage(wantsArt ? 'chuẩn bị hình ảnh' : 'tham khảo chuyên gia');
@@ -133,4 +144,5 @@ export async function direct(job, task, agent, stage, log) {
     wantsArt ? prepareAssets(job, agent, task) : '',
   ]);
   signal.throwIfAborted();
+  return binding;
 }

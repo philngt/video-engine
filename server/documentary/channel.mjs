@@ -6,7 +6,7 @@ import { mkdir, mkdtemp, readFile, readdir, rename, rm, stat, writeFile } from '
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { parseArgs, promisify } from 'node:util';
 import { creditHosts, creditSeconds, factCredit } from './mix.mjs';
-import { hash, loadJSON, saveJSON } from './media.mjs';
+import { digest, hash, loadJSON, saveJSON } from './media.mjs';
 
 const run = promisify(execFile);
 const json = async path => JSON.parse(await readFile(path, 'utf8'));
@@ -51,6 +51,7 @@ function profile(input = {}) {
     p.preview.maxBytes <= 50_000_000, 'preview.maxBytes');
   return p;
 }
+export { profile as channelProfile };
 export async function loadChannel(path) {
   return profile(path == null ? {} : await json(path));
 }
@@ -238,7 +239,9 @@ async function overlay(temp, channel, headline, mode, tag) {
   return layers.join(',');
 }
 
-export async function packageEpisode({ dir, master, episode, channel, chapters, duration, signal }) {
+export async function packageEpisode({ dir, master, episode, channel, chapters, duration, signal, strategyHash }) {
+  check(strategyHash === undefined || (typeof strategyHash === 'string' && /^[0-9a-f]{64}$/.test(strategyHash)),
+    'strategy hash');
   signal?.throwIfAborted();
   check(isAbsolute(dir) && isAbsolute(master), 'absolute paths');
   channel = profile(channel);
@@ -305,7 +308,12 @@ export async function packageEpisode({ dir, master, episode, channel, chapters, 
         '-map', '0:a:0?', '-c:v', 'libx264', '-threads', '2', '-preset', 'veryfast', '-crf', '19',
         '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', clip.file]);
     }
-    const meta = { id: episode.id, title, ...details, fiction: episode.fiction === true,
+    // Keep feedback bound to actual delivered media even when two edits use
+    // the same title, chapter boundaries and filenames. Never expose paths.
+    const media = [await digest(master,signal)];
+    for (const {file} of [...thumbnails,...clips]) media.push(await digest(join(temp,file),signal));
+    const meta = { id: episode.id, mediaHash: hash(media), ...(strategyHash && {strategyHash}),
+      title, ...details, fiction: episode.fiction === true,
       credits: evidence ? [...new Set([...evidence.urls.keys(), ...(episode.credits ?? []).map(s => s.trim())])] :
         episode.credits ?? [], channel: channel.name, language: channel.language,
       duration, chapters, thumbnails, shorts: clips };
@@ -433,13 +441,13 @@ export async function fetchOverview(options) {
   }));
 }
 
-// Import only a selected video's percentage, not the rest of a Studio export.
+// Keep only the selected video's metrics, never the rest of a Studio export.
 // Support quoted CSV labels, embedded newlines, escaped quotes and decimal commas.
-export function studioCtr(csv, video) {
+export function studioMeasures(csv, video) {
   check(typeof video === 'string' && /^[a-zA-Z0-9_-]{11}$/u.test(video), 'video ID for Studio CSV');
   csv = csv.replace(/^\uFEFF/u, '').replace(/\r\n?/gu, '\n');
   const delimiter = csv.split('\n', 1)[0].includes(';') ? ';' : ',';
-  let quoted = false, value = '', row = [], id, ctr, answer;
+  let quoted = false, value = '', row = [], id, ctr, views, viewed, answer;
   for (let i = 0; i <= csv.length; i++) {
     const char = csv[i] ?? '\n';
     if (char === '"') {
@@ -452,18 +460,46 @@ export function studioCtr(csv, video) {
       if (id === undefined) {
         id = row.findIndex(h => /^(Content|Video ID|Nội dung|Mã video)$/iu.test(h));
         ctr = row.findIndex(h => /^(Impressions click-through rate|CTR|T[ỷỉ] lệ nhấp.*hiển thị)(\s*\(%\))?$/iu.test(h));
+        views = row.findIndex(h => /^(Views|Lượt xem|Số lượt xem)$/iu.test(h));
+        viewed = row.findIndex(h => /^(Average percentage viewed|Phần trăm trung bình đã xem|T[ỷỉ] lệ xem trung bình)(\s*\(%\))?$/iu.test(h));
         check(id >= 0 && ctr >= 0, 'Studio CSV headers');
       } else if (row[id] === video) {
         const percent = row[ctr]?.replace(/\s*%$/u, '').replace(',', '.');
         check(answer === undefined && /^\d+(?:\.\d+)?$/u.test(percent) && Number(percent) <= 100,
           'unique Studio CTR percentage');
-        answer = Number(percent);
+        answer = {ctrPercent:Number(percent)};
+        // Leave ambiguous localized counts unknown. Never round a view
+        // count or infer the denominator of a click-through rate.
+        if (/^\d+$/u.test(row[views]) && Number.isSafeInteger(Number(row[views]))) {
+          const pct = row[viewed]?.replace(/\s*%$/u, '').replace(',', '.');
+          answer.overview = {views:Number(row[views])};
+          if (/^\d+(?:\.\d+)?$/u.test(pct) && Number(pct) <= 10000) {
+            answer.overview.averageViewPercentage = Number(pct);
+          }
+        }
       }
       row = [];
     } else value += char;
   }
   check(!quoted && answer !== undefined, 'Studio CSV data for this video');
   return answer;
+}
+
+export function studioCtr(csv,video) {
+  return studioMeasures(csv,video).ctrPercent;
+}
+
+function localOverview(data, options) {
+  check(typeof data?.video === 'string' && data.video === options.video &&
+    /^[a-zA-Z0-9_-]{11}$/u.test(data.video), 'overview video');
+  const {views,averageViewPercentage} = data;
+  check(Number.isSafeInteger(views) && views >= 0 && (averageViewPercentage === undefined ||
+    (Number.isFinite(averageViewPercentage) && averageViewPercentage >= 0 && averageViewPercentage <= 10000)),
+    'overview metrics');
+  if (data.from != null || data.to != null) {
+    check(data.from === options.from && data.to === options.to, 'overview reporting window');
+  }
+  return {views,averageViewPercentage};
 }
 
 export function episodeFeedback(metadata, report, { video, from, to, overview, ctrPercent } = {}) {
@@ -478,10 +514,31 @@ export function episodeFeedback(metadata, report, { video, from, to, overview, c
     ...report, suggestions };
 }
 
+// Compute the maximum adjacent drop per phase, independent of the reporting
+// threshold used to print human-readable highlights. A missing phase is unknown.
+function indexedMeasurements(metadata,feedback) {
+  const {video,from,to,overview,ctrPercent,metadataHash} = feedback;
+  const info = {video,from,to,overview,ctrPercent,metadataHash};
+  if (!Array.isArray(feedback.samples)) return info;
+  const rows = feedback.samples.map(s => ({
+    elapsedVideoTimeRatio:s.end / metadata.duration, audienceWatchRatio:s.watched,
+  }));
+  const report = retentionReport(metadata,rows,feedback.threshold);
+  const retention = {};
+  for (const {start,drop} of report.samples) {
+    if (drop == null) continue;
+    const key = start < 30 ? 'openingDropPoints' : 'bodyDropPoints';
+    retention[key] = Math.max(retention[key] ?? 0, Number((100*drop).toFixed(4)));
+  }
+  return {...info, retention, suggestions:episodeFeedback(metadata,report).suggestions};
+}
+
 // Index only real, completed manifests. Ignore cached work, drafts, symbolic
 // links, and feedback that no longer belongs to the current cut.
 export async function channelHistory(root, channel) {
   check(typeof root === 'string' && root.trim() && typeof channel === 'string' && channel.trim(), 'root/channel');
+  // Standalone packagers copy the media modules without the strategy engine.
+  const { appliedTrials } = await import('../strategy/feedback.mjs');
   const episodes = [];
   async function visit(dir) {
     const files = await readdir(dir, { withFileTypes: true });
@@ -492,11 +549,22 @@ export async function channelHistory(root, channel) {
       if (m.channel === channel) {
         validateTimeline(m.chapters, m.duration);
         const feedback = has('feedback.json') ? await loadJSON(join(dir, 'feedback.json')) : null;
-        const matched = feedback?.metadataHash === hash(m);
+        const releaseHash = hash(m);
+        const snapshot = has('strategy.json') ? await loadJSON(join(dir, 'strategy.json')) : null;
+        const { releaseHash: published, ...strategy } = snapshot ?? {};
+        const needsStrategy = Object.hasOwn(m, 'strategyHash') || files.some(f => f.name === 'strategy.json');
+        const bound = strategy.version === 1 && published === releaseHash &&
+          (m.strategyHash === undefined || m.strategyHash === hash(strategy)) &&
+          strategy.context?.channel === channel && (strategy.context.series == null ||
+            (typeof strategy.context.series === 'string' && strategy.context.series.trim().length > 0));
+        // A stale or invalid strategy must not leak a series into the ungrouped cohort.
+        const matched = feedback?.metadataHash === releaseHash && feedback.episode === m.id &&
+          (!needsStrategy || bound);
         episodes.push({ id: m.id, title: m.title, duration: m.duration, chapters: m.chapters.length,
-          package: relative(root, path), packagedAt: (await stat(path)).mtime.toISOString(),
-          ...(matched ? { video: feedback.video, from: feedback.from, to: feedback.to,
-            overview: feedback.overview, ctrPercent: feedback.ctrPercent, suggestions: feedback.suggestions } : {}),
+          package: relative(root, path), packagedAt: (await stat(path)).mtime.toISOString(), releaseHash,
+          ...(bound && { series:snapshot.context.series ?? null, strategyVideo:snapshot.context.video,
+            trials:appliedTrials(snapshot) }),
+          ...(matched && indexedMeasurements(m,feedback)),
         });
       }
       return;
@@ -517,7 +585,7 @@ async function cli([cmd, ...args]) {
   const reports = { metadata: strings, threshold: strings, video: strings, studio: strings, save: flag };
   const options = {
     upload: { metadata: strings, master: strings, 'confirm-private': flag, 'publish-at': strings, 'confirm-schedule': flag },
-    retention: { ...reports, input: strings },
+    retention: { ...reports, input: strings, 'overview-json': strings, from: strings, to: strings },
     analytics: { ...reports, from: strings, to: strings, overview: flag },
     index: { root: strings, channel: strings },
   };
@@ -536,10 +604,16 @@ async function cli([cmd, ...args]) {
       confirmPrivate: v['confirm-private'], confirmSchedule: v['confirm-schedule'] });
   }
   check(cmd === 'analytics' || v.input, '--input');
-  const ctrPercent = v.studio ? studioCtr(await readFile(v.studio, 'utf8'), v.video) : undefined;
+  const {ctrPercent,overview:studioOverview} = v.studio ?
+    studioMeasures(await readFile(v.studio, 'utf8'), v.video) : {};
+  if (cmd === 'retention' && (v.from != null || v.to != null)) {
+    check([v.from,v.to].every(d => /^\d{4}-\d\d-\d\d$/u.test(d) && Number.isFinite(Date.parse(d)) &&
+      new Date(d).toISOString().startsWith(d)) && v.from <= v.to, 'retention date range');
+  }
   const data = cmd === 'analytics' ? await fetchRetention(v) : await json(v.input);
   const report = retentionReport(metadata, data, Number(v.threshold ?? 0.05));
-  const overview = v.overview ? await fetchOverview(v) : undefined;
+  const overview = v.overview ? await fetchOverview(v) :
+    v['overview-json'] ? localOverview(await loadJSON(v['overview-json']), v) : studioOverview;
   const feedback = episodeFeedback(metadata, report, { ...v, overview, ctrPercent });
   if (v.save) await saveJSON(join(dirname(v.metadata), 'feedback.json'), feedback);
   return feedback;

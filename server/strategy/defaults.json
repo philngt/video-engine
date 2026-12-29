@@ -1,0 +1,45 @@
+{
+  "audience": {
+    "viewer": "Xác định người xem từ đề bài và tình huống họ quan tâm.",
+    "goal": "Chọn một điều người xem có thể hiểu, cảm nhận hoặc làm sau khi xem.",
+    "knowledge": "Giải thích thuật ngữ lạ ngay khi cần dùng."
+  },
+  "content": {
+    "topic": "Giữ trọng tâm của đề bài.",
+    "angle": "Chọn một câu hỏi cụ thể để dẫn dắt nội dung.",
+    "promise": "Đặt kỳ vọng phù hợp với điều phim thực sự cho thấy."
+  },
+  "narrative": {
+    "hook": "Mở bằng một chi tiết gợi tò mò về chủ đề chính.",
+    "pacing": "Đổi nhịp khi người xem nhận ra điều mới. Chừa thời gian cho chi tiết quan trọng.",
+    "ending": "Khép lại ý đã mở và nêu rõ điều còn bỏ ngỏ."
+  },
+  "visual": {
+    "profile": "auto",
+    "graphics": "Chỉ dùng chữ và đồ họa khi có tác dụng kể chuyện hoặc giúp đối chiếu.",
+    "continuity": "Nối các cảnh bằng một hành động, âm thanh hoặc chi tiết nhất quán."
+  },
+  "evidence": {
+    "standard": "Đối chiếu dữ kiện với nguồn. Nêu rõ điều kiện của giả thuyết và nhận diện phần hư cấu.",
+    "minSources": 1,
+    "requirePrimary": false
+  },
+  "production": {
+    "voice": "Adam",
+    "budget": "Thử phần khó trước và dùng lại cảnh đã duyệt khi đầu vào giữ nguyên.",
+    "maxSeconds": 0,
+    "maxWorkers": 8,
+    "maxPlans": 0
+  },
+  "growth": {
+    "objective": "Theo dõi mức độ giữ chân người xem và đối chiếu với mục tiêu ban đầu.",
+    "packaging": "Tiêu đề và ảnh bìa phải đúng nội dung, giữ nguyên giới hạn của kết luận.",
+    "maxShorts": 3,
+    "minViews": 100,
+    "minEpisodes": 2,
+    "targetCtrPercent": 5,
+    "targetViewPercent": 50,
+    "dropPoints": 5,
+    "window": 8
+  }
+}

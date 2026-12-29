@@ -120,7 +120,7 @@ export async function checkLogin(bin, signal) {
 }
 
 async function productionPrompt({ mode, text, history, hasImage, three, resume, phase, feedback, quality, allowStill,
-  profile, direction, storyText, previousBrief, editId, sources, assets, advice, runtime, recovery, renderers, scenePlan, narrator, narrationLanguage }) {
+  profile, direction, storyText, previousBrief, editId, sources, assets, advice, runtime, recovery, renderers, scenePlan, narrator, narrationLanguage, strategy, sceneStrategies }) {
   if (hasImage && mode !== 'video') throw new Error('Only video jobs accept images');
   const settings = videoProfile(mode === 'chat' ? '' : text, profile, direction);
   if (mode === 'video' && narrator) {
@@ -156,7 +156,7 @@ async function productionPrompt({ mode, text, history, hasImage, three, resume, 
       phase === 'final' ? 'Lượt final. Xuất final.mp4.' : 'Lượt draft. Xuất draft.mp4 rồi dừng.') : '',
     'Dữ liệu phim và yêu cầu mới (JSON)', JSON.stringify({ history, request: text, phase, feedback, quality,
       allowStill, direction, storyText, previousBrief, editId, sources, assets, advice,
-      ...(mode !== 'chat' && { editorial: editorialDirection(direction?.format, allowStill, settings.requireNarration) }),
+      ...(mode !== 'chat' && { strategy, sceneStrategies, editorial: editorialDirection(direction?.format, allowStill, settings.requireNarration) }),
       ...(mode === 'video' ? { recovery, renderers, scenePlan } : {}) }),
   ].join('\n\n');
 }
@@ -207,6 +207,10 @@ export async function runAgent(options) {
       '\n' + JSON.stringify(input);
   } else {
     prompt = await productionPrompt(promptContext(options));
+  }
+  if ((options.strategy && ['profile','story','video'].includes(mode)) ||
+      mode === 'episode' || mode === 'claimReview' || (mode === 'alignment' && options.comparison?.strategy)) {
+    prompt = await readFile(join(skill,'references/contracts/strategy.md'),'utf8') + '\n' + prompt;
   }
   const output = await mkdtemp(join(tmpdir(), 'video-engine-reply-'));
   try {
