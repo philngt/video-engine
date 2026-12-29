@@ -1,6 +1,8 @@
 # Dựng một tập phim nhiều chương
 
-Hai cách dựng dùng chung khâu ghép phim và đóng gói. Telegram nhận đề bài bằng tiếng Việt và gọi Codex cho từng đoạn. CLI đọc danh sách cảnh do người dựng quản lý và chạy ngoại tuyến với tư liệu đã chuẩn bị. Có thể chạy thử ba ví dụ CLI bên dưới mà không cần Codex, Telegram, tài khoản YouTube hay mô hình giọng đọc.
+Hai cách dựng dùng chung khâu ghép phim và đóng gói. Telegram nhận đề bài bằng tiếng Việt và gọi Codex cho từng đoạn. CLI đọc danh sách cảnh do người dựng quản lý và chạy ngoại tuyến với tư liệu đã chuẩn bị. Có thể chạy thử các ví dụ CLI bên dưới mà không cần Codex, Telegram, tài khoản YouTube hay mô hình giọng đọc.
+
+Với [mẫu chuyển ca](examples/dispatch.json), thử [hai cách dựng cùng một câu chuyện](DIRECTING.md) để so sánh sơ đồ với cảnh chuyển tác vụ giữa hai tủ máy. Khi chuẩn bị tập mới, xem [cách đối chiếu dữ kiện đến từng đoạn cắt](EVIDENCE.md) và [kiểm tra giọng đọc, phụ đề sau ghép](MIX.md).
 
 ## Mạch hình và lời đọc
 
@@ -66,7 +68,8 @@ Tệp tập phim có `id`, `title`, `chapters` và tùy chọn `channel` trỏ �
 
 | Trường của cảnh | Cách dùng |
 | --- | --- |
-| `id`, `kind` | Mã duy nhất trong tập và loại cảnh. Dùng `chart`, `infographic`, `network`, `map`, `terminal`, `news`, `social`, `robot-hall`, `council`, `crowd` hoặc `stock`. |
+| `id`, `kind` | Mã duy nhất trong tập và loại cảnh. Dùng `chart`, `infographic`, `network`, `map`, `terminal`, `news`, `social`, `robot-hall`, `council`, `crowd`, `dispatch`, `oxygen` hoặc `stock`. |
+| `beat`, `variants`, `focus` | Khai báo hành động, trạng thái trước và sau, hình thay thế theo chiến lược và vùng cần quan sát. Nếu một cảnh có `beat` hoặc `variants`, khai báo `beat` cho mọi cảnh. Xem [hướng dẫn đạo diễn](DIRECTING.md). |
 | `title`, `data` | Dữ liệu hiển thị. Xem ví dụ hoặc chạy `python3 ../plugins/video-engine/skills/make-video/scripts/documentary_visuals.py --help`. Với bản đồ, có thể dùng `data.geojson` chứa Polygon hoặc MultiPolygon WGS84. |
 | `seconds`, `say`, `voice` | Cần ít nhất một trường. `seconds` là độ dài tối thiểu. `say` là một dòng để đọc và tạo phụ đề. Nếu đã có `voice` trỏ tới bản thu WAV, hệ thống dùng bản thu đó. Cảnh dài tối đa 600 giây, bao gồm lời. |
 | `claim`, `sources`, `support` | Mỗi cảnh khai báo một loại. Ghi URL HTTPS và đoạn căn cứ từ bản ghi tương ứng theo cùng thứ tự. Bỏ trống hai mảng khi không dẫn nguồn. |
@@ -92,7 +95,7 @@ npm run studio -- render documentary/examples/episode.json --out /shared/gao --s
 npm run studio -- render documentary/examples/episode.json --out /shared/gao --assemble
 ```
 
-`--assemble` dừng nếu thiếu cảnh hoặc dữ liệu lưu bị thay đổi. Khi thay mô hình giọng hay phiên bản thư viện ngoài, chọn thư mục xuất mới để tránh dùng bản dựng cũ.
+Có thể [chia việc tự động bằng lệnh farm](../OPERATIONS.md) khi các tiến trình có chung thư mục. `--assemble` dừng nếu thiếu cảnh hoặc dữ liệu lưu bị thay đổi. Khi thay mô hình giọng hay phiên bản thư viện ngoài, chọn thư mục xuất mới để tránh dùng bản dựng cũ.
 
 ## Phân tích và vận hành kênh
 
@@ -107,7 +110,7 @@ Lệnh `inspect` nhận MP4 cục bộ tối đa ba giờ. Có thể bỏ `--cap
 
 1. Xem `master.mp4`, `timeline.json`, `mix-qa.json` và phụ đề khi có lời. Có thể đặt `VIDEO_ASR_MODEL_DIR` để đối chiếu lời với mô hình ngoại tuyến. Xem [ghép phim và kiểm tra âm thanh](MIX.md).
 2. Kiểm tra nguồn, nhãn giả tưởng, `description.txt`, `youtube.json`, ảnh bìa và Shorts. Chọn đoạn cắt phù hợp sau khi xem lại trên màn hình dọc.
-3. [Thao tác kênh](CHANNEL.md) là lệnh riêng của người vận hành. Việc dựng không tự đăng phim. Lệnh tải lên cần xác nhận riêng và mặc định đặt video ở chế độ riêng tư. Chỉ đặt lịch khi đã duyệt bản đăng. Chỉ cấp khóa Pexels hoặc token YouTube cho tiến trình CLI cần dùng.
+3. [Thao tác kênh](CHANNEL.md) là lệnh riêng của người vận hành. Việc dựng không tự đăng phim. Với gói mới, xác nhận bản đã xem qua `npm run channel -- review` trước khi tải. Lệnh tải lên cần xác nhận riêng và mặc định đặt video ở chế độ riêng tư. Chỉ đặt lịch khi đã duyệt bản đăng. Chỉ cấp khóa Pexels hoặc token YouTube cho tiến trình CLI cần dùng.
 4. Sau khi có dữ liệu kênh, xem vị trí giảm tỷ lệ giữ chân theo chương và cảnh. Đối chiếu với nội dung trước khi thay đổi cách kể trong tập sau.
 
 Chạy `npm test` tại `server` và `python3 -B -m unittest discover -s evals` tại gốc repo để kiểm tra hồi quy. Kiểm thử dùng dịch vụ giả lập cho tài khoản ngoài.

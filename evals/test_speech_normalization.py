@@ -32,6 +32,15 @@ class SpokenVietnamese(unittest.TestCase):
             ("10–25%, 3-4 GW", "mười đến hai mươi lăm phần trăm, ba đến bốn ghi ga oát"),
             ("0 km/h, 6 m²", "không ki lô mét trên giờ, sáu mét vuông"),
             ("1 W, 1 Wh", "một oát, một oát giờ"),
+            ("12 mW, 12 MW", "mười hai mi li oát, mười hai mê ga oát"),
+            ("100 mWh", "một trăm mi li oát giờ"),
+            ("230 kHz", "hai trăm ba mươi ki lô héc"),
+            ("2 MV, 2 mV", "hai mê ga vôn, hai mi li vôn"),
+            ("1 500 kWh", "một nghìn năm trăm ki lô oát giờ"),
+            ("1\u202f500\u00a0000,5\u2009kW", "một triệu năm trăm nghìn phẩy năm ki lô oát"),
+            ("1 500–2 000 kWh", "một nghìn năm trăm đến hai nghìn ki lô oát giờ"),
+            ("-3 – -2°C", "âm ba đến âm hai độ xê"),
+            ("15%–30%", "mười lăm phần trăm đến ba mươi phần trăm"),
             ("AI và OpenAI", "ây ai và OpenAI"),
         ):
             with self.subTest(raw=raw):
@@ -44,12 +53,30 @@ class SpokenVietnamese(unittest.TestCase):
             ("Ngày 1/12/2026", f"Ngày một tháng mười hai năm {year}"),
             ("2026-12-01", f"ngày một tháng mười hai năm {year}"),
             ("tháng 05/2026", f"tháng năm năm {year}"),
+            ("Ngày 3/4", "Ngày ba tháng bốn"),
+            ("Ngày 3/4–5/4", "Ngày ba tháng bốn đến năm tháng bốn"),
+            ("Phân số 3/4", "Phân số ba phần bốn"),
+            ("3/4 kg", "ba phần bốn ki lô gam"),
+            ("3/4 số hộ", "ba phần bốn số hộ"),
+            ("3/4", "3/4"),
             ("07:00, 8h15, 19:02:03", "bảy giờ, tám giờ mười lăm phút, mười chín giờ hai phút ba giây"),
             ("8h30–10:00", "tám giờ ba mươi phút đến mười giờ"),
             ("31/02/2026, 25:15", "31/02/2026, 25:15"),
         ):
             with self.subTest(raw=raw):
                 self.assertEqual(tts.normalize_speech(raw, "vi"), spoken)
+
+    def test_ambiguous_values_are_never_sent_to_inference(self):
+        with tempfile.TemporaryDirectory() as folder, contextlib.chdir(folder), \
+                patch.object(tts, "prepare") as prepare, contextlib.redirect_stderr(io.StringIO()), \
+                patch.object(sys, "argv", ["vieneu_tts.py", "--language", "vi"]):
+            for text in ("3/4", "Ngày 31/2", "Phân số 3/0", "25:15", "31/02/2026"):
+                with self.subTest(text=text), self.assertRaises(SystemExit):
+                    Path("lines.txt").write_text(text, encoding="utf-8")
+                    tts.main()
+            prepare.assert_not_called()
+            self.assertEqual(tts.spoken_lines(["Xem https://example.org/3/4."], "vi", strict=True),
+                             ["Xem https://example.org/3/4."])
 
     def test_preserve_literals_and_identifiers(self):
         raw = ("Xem https://example.org/AI/2025?n=10 và www.test.org/20. "

@@ -20,6 +20,8 @@
     "studio": "node --env-file-if-exists=.env documentary/studio.mjs",
     "strategy": "node --env-file-if-exists=.env strategy/cli.mjs",
     "channel": "node --env-file-if-exists=.env documentary/channel.mjs",
+    "season": "node strategy/season.mjs",
+    "farm": "node documentary/farm.mjs",
     "test": "node --test"
   }
 }

@@ -22,3 +22,5 @@ Với đoạn phim nhiều chương, đọc claim và support trong request. Đ�
 Luôn điền `layout` sau khi so từng mô tả hình với mục đích cảnh. Dùng `integrated` khi cảnh tự diễn tả được ý hoặc chữ giúp người xem đối chiếu đúng lúc. Dùng `template` và chọn `repair` khi khung tiêu đề, số cảnh hoặc thẻ chữ lặp lại lấn át diễn biến. Ghi mốc và cách thay bằng tình huống cụ thể. Dùng `requested` cho bố cục tĩnh, typography, giao diện hoặc so sánh cùng thang đo có chủ đích. Dùng `unclear` và xin thêm mốc khi chưa đủ bằng chứng. Xem kỹ khoảng `layoutWindow` nếu có. Chỉ số chuyển động thấp riêng lẻ chưa đủ để yêu cầu sửa.
 
 Nếu có `spoken`, đối chiếu cách đọc từng lượng và đơn vị với `lines` và nguồn. Đây là đầu vào tổng hợp giọng, chưa phải kết quả nghe kiểm chứng.
+
+Với cảnh kể chuyện hay giải thích, đối chiếu hành động và hệ quả trong các mốc hình đã được quan sát. So sánh nhân vật, tay cầm, đạo cụ, không gian, ánh sáng ở hai phía mỗi điểm cắt có trong mẫu. Khi có dấu hiệu nhảy trạng thái không chủ đích, ghi đúng mốc và chọn sửa. Nếu thiếu mốc để nhận ra hệ quả chính, chọn xem thêm. Không dùng mức thay đổi điểm ảnh để kết luận nội dung đã rõ.

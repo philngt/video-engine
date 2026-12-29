@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { masterEpisode } from '../documentary/mix.mjs';
+import { auditSpeech, checkSubtitles } from '../documentary/speech-audit.mjs';
 
 const encoders = spawnSync('ffmpeg', ['-encoders'], { encoding: 'utf8' }).stdout ?? '';
 const skip = ['libx264 ', ' aac ', ' mov_text '].every(codec => encoders.includes(codec))
@@ -29,12 +30,16 @@ async function setup(t) {
 test('selectable Vietnamese subtitles are off by default, clipped in the preview and independent of audio/video',
   { skip }, async t => {
     const { dir, mix } = await setup(t);
-    const { master, preview, qa } = await mix({ spoken: 'mười bảy phần trăm', cues: [
+    const spoken = 'Năm hai nghìn không trăm hai mươi lăm, tăng mười bảy phần trăm. ' +
+      'Công suất là một trăm tám mươi ghi ga oát. Kết thúc.';
+    const { master, preview, qa } = await mix({ spoken, cues: [
       { start: 0.1, end: 0.6, text: 'Năm 2025, tăng 17%.' },
       { start: 0.7, end: 1.7, text: 'Công suất là 180 GW.' },
       { start: 2, end: 3, text: 'Kết thúc.' },
     ] }, { language: 'vi-VN' });
     assert.equal(qa.preview.duration, 1);
+    assert.deepEqual(qa.speech,{narrated:1,numeric:1,matchedSidecars:1,audio:'unmeasured',
+      checkpoints:[{start:0,end:3}]});
     for (const output of [master, preview]) {
       const [video, audio, subtitle] = inspect(output);
       assert.equal(video.disposition.default, 1);
@@ -105,8 +110,10 @@ from types import SimpleNamespace as Cue
 class WhisperModel:
     def __init__(self, *a, **kw):
         assert kw['local_files_only']
-    def transcribe(self, path, beam_size):
-        return [Cue(start=0, end=1, text='mười bảy phần trăm'), Cue(start=3, end=4, text='Cuối cùng')], None
+    def transcribe(self, path, beam_size, word_timestamps):
+        assert word_timestamps
+        return [Cue(words=[Cue(start=0, end=1, word='mười bảy phần trăm'),
+                           Cue(start=3, end=4, word='Cuối cùng')])], None
 `);
     const module = new URL('../documentary/mix.mjs', import.meta.url);
     const path = join(dir, 'clip.mp4');
@@ -119,6 +126,61 @@ class WhisperModel:
     const qa = JSON.parse(await readFile(join(dir, 'mix-qa.json')));
     assert.deepEqual(qa.chapters.map(c => c.asr.words), [4, 2]);
     assert.deepEqual(qa.chapters.map(c => c.asr.errors), [0, 0]);
+    assert.equal(qa.speech.audio,'wer-only');
     assert.match(captions(join(dir, 'master.mp4')), /17%/);
     assert.equal(qa.master.subtitles.language, 'und');
+  });
+
+test('decoded MP4 subtitle mismatches preserve precise offending time and fail closed', () => {
+  const cue='1\n00:00:00,301 --> 00:00:01,800\nCông suất 10 mW.';
+  checkSubtitles(cue+'\n',cue.replaceAll('\n','\r\n'));
+  for (const broken of ['',cue.replace('10','11'),cue.replace('mW','MW'),cue.replace('301','302')]) {
+    assert.throws(()=>checkSubtitles(cue,broken,'master'),
+      error=>error.code==='VIDEO_SPEECH' && error.report.start===.301 && error.report.end===1.8);
+  }
+});
+
+test('numeric speech rejects changed, missing, extra, reversed and incorrectly scaled measurements',
+  {skip:spawnSync('python3',['-V']).status!==0}, async () => {
+    const audit = heard=>auditSpeech([{input:{id:'a'},start:2,end:6,
+      captions:['Công suất 10 mW, tăng 5%.'],heard}],{language:'vi',measured:true,required:true});
+    assert.equal((await audit('Công suất mười mi li oát, tăng năm phần trăm.')).audio,'numeric-asr');
+    assert.equal((await audit('Công suất 10 mW, tăng 5%.')).numeric,1);
+    for (const heard of ['10 MW, tăng 5%', '10 mWh, tăng 5%', '10 mW, tăng 15%', '10 mW', '',
+      'tăng 5%, 10 mW', '10 mW, tăng 5% và 8%', '-10 mW, tăng 5%']) {
+      await assert.rejects(audit(heard),error=>error.code==='VIDEO_SPEECH' && error.report.id==='a' &&
+        error.report.start===2 && error.report.end===6);
+    }
+  });
+
+test('failure on the actual master blocks replacement, keeps private timestamps and clears on success',
+  {skip:skip || spawnSync('python3',['-V']).status!==0}, async t=>{
+    const {dir,mix}=await setup(t);
+    const line={lines:'Công suất 10 MW.',spoken:'Công suất mười mê ga oát.'};
+    const {master,preview}=await mix(line);
+    const approved=[digest(master),digest(preview)];
+    await assert.rejects(mix({...line,spoken:'Công suất mười mi li oát.'}),/captions and expected speech differ/);
+    await assert.rejects(mix({...line,cues:[{start:0,end:1,text:'Công suất 10 GW.'}]}),/script and captions differ/);
+    await assert.rejects(mix(line,{requireNumericAsr:true}),/requires local ASR/);
+    await writeFile(join(dir,'faster_whisper.py'),[
+      'from types import SimpleNamespace as Cue',
+      'class WhisperModel:',
+      '    def __init__(self, *a, **kw): assert kw["local_files_only"]',
+      '    def transcribe(self, path, beam_size, word_timestamps):',
+      '        assert path.endswith("/master.mp4") and word_timestamps',
+      '        return [Cue(words=[Cue(start=0, end=1, word="10 GW")])], None',
+    ].join('\n'));
+    const module=new URL('../documentary/mix.mjs',import.meta.url);
+    const config={dir,asrModel:dir,width:320,height:180,fps:10,
+      inputs:[{...line,path:join(dir,'clip.mp4'),id:'first'}]};
+    const child=spawnSync(process.execPath,['--input-type=module','-e',
+      "import { masterEpisode } from '"+module.href+"'; await masterEpisode(JSON.parse(process.argv[1]));",
+      JSON.stringify(config)],{cwd:dir,timeout:60000,encoding:'utf8'});
+    assert.equal(child.status,1);
+    assert.match(child.stderr,/numeric ASR mismatch at 0–3 s/);
+    const report=join(dir,'mix-rejection.json');
+    assert.deepEqual(JSON.parse(await readFile(report)),{reason:'numeric ASR mismatch',start:0,end:3,id:'first'});
+    assert.deepEqual([digest(master),digest(preview)],approved);
+    await mix(line);
+    await assert.rejects(readFile(report),{code:'ENOENT'});
   });

@@ -58,7 +58,7 @@ Dòng thứ hai cho biết tác giả dựa vào nguồn số 1 để suy luận
 
 Hồ sơ mặc định dùng `disclosureStyle` bằng `credit`. Tên miền và mã nguồn xuất hiện khoảng 3,5 giây khi bắt đầu một nhóm dữ kiện hoặc sang chương mới. Các đoạn giả thuyết và hư cấu luôn có nhãn. Đặt `disclosureStyle` thành `corner` để giữ nhãn góc phải suốt cảnh theo mẫu cũ. Xem [vùng đặt nhãn](MIX.md#nhãn-trên-hình) trước khi dàn chữ.
 
-Tiêu đề và cả hai ảnh bìa gắn nhãn **Giả thuyết**, **Hư cấu** hoặc cả hai khi trong tập có nội dung tương ứng. Mỗi Short dùng nhãn của phần thực sự nằm trong khoảng cắt của nó. Kênh tiếng Anh dùng nhãn **Hypothesis** và **Fiction**. Các nhãn được giữ ở đầu khi rút gọn tiêu đề dài.
+Tiêu đề và cả hai ảnh bìa gắn nhãn **Giả thuyết**, **Hư cấu** hoặc cả hai khi trong tập có nội dung tương ứng. Mỗi Short dùng nhãn của phần thực sự nằm trong khoảng cắt của nó. Kênh tiếng Anh dùng nhãn **Hypothesis** và **Fiction**. Các nhãn được giữ ở đầu khi rút gọn tiêu đề dài. Khi tiêu đề hoặc chữ trên ảnh bìa có chữ số và quá dài, bước đóng gói dừng để người dựng rút gọn, tránh cắt mất đơn vị hoặc điều kiện đi kèm.
 
 Khi có chỉ mục, `shorts[].sources` trong `youtube.json` chỉ chứa các mã và URL liên quan đến đoạn cắt. Nếu Short bắt đầu giữa một đoạn dữ kiện sau khi dòng nguồn trên bản gốc đã biến mất, hệ thống hiện lại dòng này ở lề dưới của khung dọc. Mục `openingCredit` ghi nội dung và thời lượng, tối đa 3,5 giây và dừng khi đổi nguồn, đổi chương hoặc hết đoạn cắt.
 
@@ -68,7 +68,17 @@ Khi gọi trực tiếp `packageEpisode`, trường `episode.evidence` nhận ch
 
 ## Đưa bản gốc lên YouTube
 
-Mở và duyệt bản gốc, tiêu đề, mô tả, quyền dùng tư liệu trước khi tải. Chỉ chạy lệnh dưới đây khi đã quyết định gửi video lên kênh của tài khoản cấp quyền. Cấp OAuth access token qua biến môi trường `YOUTUBE_ACCESS_TOKEN` riêng cho tiến trình CLI với phạm vi `https://www.googleapis.com/auth/youtube.upload`. Giữ token ngoài hồ sơ, thư mục tập và lệnh Telegram.
+Xem hết `master.mp4`, nghe lại số và đơn vị, đọc chữ trên hình, kiểm tra nguồn, quyền dùng tư liệu, tiêu đề, mô tả, ảnh bìa và từng Short. Với gói mới có `masterHash`, CLI yêu cầu người duyệt xác nhận bản cuối tại máy trước khi tải lên. Thay `out` bằng đúng thư mục chứa bản phát hành.
+
+```sh
+npm run channel -- review --metadata out/youtube.json --confirm-reviewed
+```
+
+Khi gói có số liệu chưa được xác nhận bằng nhận dạng tiếng Việt, xem `numericSpeech.checkpoints` trong `youtube.json`. Nghe lại các khoảng giây đó trên bản phối và đối chiếu với lời gốc, phụ đề và hình. Sau khi kiểm tra từng số, thêm `--confirm-numbers` vào lệnh duyệt. Nếu số sai, sửa và dựng lại trước khi duyệt. Cờ này không ghi nhận kết quả ASR và không thể vượt chế độ bắt buộc ASR khi dựng.
+
+Nếu bản cuối thực sự có thử nghiệm đã ghi trong `strategy.json` ở mục `applied`, thêm `--trial packaging-specific` hoặc mã tương ứng vào **cùng lệnh duyệt**. Lặp lại cờ cho từng thử nghiệm đã kiểm tra. Khi bỏ cờ, hồ sơ duyệt không xác nhận thử nghiệm nào. Lệnh kiểm tra dấu nhận diện của bản gốc, ảnh bìa, Shorts và chiến lược nếu có, rồi ghi `review.json`. Tệp này là xác nhận của người vận hành. Khi đổi bản dựng, đóng gói và duyệt lại. Gói cũ thiếu `masterHash` không có bước kiểm tra này.
+
+Chỉ chạy lệnh tải khi đã quyết định gửi video lên kênh của tài khoản cấp quyền. Cấp OAuth access token qua biến môi trường `YOUTUBE_ACCESS_TOKEN` riêng cho tiến trình CLI với phạm vi `https://www.googleapis.com/auth/youtube.upload`. Giữ token ngoài hồ sơ, thư mục tập và lệnh Telegram.
 
 ```sh
 node documentary/channel.mjs upload --metadata out/youtube.json --master out/master.mp4 --confirm-private
@@ -92,7 +102,7 @@ Có thể dùng tệp ngoại tuyến. Ví dụ `rows.json` dưới đây là d�
 ```
 
 ```sh
-node documentary/channel.mjs retention --metadata out/youtube.json --input rows.json --threshold 0.05
+node documentary/channel.mjs retention --metadata out/youtube.json --input rows.json --threshold 0.05 --synthetic
 ```
 
 Hoặc đọc số liệu một video thuộc kênh đã cấp quyền. Dùng OAuth với các phạm vi `youtube.readonly` và `yt-analytics.readonly` dưới tiền tố `https://www.googleapis.com/auth/`. Thay `VIDEO_ID_11` bằng mã video thật và chọn đúng khoảng ngày.
@@ -113,10 +123,21 @@ Tỷ lệ nhấp trên lượt hiển thị đến từ tệp CSV xuất theo vi
 
 ```sh
 node documentary/channel.mjs analytics --metadata out/youtube.json --video VIDEO_ID_11 --from 2026-12-01 --to 2026-12-28 --overview --studio table.csv --save
-node documentary/channel.mjs retention --metadata out/youtube.json --input rows.json --video VIDEO_ID_11 --studio table.csv --save
+node documentary/channel.mjs retention --metadata out/youtube.json --input retention-thuc.json --video VIDEO_ID_11 --studio table.csv --save
 ```
 
 Chọn một lệnh cho mỗi lần phân tích. Lệnh thứ hai chỉ dùng tệp cục bộ. Thêm `--save` để thay bản phân tích cũ bằng `feedback.json` bên cạnh tệp mô tả tập. Mục `suggestions` gợi ý xem lại tối đa năm khoảng giảm mạnh nhất. Mỗi gợi ý kèm chương, cảnh và mức giảm theo điểm phần trăm. Đây là giả thuyết biên tập cần đối chiếu với hình và tiếng, chưa xác định nguyên nhân. Lệnh không sửa kịch bản hoặc bản dựng.
+
+Để so sánh các tập ở cùng tuổi, ghi ngày phát hành với `--published-on` và truyền cả `--from`, `--to`. Thêm `--thumbnail left` hoặc `--thumbnail bottom` khi biết chính xác ảnh bìa đã dùng xuyên suốt khoảng đo. Bỏ cờ này nếu thử nhiều ảnh trong cùng kỳ. Nếu theo dõi chi phí, nhập đồng thời `--editing-minutes` và `--cost-vnd` dưới dạng số nguyên không âm. Không thay dữ liệu thiếu bằng số 0. Thay đường dẫn, mã video, thời gian, ảnh bìa và chi phí trong lệnh mẫu sau bằng giá trị thực của bảy ngày đầu.
+
+```sh
+npm run channel -- retention --metadata out/youtube.json --input retention-thuc.json \
+  --video VIDEO_ID_11 --studio table.csv --published-on 2026-12-01 \
+  --from 2026-12-01 --to 2026-12-07 --thumbnail left \
+  --editing-minutes 22 --cost-vnd 12000 --save
+```
+
+**Khi thử bằng dữ liệu mô phỏng**, luôn thêm `--synthetic` cho `retention`. Với `--save`, lệnh này ghi `feedback-synthetic.json` riêng và giữ nguyên `feedback.json`. Lệnh `index` bỏ qua dữ liệu được đánh dấu mô phỏng.
 
 ### Lập danh sách các tập đã dựng
 
@@ -124,7 +145,7 @@ Chọn một lệnh cho mỗi lần phân tích. Lệnh thứ hai chỉ dùng t�
 node documentary/channel.mjs index --root build --channel "Phòng thí nghiệm nhỏ"
 ```
 
-Lệnh quét thư mục dự án đã chỉ định và ghi lại `build/channel-history.json`. Mỗi lần chạy sẽ thay danh sách trước trong cùng thư mục. Chỉ các tệp `youtube.json` đúng tên kênh được lấy, bỏ qua thư mục ẩn, `draft`, `node_modules` và liên kết tượng trưng. Danh sách xếp theo lần ghi tệp mô tả gần nhất. Mỗi mục cho biết đường dẫn gói, thời lượng và số chương. Chỉ dùng phân tích khi `feedback.episode` khớp mã tập và `feedback.metadataHash` khớp `releaseHash` của gói. Gói mới có `mediaHash` trong `youtube.json` để nhận ra cả thay đổi hình, tiếng, ảnh bìa hay Shorts khi đóng gói lại. Với gói cũ thiếu trường này, kiểm tra bản phát hành bằng tay trước khi nhập số liệu. Lịch sử phản ánh gói hiện còn trên máy. Kiểm tra trạng thái phát hành trong Studio.
+Lệnh quét thư mục dự án đã chỉ định và ghi lại `build/channel-history.json`. Mỗi lần chạy sẽ thay danh sách trước trong cùng thư mục. Chỉ các tệp `youtube.json` đúng tên kênh được lấy, bỏ qua thư mục ẩn, `draft`, `node_modules` và liên kết tượng trưng. Danh sách xếp theo lần ghi tệp mô tả gần nhất. Mỗi mục cho biết đường dẫn gói, thời lượng và số chương. Chỉ dùng phân tích khi `feedback.episode` khớp mã tập và `feedback.metadataHash` khớp `releaseHash` của gói. Gói mới có `mediaHash` trong `youtube.json` để nhận ra cả thay đổi hình, tiếng, ảnh bìa hay Shorts khi đóng gói lại. Khi gói có `masterHash`, hệ thống kiểm tra lại các tệp của bản phát hành trước khi đưa số liệu vào lịch sử. Nếu đã có `review.json`, hồ sơ này cũng cần khớp. Với gói cũ, kiểm tra bản phát hành bằng tay trước khi nhập số liệu. Lịch sử phản ánh gói hiện còn trên máy. Kiểm tra trạng thái phát hành trong Studio.
 
 ## Dùng số liệu để thiết kế thử nghiệm cho tập sau
 
@@ -141,13 +162,12 @@ Lệnh quét thư mục dự án đã chỉ định và ghi lại `build/channel
 ```
 
 ```sh
-node documentary/channel.mjs retention --metadata build/ep01/release/youtube.json --input rows.json --video VIDEO_ID_11 --studio table.csv --overview-json overview.json --from 2026-12-01 --to 2026-12-28 --save
-node documentary/channel.mjs index --root build --channel "Phòng thí nghiệm nhỏ"
+node documentary/channel.mjs retention --metadata build/ep01/release/youtube.json --input rows.json --video VIDEO_ID_11 --studio table.csv --overview-json overview.json --from 2026-12-01 --to 2026-12-28 --synthetic --save
 ```
 
 Mã `video` phải khớp với `--video`. Nếu ghi ngày, dùng cả `from` và `to` khớp hai cờ tương ứng. Khi cung cấp cả hai tệp, lấy `ctrPercent` từ CSV và `overview.views`, `overview.averageViewPercentage` từ JSON. Lệnh trực tuyến `analytics --overview` lấy các chỉ số tổng hợp từ API. Tệp CSV do người vận hành chọn, cần tự đối chiếu khoảng ngày.
 
-**2. Xem trước đề xuất.** Chạy lại `index` sau mỗi lần nhập hoặc đóng gói lại. Truyền tệp lịch sử vừa tạo khi lập kế hoạch. Ví dụ dưới đây dành cho tập tiếp theo của một loạt phim. Bỏ `--series` khi chỉ muốn xét các tập độc lập.
+**2. Xem trước đề xuất.** Chạy lại [lệnh index](#lập-danh-sách-các-tập-đã-dựng) sau mỗi lần nhập dữ liệu thật hoặc đóng gói lại. Truyền tệp lịch sử vừa tạo khi lập kế hoạch. Ví dụ dưới đây dành cho tập tiếp theo của một loạt phim. Bỏ `--series` khi chỉ muốn xét các tập độc lập.
 
 ```sh
 npm run --silent strategy -- --channel "Phòng thí nghiệm nhỏ" --series dien --video ep03 --history build/channel-history.json
@@ -155,7 +175,7 @@ node documentary/studio.mjs plan ep03/episode.json --series dien --history build
 ```
 
 - Không cung cấp lịch sử thì `feedback.status` là `disabled`. Sai kênh sẽ báo lỗi. Đọc đúng `series` từ `strategy.json` của gói, kể cả khi chưa có số liệu. Chỉ gắn dữ liệu cho gói có chiến lược nếu `releaseHash` và `context.channel` khớp. Gói mới dùng thêm `strategyHash` trong `youtube.json` để kiểm tra toàn bộ `strategy.json` trừ `releaseHash`. Thiếu tệp hoặc thay khai báo thử nghiệm sau khi đóng gói sẽ làm sai dấu kiểm tra, dù bản phim giữ nguyên. Gói cũ thiếu chiến lược chỉ thuộc nhóm tập độc lập.
-- Mặc định xét tối đa `growth.window = 8` tập đủ điều kiện mới nhất, mỗi mã video YouTube chỉ tính một lần. Bỏ qua tập đang sửa, các báo cáo cũ lệch bản phát hành, mã không hợp lệ, dữ liệu thiếu số lượt xem và tập dưới `growth.minViews = 100`. Đó là ngưỡng lượt xem chung của tập. Mẫu số của CTR là lượt hiển thị.
+- Mặc định xét tối đa `growth.window = 8` tập đủ điều kiện mới nhất, mỗi mã video YouTube và mỗi bản phát hành chỉ tính một lần. Bỏ qua tập đang sửa, các báo cáo cũ lệch bản phát hành, mã không hợp lệ, dữ liệu thiếu số lượt xem và tập dưới `growth.minViews = 100`. Đó là ngưỡng lượt xem chung của tập. Mẫu số của CTR là lượt hiển thị.
 - `sampleSize` đếm tập, `counts` đếm riêng số quan sát của mỗi chỉ số. `metrics` dùng trung vị, mỗi tập có trọng số bằng nhau. Giá trị thiếu là `null`. `references` lưu mã rút gọn, lượt xem, giá trị từng chỉ số và khoảng ngày nếu có. Cần ít nhất `growth.minEpisodes = 2` tập có chung một chỉ số để chuyển từ `insufficient` sang `ready`.
 - Các ngưỡng trong nhóm `growth` có thể điều chỉnh. Chỉ đề xuất khi trung vị chưa đạt và ít nhất `minEpisodes` tập trong nhóm so sánh chưa đạt. Mức giảm là mức giảm lớn nhất giữa hai mẫu liền kề trong từng đoạn, tính bằng điểm phần trăm. Đoạn thiếu cặp mẫu liền kề để trống. `--threshold` chỉ lọc các mốc cần xem lại trong báo cáo.
 
@@ -173,6 +193,12 @@ node documentary/studio.mjs plan ep03/episode.json --series dien --history build
 node documentary/studio.mjs render ep03/episode.json --series dien --history build/channel-history.json --trial packaging-specific --out build/ep03
 ```
 
-Bản dựng lưu `strategy.json` riêng, gồm `applied` và mốc so sánh trước khi dựng. Studio chỉ ghi nhận mã được xác nhận bằng `--trial`. Giữ tệp này cùng `youtube.json`. Sau khi có số liệu của tập mới, lặp lại hai bước đầu cho tập tiếp theo. `feedback.comparisons` đối chiếu từng thử nghiệm đã ghi nhận qua `baseline`, số tập nền `count`, giá trị mới `observed`, mục tiêu cũ `target`, chênh lệch `deltaPoints` và `metTarget`. Chênh lệch âm có lợi với mức giảm. Khi thử `content.angle`, chỉ so sánh nếu CTR của tập mới vẫn đạt `minCtrPercent` đã ghi lúc đề xuất. Khi nhiều thay đổi cùng lúc, `multipleChanges` là `true` và kết quả chỉ để tham khảo. Nếu `minEpisodes` lần thử riêng lẻ gần đây nhất đều chưa đạt và chưa cải thiện, mã đó vào `feedback.paused` trong cửa sổ đang xét.
+Bản dựng lưu `strategy.json` riêng, gồm `applied` và mốc so sánh trước khi dựng. Studio chỉ ghi nhận mã được xác nhận bằng `--trial`. Giữ tệp này cùng `youtube.json`. Với ví dụ trên, sau khi xem và xác nhận thử nghiệm vẫn có trong bản xuất, chạy lệnh sau.
+
+```sh
+npm run channel -- review --metadata build/ep03/release/youtube.json --confirm-reviewed --trial packaging-specific
+```
+
+Khi có hồ sơ duyệt, chỉ các mã được xác nhận ở cả hai bước mới tham gia so sánh. Riêng thử nghiệm được bot phát hiện trong đề cương luôn cần xác nhận trên bản cuối. Sau khi có số liệu của tập mới, lặp lại hai bước đầu cho tập tiếp theo. `feedback.comparisons` đối chiếu từng thử nghiệm đã ghi nhận qua `baseline`, số tập nền `count`, giá trị mới `observed`, mục tiêu cũ `target`, chênh lệch `deltaPoints` và `metTarget`. Chênh lệch âm có lợi với mức giảm. Khi thử `content.angle`, chỉ so sánh nếu CTR của tập mới vẫn đạt `minCtrPercent` đã ghi lúc đề xuất. Khi nhiều thay đổi cùng lúc, `multipleChanges` là `true` và kết quả chỉ để tham khảo. Nếu `minEpisodes` lần thử riêng lẻ gần đây nhất đều chưa đạt và chưa cải thiện, mã đó vào `feedback.paused` trong cửa sổ đang xét.
 
 Số liệu này giúp đặt giả thuyết cho lần dựng sau. Chủ đề, lịch đăng và nguồn người xem đều có thể ảnh hưởng đến kết quả. Không suy ra quan hệ nhân quả hoặc dùng hiệu suất kênh làm nguồn kiểm chứng nội dung phim. Giữ lịch sử kênh và các báo cáo phân tích ở nơi riêng tư.

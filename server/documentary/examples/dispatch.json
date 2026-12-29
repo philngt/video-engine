@@ -1,0 +1,38 @@
+{
+  "id":"dispatch",
+  "title":"Đơn hàng qua đêm",
+  "thumbnailText":"Ai nhận ca đêm?",
+  "description":"Mô hình hư cấu kể chuyện chuyển một tác vụ sang máy khác.",
+  "channel":"channel.json",
+  "fiction":true,
+  "chapters":[{"title":"Chuyển ca","shots":[
+    {
+      "id":"depart","kind":"network","seconds":3,"claim":"fiction",
+      "data":{"nodes":["Máy gửi","Máy nhận"],"edges":[[0,1]]},
+      "beat":{
+        "action":"Máy gửi chuyển tác vụ qua đường nối.",
+        "effect":"Máy bên phải sáng lên khi nhận tác vụ.",
+        "before":{"cast":"không người","props":"tác vụ bên trái","space":"phòng máy","light":"xanh đêm"},
+        "after":{"cast":"không người","props":"tác vụ bên phải","space":"phòng máy","light":"xanh đêm"},
+        "focus":[0.70,0.32,0.24,0.36]
+      },
+      "variants":[{"id":"transfer","when":{"visual.profile":"cinematic"},
+        "visual":{"kind":"dispatch","data":{"stage":"transfer"}},
+        "focus":[0.66,0.28,0.18,0.43]}]
+    },
+    {
+      "id":"finish","kind":"terminal","seconds":2,"claim":"fiction",
+      "data":{"lines":["Máy nhận xử lý tác vụ","Đã hoàn tất"]},
+      "beat":{
+        "action":"Máy nhận xử lý lần lượt từng phần.",
+        "effect":"Dấu xác nhận cho biết tác vụ đã hoàn tất.",
+        "before":{"cast":"không người","props":"tác vụ bên phải","space":"phòng máy","light":"xanh đêm"},
+        "after":{"cast":"không người","props":"tác vụ hoàn tất","space":"phòng máy","light":"xanh đêm"},
+        "focus":[0.10,0.35,0.39,0.34]
+      },
+      "variants":[{"id":"complete","when":{"visual.profile":"cinematic"},
+        "visual":{"kind":"dispatch","data":{"stage":"complete"}},
+        "focus":[0.43,0.28,0.14,0.25],"anchor":[0.66,0.30,0.18,0.38]}]
+    }
+  ]}]
+}

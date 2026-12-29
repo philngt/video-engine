@@ -74,7 +74,7 @@ function observation(episode, minViews) {
     for (const d of episode.suggestions) {
       if (!range(d?.start, duration) || !range(d.end,duration) || d.end <= d.start ||
           !range(d.dropPoints,10000)) continue;
-      const key = d.start < 30 ? 'openingDropPoints' : 'bodyDropPoints';
+      const key = Math.round(d.start * 1000) < 30_000 ? 'openingDropPoints' : 'bodyDropPoints';
       values[key] = Math.max(values[key] ?? 0,d.dropPoints);
     }
   }
@@ -105,30 +105,33 @@ function compare(rows,minEpisodes) {
   return comparisons;
 }
 
-export function deriveFeedback(history, {channel,series,video,goals={}} = {}) {
+export function deriveFeedback(history, {channel,series,video,goals={},origins={},onEligible} = {}) {
   const {minViews,minEpisodes,targetCtrPercent,targetViewPercent,dropPoints,window} = {...defaults.growth,...goals};
   const targets = {ctrPercent:targetCtrPercent, averageViewPercentage:targetViewPercent,
     openingDropPoints:dropPoints,bodyDropPoints:dropPoints};
   const result = {status:'disabled',sampleSize:0,metrics:{},counts:{},targets,
     references:[],comparisons:[],experiments:[],paused:[]};
-  if (history == null) return result;
+  if (history == null || history.synthetic === true) return result;
   if (typeof channel !== 'string' || !channel || history.channel !== channel || !Array.isArray(history.episodes)) {
     throw Error('Invalid strategy history channel');
   }
   if (![minViews,minEpisodes,window].every(n => Number.isSafeInteger(n) && n > 0) ||
       minViews > 1_000_000_000 || minEpisodes > window || window > 100 || !Object.values(targets).every(n => range(n,100)) ||
       !dropPoints) throw Error('Invalid strategy feedback goals');
-  const rows = [], seen = new Set();
+  const rows = [], seen = new Set(), releases = new Set();
   // channelHistory orders packages newest first. Never count a copied export
   // twice, a different series, an unbound cut or the video under revision.
   for (const e of history.episodes) {
     if (!e || (e.series ?? null) !== (series ?? null) || (e.channel != null && e.channel !== channel) ||
         (video && [e.id,e.strategyVideo,e.video].includes(video)) || seen.has(e.video) ||
-        e.releaseHash !== e.metadataHash) continue;
+        e.synthetic === true || typeof e.releaseHash !== 'string' || !/^[a-f0-9]{64}$/u.test(e.releaseHash) ||
+        e.releaseHash !== e.metadataHash || releases.has(e.releaseHash)) continue;
     const row = observation(e,minViews);
     if (!row) continue;
     rows.push(row);
+    onEligible?.(e);
     seen.add(e.video);
+    releases.add(e.releaseHash);
     if (rows.length >= window) break;
   }
   result.sampleSize = rows.length;
@@ -146,6 +149,9 @@ export function deriveFeedback(history, {channel,series,video,goals={}} = {}) {
   // require BOTH measures on the same releases, not two unrelated medians.
   const candidates = [];
   for (const [id,group,field,metric,label,value] of trials) {
+    // Locked choices must not consume a group slot ahead of another eligible field.
+    const origin = origins[group + '.' + field];
+    if (origin && origin !== 'default') continue;
     const cohort = rows.filter(r => r.values[metric] != null &&
       (id !== 'angle-payoff' || r.values.ctrPercent >= targetCtrPercent));
     const target = targets[metric];

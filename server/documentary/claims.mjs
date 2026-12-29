@@ -1,4 +1,7 @@
 import { publicLink } from '../research.mjs';
+import { compare, conditional } from './quantities.mjs';
+import { factBasis, sceneText } from './publication.mjs';
+export { auditPublication } from './publication.mjs';
 
 const normalized = text => text.normalize('NFC').replace(/\s+/gu, ' ').trim();
 const valid = (s, limit) => typeof s === 'string' && !!s.trim() && !s.includes('\0') && s.length <= limit;
@@ -20,31 +23,6 @@ export function sourceTable(records = []) {
   return table;
 }
 
-// A spoken excerpt should still sound conditional when separated from the image.
-// Semantic review remains necessary for the rest of the sentence and for other languages.
-function conditional(line, language) {
-  const intro = normalized(line).toLowerCase().slice(0,120);
-  if (language.startsWith('vi')) {
-    return /(?:^|[^\p{L}])(?:nếu|giả sử|giả định|giả thuyết|thử hình dung|hãy hình dung|thử tưởng tượng|hãy tưởng tượng|kịch bản|liệu|có thể|có lẽ|có khả năng|biết đâu|trường hợp)(?!\p{L})/u.test(intro);
-  }
-  if (language.startsWith('en')) {
-    return /\b(?:if|imagine|suppose|perhaps|hypothes(?:is|ize)|hypothetically|scenario|could|might|may|possibly|assuming)\b/u.test(intro);
-  }
-  return true;
-}
-
-// Match the printed quantity before TTS. Never convert power into energy,
-// change a prefix, or treat 1.500 and 1,500 as interchangeable. Human review
-// still has to check which date, population or condition a number describes.
-const quantity = /([-−]?\d+(?:[.,]\d+)*)(?:\s*(%|‰|°[CF]|[kMGTm]?Wh?|[kMG]?Hz|[kMGT]?B|[kMGT]?bps|mAh|[kM]?V|mA|[mk]?g|km\/h|m\/s|[ckm]?m[²³]?|ms|[hs]|[₫$€]|USD|EUR|VNĐ|VND)(?![\p{L}\p{N}]))?/gu;
-function quantities(value) {
-  return Array.from(String(value).matchAll(quantity), ([,digits,unit]) => {
-    const signed = digits.replace('−','-');
-    const key = /^-?\d+[.,]\d{1,2}$/.test(signed) ? signed.replace(',','.') : signed;
-    return [key,unit];
-  });
-}
-
 export function checkClaim(part, table, { fiction, language = 'vi', cli = false } = {}) {
   const claim = part.claim === undefined && cli ? (fiction ? 'fiction' : 'hypothesis') : part.claim;
   const sources = part.sources === undefined && cli ? [] : part.sources;
@@ -63,16 +41,8 @@ export function checkClaim(part, table, { fiction, language = 'vi', cli = false 
   if (cli && part.voice && claim !== 'fiction') requireField(valid(speech,1200), 'voice transcript in say');
   if (claim === 'hypothesis' && speech) requireField(conditional(speech,language), 'conditional narration');
   if (claim === 'fact') {
-    const data = part.data ?? {};
-    const texts = cli ? [part.title, data.title, data.body, data.author, data.kicker, data.labels, data.nodes,
-      data.lines, data.points?.map(p=>p.label), data.values?.map(n=>String(n)+(data.unit ?? ''))] : [];
-    const supported = new Set();
-    for (const [key,unit] of support.flatMap(quantities)) {
-      if (unit !== '%' && unit !== '‰') supported.add(key);
-      if (unit) supported.add(key + unit);
-    }
-    requireField([speech,...texts].flat().flatMap(quantities).every(([key,unit]) =>
-      supported.has(key + (unit ?? ''))), 'unsupported number or unit');
+    const basis = factBasis({...part,support});
+    for (const {field,text} of sceneText(part,cli?'studio':'bot')) compare(text,basis,field);
   }
   return {claim, sources:[...sources], support:support.map(normalized)};
 }

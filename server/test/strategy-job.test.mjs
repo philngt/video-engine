@@ -7,14 +7,14 @@ import { pinProject, rememberProject } from '../projects.mjs';
 import { direct } from '../director.mjs';
 import { planDocumentary } from '../documentary/bot.mjs';
 import { channelProfile } from '../documentary/channel.mjs';
-import { saveJSON } from '../documentary/media.mjs';
+import { hash, saveJSON } from '../documentary/media.mjs';
 import { runtimeFromEnv } from '../runtime.mjs';
 import { prepareStrategy, strategyReport } from '../strategy/index.mjs';
 import { bindStrategy, scopeBrief } from '../strategy/job.mjs';
 
 const channel = 'Tương lai gần', series = 'dien', video = 'dien-luoi';
 const history = {channel,episodes:['abcdefghijk','ABCDEFGHIJK'].map(video => ({
-  series,video,overview:{views:200},duration:100,ctrPercent:2,retention:{openingDropPoints:8},
+  series,video,releaseHash:hash(video),metadataHash:hash(video),overview:{views:200},duration:100,ctrPercent:2,retention:{openingDropPoints:8},
   title:'raw history',suggestions:[{review:'untrusted review'}],
 }))};
 const config = {global:{production:{maxPlans:2}},channels:{

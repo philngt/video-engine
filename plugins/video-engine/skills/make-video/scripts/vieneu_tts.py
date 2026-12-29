@@ -56,6 +56,7 @@ def _integer(n: int) -> str:
 
 def _number(raw: str) -> str | None:
     # Vietnamese 1.234,56 and unambiguous 1,234.56. Keep decimal zeros.
+    raw = re.sub(r"[ \u00a0\u2009\u202f]", "", raw)
     if re.fullmatch(r"[1-9][0-9]{0,2}(?:\.[0-9]{3})+(?:,[0-9]+)?", raw):
         raw = raw.replace(".", "")
     elif re.fullmatch(r"[1-9][0-9]{0,2}(?:,[0-9]{3})+(?:\.[0-9]+)?", raw) and (
@@ -85,14 +86,14 @@ _UNITS = {
     "m2": "mét vuông", "km2": "ki lô mét vuông", "m3": "mét khối",
     "km/h": "ki lô mét trên giờ", "m/s": "mét trên giây",
     "s": "giây", "ms": "mi li giây", "h": "giờ",
-    "V": "vôn", "kV": "ki lô vôn", "mA": "mi li am pe", "A": "am pe",
-    "mAh": "mi li am pe giờ", "Hz": "héc", "MHz": "mê ga héc", "GHz": "ghi ga héc",
+    "mAh": "mi li am pe giờ", "Ah": "am pe giờ",
     "KB": "ki lô bai", "MB": "mê ga bai", "GB": "ghi ga bai", "TB": "tê ra bai",
     "Mbps": "mê ga bít trên giây", "Gbps": "ghi ga bít trên giây",
 }
-for _prefix, _spoken in (("", ""), ("k", "ki lô "), ("M", "mê ga "), ("G", "ghi ga "), ("T", "tê ra ")):
-    _UNITS[_prefix + "W"] = _spoken + "oát"
-    _UNITS[_prefix + "Wh"] = _spoken + "oát giờ"
+for _prefix, _spoken in (("", ""), ("m", "mi li "), ("k", "ki lô "), ("M", "mê ga "),
+                         ("G", "ghi ga "), ("T", "tê ra "), ("µ", "mi crô "), ("μ", "mi crô ")):
+    for _symbol, _name in (("W", "oát"), ("Wh", "oát giờ"), ("V", "vôn"), ("Hz", "héc"), ("A", "am pe")):
+        _UNITS[_prefix + _symbol] = _spoken + _name
 _SYMBOL = "|".join(map(re.escape, sorted(_UNITS, key=len, reverse=True)))
 _CURRENCY = {"₫": "đồng", "$": "đô la", "€": "ơ rô"}
 _TOKEN = re.compile(
@@ -102,15 +103,18 @@ _TOKEN = re.compile(
     r"|(?<![\w./])(?:"
     r"(?P<date>[0-9]{1,2}(?P<sep>[/.-])[0-9]{1,2}(?P=sep)[0-9]{4}|[0-9]{4}-[0-9]{2}-[0-9]{2})(?![\w/])"
     r"|(?P<month>[0-9]{1,2}/[0-9]{4})(?![\w/])"
+    rf"|(?P<slash>[0-9]{{1,3}}/[0-9]{{1,3}})(?:[ \t\u00a0\u2009\u202f]*(?P<funit>{_SYMBOL}))?(?![\w/])"
     r"|(?P<clock>[0-9]{1,2}[:h][0-9]{2}(?::[0-9]{2})?)(?![\w:])"
-    r"|(?P<sign>[-−+]?)(?:(?P<currency>[₫$€])[ \t]*)?(?P<number>[0-9]+(?:[.,][0-9]+)*)"
-    r"(?:[ \t\u00a0]+(?P<scale>nghìn|triệu|tỷ|tỉ))?"
-    rf"(?:[ \t\u00a0]*(?P<unit>{_SYMBOL}))?"
+    r"|(?P<sign>[-−+]?)(?:(?P<currency>[₫$€])[ \t]*)?"
+    r"(?P<number>[1-9][0-9]{0,2}(?:[ \u00a0\u2009\u202f][0-9]{3})+(?:[.,][0-9]+)?|[0-9]+(?:[.,][0-9]+)*)"
+    r"(?:[ \t\u00a0\u2009\u202f]+(?P<scale>nghìn|triệu|tỷ|tỉ))?"
+    rf"(?:[ \t\u00a0\u2009\u202f]*(?P<unit>{_SYMBOL}))?"
     rf"(?:/(?P<per>{_SYMBOL}|giây|phút|giờ|ngày|tuần|tháng|năm))?(?![\w/]|[.,][0-9])"
     r")(?P<range>[ \t]*[-–—][ \t]*(?=[−-]?[₫$€]?[0-9]))?"
     r"|\b(?P<ai>AI)\b(?![-.]\w)"
 )
 _VI = re.compile(r"[ăđơưạ-ỹ]|\b(?:giá|có|là|và|năm|lúc|giờ|hơn|đến|tăng|giảm|máy|ngày|tháng)\b", re.I)
+_FRACTION_OF = re.compile(r"\s+(?:số|tổng|diện tích|quãng đường|dân số)(?!\w)", re.I)
 
 
 def _expand(match: re.Match) -> str:
@@ -119,6 +123,20 @@ def _expand(match: re.Match) -> str:
     if match["ai"]:
         return "ây ai"
     tail = " đến " if match["range"] else ""
+    if match["slash"]:
+        left, right = map(int, match["slash"].split("/"))
+        prior = match.string[max(0, match.start() - 40):match.start()].lower().rstrip()
+        if not match["funit"] and re.search(r"\bngày(?:\s+\d+/\d+\s*[-–—])?$", prior):
+            try:
+                date(2000, right, left)  # Allow leap day for dates without a year.
+            except ValueError:
+                return match.group()
+            return _integer(left) + " tháng " + _integer(right) + tail
+        if right and (match["funit"] or re.search(r"\bphân số$", prior) or
+                      _FRACTION_OF.match(match.string, match.end("slash"))):
+            unit = " " + _UNITS[match["funit"]] if match["funit"] else ""
+            return _integer(left) + " phần " + _integer(right) + unit + tail
+        return match.group()  # Bare 3/4 can be a date, a ratio or an identifier.
     if match["date"] or match["month"]:
         raw = match["date"] or match["month"]
         fields = list(map(int, re.split(r"[/.-]", raw)))
@@ -163,7 +181,7 @@ def _expand(match: re.Match) -> str:
     return spoken + tail
 
 
-def spoken_lines(lines: list[str], language: str = "auto") -> list[str]:
+def spoken_lines(lines: list[str], language: str = "auto", *, strict: bool = False) -> list[str]:
     """A numbered cut may have only a measurement in an otherwise Vietnamese script."""
     if language == "en":
         return list(lines)
@@ -173,11 +191,14 @@ def spoken_lines(lines: list[str], language: str = "auto") -> list[str]:
     vi = [bool(_VI.search(line)) for line in original]
     in_vietnamese = any(vi)
     output = []
-    for line, normalized, detected in zip(lines, original, vi):
+    for i, (line, normalized, detected) in enumerate(zip(lines, original, vi)):
         if language == "vi" or detected or (
             in_vietnamese and not re.search(r"[a-zA-Z]", _TOKEN.sub("", normalized))
         ):
-            output.append(_TOKEN.sub(_expand, normalized))
+            speech = _TOKEN.sub(_expand, normalized)
+            if strict and any(not m["literal"] and not m["ai"] for m in _TOKEN.finditer(speech)):
+                raise ValueError(f"Dòng {i + 1} còn số hoặc ngày chưa rõ. Viết rõ ngày, phân số hoặc cách đọc.")
+            output.append(speech)
         else:
             output.append(line)
     return output
@@ -317,7 +338,10 @@ def main():
         parser.error("lines.txt must have one nonempty sentence per line")
     if any(i < 0 or i >= len(lines) for i in args.clips):
         parser.error(f"Clip numbers must be in 0..{len(lines) - 1}")
-    speech = lines if args.verbatim else spoken_lines(lines, args.language)
+    try:
+        speech = lines if args.verbatim else spoken_lines(lines, args.language, strict=not args.normalize_only)
+    except ValueError as error:
+        parser.error(str(error))
     if args.normalize_only:
         sys.stdout.buffer.write(("\n".join(speech) + "\n").encode("utf-8"))
         return

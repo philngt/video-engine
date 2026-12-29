@@ -187,6 +187,7 @@ export function jobQueues({ state, config, signal, perform, activity, fatal, per
       delete original.fileId;
     }
     data.nextId++;
+    if (lane === 'video') task.queuedAt = Date.now();
     queue.push(task);
     // Accepted video jobs have exactly one possible outgoing message, the approved MP4.
     if (lane === 'video') return;
@@ -216,6 +217,9 @@ export function jobQueues({ state, config, signal, perform, activity, fatal, per
           attachStory(waiting, task.id, projectRecord(data, task.id));
         } else waiting.missingStory = task.id;
       }
+    }
+    if (task.usage) {
+      delete task.usage.folders;
     }
     task.status = status;
     if (status === 'done' || task.delivered) {
@@ -279,6 +283,11 @@ export function jobQueues({ state, config, signal, perform, activity, fatal, per
     delete task.readyAt;
     task.context ??= history(data, task.id);
     task.startedAt = Date.now();
+    if (lane === 'video') {
+      const wait = Math.max(0,task.startedAt-(task.queuedAt ?? task.startedAt));
+      task.waitMs = (task.waitMs ?? 0) + wait;
+      delete task.queuedAt;
+    }
     data.running.push(task);
     const controller = new AbortController();
     live.set(task.id, controller);
@@ -296,6 +305,7 @@ export function jobQueues({ state, config, signal, perform, activity, fatal, per
       data.running.splice(data.running.indexOf(task), 1);
       if (lane === 'video' && answer?.replan && !task.uploadStarted && !task.delivered) {
         changePlan(task, answer.replan);
+        task.queuedAt = Date.now();
         // An existing job keeps its place in the system even when the
         // admission limit is full. Give other ready jobs a turn first.
         data.queues.video.push(task);
@@ -325,7 +335,10 @@ export function jobQueues({ state, config, signal, perform, activity, fatal, per
     if (data.recent.length) lines.push('Gần đây');
     for (const job of data.recent) {
       const reason = job.status === 'failed' && job.failure ? ' · ' + job.failure : '';
-      lines.push(title(job) + ' · ' + states[job.status] + reason + (job.retriedAs ? ' → #' + job.retriedAs :
+      const usage = job.usage ? ' · ' + job.usage.plans + ' phương án, ' + job.usage.calls +
+        ' lượt agent, ' + Math.ceil((job.usage.elapsedMs || 0)/1000) + 's, chờ ' +
+        Math.ceil((job.waitMs || 0)/1000) + 's, đỉnh ' + Math.ceil((job.usage.peakBytes || 0)/1048576) + ' MiB' : '';
+      lines.push(title(job) + ' · ' + states[job.status] + reason + usage + (job.retriedAs ? ' → #' + job.retriedAs :
         job.delivered && job.documentary ? ' · bản xem thử đã gửi · ' + job.folder + '/release/master.mp4' :
         job.delivered && job.status !== 'done' ? ' · phim đã gửi' : retryable(job) ? ' · /retry ' + job.id : ''));
     }

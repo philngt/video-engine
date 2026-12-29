@@ -17,6 +17,10 @@ python "$SKILL_DIR/scripts/vieneu_tts.py" --normalize-only --language vi < lines
 
 Chọn `--language vi` cho bài tiếng Việt. Công cụ đổi `180 GW` thành “một trăm tám mươi ghi ga oát”, `17%` thành “mười bảy phần trăm”, `30.000 ₫` thành “ba mươi nghìn đồng” và `AI` đứng riêng thành “ây ai”. Công cụ cũng đọc ngày, giờ, khoảng giá trị và số âm. Dùng dấu chấm tách hàng nghìn và dấu phẩy thập phân như `1.234,50`. Viết đúng chữ hoa và thường của ký hiệu đơn vị. Kiểm tra các số còn sót, đơn vị lạ, mã sản phẩm và tên riêng trước khi thu. Với ký hiệu nhiều nghĩa, viết rõ cách đọc.
 
+Có thể tách nhóm ba chữ số bằng khoảng trắng thường, khoảng trắng mảnh hoặc khoảng trắng không ngắt. Ví dụ, `1 500–2 000 kWh` được đọc là “một nghìn năm trăm đến hai nghìn ki lô oát giờ”. Phân biệt `12 mW` với `12 MW` và `2 mV` với `2 MV`. Các dạng `100 mWh` và `230 kHz` cũng được chuyển thành chữ.
+
+Viết `ngày 3/4` cho mốc lịch, `phân số 3/4` hoặc `3/4 kg` cho tỷ lệ. Bản xem trước giữ nguyên `3/4` đứng riêng để người viết nhận ra chỗ còn mơ hồ. Lúc thu bằng chế độ tiếng Việt, công cụ dừng trước khi nạp mô hình nếu gặp dạng này, ngày không hợp lệ hoặc giờ sai. Hãy làm rõ trong câu gốc và xem lại bản đọc.
+
 Chọn `--language en` để giữ nguyên tiếng Anh hoặc `--verbatim` cho lời đã phiên âm. Mặc định `--language auto` tìm dấu hiệu tiếng Việt trên từng dòng. Dòng chỉ có số và đơn vị được xử lý theo ngữ cảnh cả bài, kể cả khi chỉ thu lại một đoạn. Với bài rất ngắn hoặc không dấu, nên chỉ định ngôn ngữ.
 
 Chạy từ thư mục chứa `lines.txt`. Nghe thử đoạn có số liệu trước khi thu hết.

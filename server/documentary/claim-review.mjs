@@ -43,11 +43,13 @@ export function splitParts(episode) {
 export async function reviewClaims(episode, job, {agent,reviewModel,onStage,strategy}) {
   const {bin,model,runtime,signal,evidence=[]} = job;
   const {title,thumbnailText,description,fiction} = episode;
+  const shortTitles = (episode.shortChapters ?? []).map(i=>episode.chapters[i].title);
   const all = splitParts(episode).map(({title,id,part})=>({chapter:title,id,...part}));
   const findings = {};
   const revised = [];
   const batchSize = 12;
-  const eligible = strategy ? strategyReport(strategy,all.map(p=>p.id)).recommended : [];
+  const report = strategy && strategyReport(strategy,all.map(p=>p.id));
+  const eligible = report?.recommended ?? [];
   const observed = new Set();
   for (let i=0; i<all.length; i+=batchSize) {
     signal.throwIfAborted();
@@ -58,11 +60,11 @@ export async function reviewClaims(episode, job, {agent,reviewModel,onStage,stra
     const previousVisual = all[i-1]?.visual, nextVisual = all[i+batchSize]?.visual;
     // Only prompt the reviewer with eligible, fixed editorial instructions.
     // The opening, title and thumbnail can be attested in the first batch.
-    const trials = (strategy?.snapshot.feedback.experiments ?? []).filter(t =>
+    const trials = (report?.feedback.experiments ?? []).filter(t =>
       eligible.includes(t.id) && (!i || !['hook-earlier','packaging-specific'].includes(t.id)) &&
       parts.some(p => strategy.forScene(p.id).applied.includes(t.id))
     ).map(({id,value}) => ({id,value}));
-    const text = JSON.stringify({title,thumbnailText,description,fiction,parts,records,
+    const text = JSON.stringify({title,thumbnailText,description,shortTitles,fiction,parts,records,
       ...(strategy && {trials,strategy:brief(strategy.snapshot),sceneStrategies:sceneBriefs(strategy,parts.map(p=>p.id))}),
       format:job.direction?.format, motion:job.direction?.motion, previousVisual, nextVisual});
     let assessment;

@@ -350,8 +350,10 @@ test('queued images hold only an id; cancellation interrupts downloads and faile
   };
   await bot.send('/video busy');
   await bot.send(undefined, { photo, caption: '/video joke' });
+  const {queuedAt} = bot.state.data.queues.video[0];
+  assert.ok(Number.isSafeInteger(queuedAt) && queuedAt <= Date.now());
   assert.deepEqual(bot.state.data.queues.video, [{
-    id: 2, mode: 'video', text: 'joke', fileId: 'full', model: '', profile: 'auto', context: [],
+    id: 2, mode: 'video', text: 'joke', fileId: 'full', model: '', profile: 'auto', context: [], queuedAt,
   }]);
   gate.resolve('VOICE_UNSUPPORTED');
   const pending = await started.promise;
@@ -526,4 +528,21 @@ test('documentary renders reviewed clips, resumes after a failed cut, edits and 
   assert.equal(bot.state.data.projects[3].series,'paths');
   assert.equal(bot.state.data.projects[3].strategyVideo,'crossroads');
   assert.equal(sessions.length,5);
+});
+
+test('cumulative agent budget stops silently even when the director could fall back', async t => {
+  const { boot, config, messages, videos } = await fixture(t, () => 'OK');
+  Object.assign(config,{video:true,videoAgentCalls:1});
+  const bot = boot();
+  await bot.send('/video test');
+  await bot.idle();
+  const job = bot.state.data.recent[0];
+  assert.equal(job.status,'failed');
+  assert.equal(job.usage.calls,1);
+  assert.equal(job.usage.plans,1);
+  assert.ok(job.waitMs >= 0);
+  assert.match(job.failure,/lượt gọi agent/);
+  assert.deepEqual([messages,videos],[[],[]]);
+  await bot.send('/queue');
+  assert.match(messages.at(-1),/lượt gọi agent.*retry/);
 });

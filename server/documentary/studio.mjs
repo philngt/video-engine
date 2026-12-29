@@ -8,7 +8,8 @@ import { applyChannel, assertDuration, assertFactPolicy, loadStrategy,
   prepareStrategy, strategyReport } from '../strategy/index.mjs';
 import { speechLanguage, voicePaths } from '../voice.mjs';
 import { channelProfile } from './channel.mjs';
-import { checkClaim, sourceTable } from './claims.mjs';
+import { auditPublication, checkClaim, sourceTable } from './claims.mjs';
+import { directShot, inspectPicture } from './directing.mjs';
 import { finishEpisode } from './episode.mjs';
 import { mediaDuration } from './mix.mjs';
 import { analyzeReference, digest, hash, loadJSON, localFile, saveJSON, searchCatalog, subtitleStats, validateCatalog } from './media.mjs';
@@ -16,7 +17,7 @@ import { analyzeReference, digest, hash, loadJSON, localFile, saveJSON, searchCa
 const run = promisify(execFile);
 const scripts = fileURLToPath(new URL('../../plugins/video-engine/skills/make-video/scripts/', import.meta.url));
 const visual = join(scripts, 'documentary_visuals.py');
-const kinds = new Set(['chart','infographic','network','map','terminal','news','social','robot-hall','council','crowd','stock']);
+const kinds = new Set(['chart','infographic','network','map','terminal','news','social','dispatch','oxygen','robot-hall','council','crowd','stock']);
 const check = (ok, field) => { if (!ok) throw Error('Invalid episode field ' + field); };
 const text = s => typeof s === 'string' && !!s.trim() && !s.includes('\0');
 const seconds = n => Number.isFinite(n) && n >= 0.25 && n <= 600;
@@ -61,14 +62,18 @@ export function planEpisode(episode, language = 'vi', policy, trials = []) {
   const { snapshot } = policy;
   const catalog = validateCatalog(episode.assets);
   check(Array.isArray(episode.chapters) && episode.chapters.length > 0 && episode.chapters.length <= 120, 'chapters');
-  const cuts = [], ids = new Set();
+  const cuts = [], ids = new Set(), beats = [];
+  const directed = episode.chapters.some(section => Array.isArray(section.shots) &&
+    section.shots.some(shot => shot?.beat !== undefined || shot?.variants !== undefined));
   let minimumSeconds = 0;
   for (const [chapter, section] of episode.chapters.entries()) {
     check(text(section.title) && Array.isArray(section.shots) && section.shots.length, 'chapter');
-    for (const shot of section.shots) {
+    for (const input of section.shots) {
       check(cuts.length < 3000, 'too many shots');
-      check(text(shot.id) && kinds.has(shot.kind), 'shot.id/kind');
-      const scene = policy.forScene(shot.id);
+      check(text(input.id) && kinds.has(input.kind), 'shot.id/kind');
+      const scene = policy.forScene(input.id);
+      const {shot,beat} = directed ? directShot(input,scene,beats.at(-1),kinds) : {shot:input};
+      if (beat) beats.push(beat);
       const id = scene.context.scene;
       check(!ids.has(id), 'shot.id');
       ids.add(id);
@@ -80,7 +85,7 @@ export function planEpisode(episode, language = 'vi', policy, trials = []) {
       check(shot.kind !== 'stock' || catalog.has(shot.asset), 'stock asset');
       if (shot.claim === 'fact') {
         const fields = { chart:['labels','values'],infographic:['labels','values'],map:['points'],
-          network:['nodes'],terminal:['lines'],news:['author','body'],social:['author','body'] };
+          network:['nodes'],oxygen:['lines'],terminal:['lines'],news:['author','body'],social:['author','body'] };
         check((fields[shot.kind] ?? []).every(key => shot.data?.[key]?.length),'factual visual data');
       }
       const approved = {...shot,id,...checkClaim(shot,table,{fiction:episode.fiction,language,cli:true})};
@@ -100,6 +105,7 @@ export function planEpisode(episode, language = 'vi', policy, trials = []) {
   // set a limit. Deduplicate chapter numbers before counting clips.
   const limit = snapshot.origins['growth.maxShorts'] === 'default' ? undefined : snapshot.groups.growth.maxShorts;
   const clips = {shorts:shorts.slice(0,limit), shortChapters:[...new Set(shortChapters)].slice(0,limit)};
+  const publication = auditPublication({...episode,...clips},cuts.map(({chapter,shot}) => ({...shot,chapter})),{language});
   const credits = new Set(episode.credits ?? []);
   for (const {shot} of cuts) {
     for (const url of shot.sources ?? []) credits.add(url);
@@ -108,9 +114,10 @@ export function planEpisode(episode, language = 'vi', policy, trials = []) {
       credits.add([a.title ?? a.id, a.author, a.license, a.source, a.changes].filter(Boolean).join(' · '));
     }
   }
-  return { cuts, catalog, credits: [...credits], minimumSeconds, clips,
+  return { cuts, catalog, credits: [...credits], minimumSeconds, clips, publication,
     strategy:strategyReport(policy,[...ids],{trials}),
-    direction: editorialDirection('explainer',false,cuts.some(({shot}) => shot.say || shot.voice)),
+    direction: { ...editorialDirection('explainer',false,cuts.some(({shot}) => shot.say || shot.voice)),
+      ...(directed && {beats}) },
     layoutWarnings: layoutWarnings(cuts) };
 }
 
@@ -209,6 +216,7 @@ async function renderCut(cut, ctx, scene) {
 // The CLI is for trusted local projects. A bot cannot submit filesystem paths,
 // command names, publication requests or render settings through this entry.
 export async function renderEpisode(file, options = {}) {
+  const started = performance.now();
   const { out, draft=false, workers=1, device='cpu', shard, assemble=false,
     signal=new AbortController().signal, onStage=()=>{} } = options;
   signal.throwIfAborted();
@@ -260,14 +268,25 @@ export async function renderEpisode(file, options = {}) {
   await Promise.allSettled(Array.from({length:concurrency},worker));
   ctx.signal.throwIfAborted();
   assertDuration(inputs.reduce((total, input) => total + input.frames, 0) / fps,policy.snapshot);
-  if (shard) return {shard,shots:inputs.map(({id,hit})=>({id,hit}))};
-  const result = await finishEpisode({dir,inputs,episode:{...episode,...clips,credits},channel,strategy,
+  if (shard) return {shard,elapsedMs:Math.round(performance.now()-started),shots:inputs.map(({id,hit})=>({id,hit}))};
+  const pictureQA = join(dir,'picture-qa.json');
+  const checkPicture = async ({master,chapters}) => {
+    if (!direction.beats) return;
+    const audit = await inspectPicture({master,chapters,beats:direction.beats,fps,signal});
+    if (audit.issues.length) {
+      await saveJSON(join(dir,'picture-rejection.json'),audit);
+      throw Error('Studio direction: review motion or continuity in ' + audit.issues.join(', '));
+    }
+    await saveJSON(join(dirname(master),'picture-qa.json'),audit);
+  };
+  const result = await finishEpisode({dir,inputs,episode:{...episode,...clips,credits},channel,strategy,checkPicture,
     signal,music,effects,width,height,fps});
   const cached = inputs.filter(i => i.hit).length;
+  const elapsedMs = Math.round(performance.now()-started);
   await saveJSON(join(dir,'production.json'),{ settings:{...settings,workers:concurrency}, channel, strategy,
-    episode:episode.id, direction, layoutWarnings,
+    episode:episode.id, releaseHash:hash(await loadJSON(result.metadata)), direction, layoutWarnings, elapsedMs,
     shots:inputs.map(({id,key,hit})=>({id,key,hit})), credits, cached });
-  return { ...result,cached,layoutWarnings };
+  return { ...result,cached,elapsedMs,layoutWarnings,...(direction.beats && {pictureQA}) };
 }
 
 if (import.meta.main) {
@@ -292,7 +311,7 @@ if (import.meta.main) {
       const {cuts,credits,direction,layoutWarnings,strategy,minimumSeconds,clips} = plan;
       const claims = Object.fromEntries(['fact','hypothesis','fiction'].map(c =>
         [c,cuts.filter(({shot}) => shot.claim===c).length]));
-      result = { shots:cuts.length, credits, chapters:cuts.at(-1).chapter+1, claims, direction, layoutWarnings,
+      result = { shots:cuts.length, credits, publication:plan.publication, chapters:cuts.at(-1).chapter+1, claims, direction, layoutWarnings,
         minimumSeconds, shorts:clips.shorts.length || clips.shortChapters.length, strategy };
     } else throw Error('studio render|plan|search <episode.json> or studio inspect <local.mp4>');
     console.log(JSON.stringify(result,null,2));

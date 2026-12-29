@@ -21,6 +21,19 @@
         {
           "id": "test", "kind": "terminal", "seconds": 6, "claim": "fact",
           "title": "MOXIE đã làm được gì trên Sao Hỏa?",
+          "beat": {
+            "action": "Theo dõi kết quả thử nghiệm của MOXIE.",
+            "effect": "Thấy tổng lượng oxy đã tạo sau các lần vận hành.",
+            "before": {"cast":"không người","props":"thiết bị","space":"Sao Hỏa","light":"ánh sáng đỏ"},
+            "after": {"cast":"không người","props":"kết quả thử nghiệm","space":"Sao Hỏa","light":"ánh sáng đỏ"},
+            "focus": [0.08,0.33,0.52,0.37]
+          },
+          "variants": [{
+            "id": "mars-test", "when": {"visual.profile":"cinematic"},
+            "visual": {"kind":"oxygen","data":{"stage":"test","kicker":"MINH HỌA THỬ NGHIỆM",
+              "lines":["MOXIE trên Sao Hỏa","16 lần vận hành","Tổng cộng 122 g oxy"]}},
+            "focus": [0.62,0.41,0.21,0.29]
+          }],
           "data": {
             "kicker": "KẾT QUẢ THỬ NGHIỆM",
             "lines": ["Thiết bị      MOXIE", "Số lần chạy   16", "Tổng lượng    122 g oxy"],
@@ -37,6 +50,19 @@
         {
           "id": "return", "kind": "terminal", "seconds": 8, "claim": "hypothesis",
           "title": "Nếu có một nhà máy oxy trên Sao Hỏa?",
+          "beat": {
+            "action": "Đặt giả định mở rộng thử nghiệm thành nhà máy.",
+            "effect": "Nêu câu hỏi còn bỏ ngỏ về nhu cầu điện.",
+            "before": {"cast":"không người","props":"kết quả thử nghiệm","space":"Sao Hỏa","light":"ánh sáng đỏ"},
+            "after": {"cast":"không người","props":"nhà máy trong giả thuyết","space":"Sao Hỏa","light":"ánh sáng đỏ"},
+            "focus": [0.08,0.33,0.52,0.37]
+          },
+          "variants": [{
+            "id": "mars-scale", "when": {"visual.profile":"cinematic"},
+            "visual": {"kind":"oxygen","data":{"stage":"scale",
+              "lines":["Nếu có nhà máy oxy","cho chuyến trở về?","Cần bao nhiêu điện?"]}},
+            "focus": [0.54,0.31,0.40,0.27]
+          }],
           "data": {
             "kicker": "KỊCH BẢN TƯƠNG LAI",
             "lines": ["Liệu tàu có thể lấy oxy tại chỗ", "cho chuyến trở về Trái Đất?", "Hệ thống sẽ cần bao nhiêu điện?"],

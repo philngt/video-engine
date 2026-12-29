@@ -4,6 +4,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { chatActivity } from './activity.mjs';
 import { conversation, telegramId } from './state.mjs';
 import { createScheduler, jobId, jobQueues } from './jobs.mjs';
+import { monitorJob } from './budget.mjs';
 import { runAgent } from './agent.mjs';
 import { prepareRenderers, produceVideo, ReplanRequired } from './production.mjs';
 import { MAX_IMAGE_BYTES, splitMessage, validFileId } from './telegram.mjs';
@@ -179,15 +180,19 @@ function createChat({ config, api, username, state, signal, chatId, scheduler, m
     const runtime = { ...runtimeFromEnv(), ...config.runtime, models };
     const quality = config.quality ?? qualityFromEnv();
     const deadline = AbortSignal.timeout(video ? quality.timeoutMinutes * 60_000 : task.mode === 'story' ? 360_000 : 180_000);
-    const request = AbortSignal.any([signal, cancel, deadline]);
+    const budget = video ? monitorJob(config,task,save) : null;
+    const invoke = budget ? budget.agent(agent) : agent;
+    const request = AbortSignal.any([signal, cancel, deadline, ...(budget ? [budget.signal] : [])]);
     let dir, folder, binding;
     let stage = 'agent';
     try {
+      request.throwIfAborted();
       dir = await mkdtemp(join(dataDir, video ? 'film-' : 'chat-'));
       folder = dir.slice(dataDir.length + 1);
       request.throwIfAborted();
       if (video) {
         task.folder = folder;
+        budget.attach(folder);
         // The selector resolves "auto" into a concrete profile. Only the
         // sender's original preference constrains subsequent directions.
         task.requestedProfile ??= task.profile;
@@ -221,16 +226,18 @@ function createChat({ config, api, username, state, signal, chatId, scheduler, m
         request.throwIfAborted();
       }
       if (task.mode !== 'chat') {
-        binding = await direct(job, task, agent, onStage, log, {
+        binding = await direct(job, task, invoke, onStage, log, {
           owner:admin,channelFile:config.channelFile,configFile:config.strategyFile,
           historyFile:config.channelHistory,series:config.strategySeries,
         });
         onStage(labels[task.mode]);
       }
+      const planLimit = binding?.strategy.snapshot.groups.production.maxPlans;
+      if (video && planLimit && task.usage.plans > planLimit) return failure('Đã hết số phương án theo chiến lược.');
       request.throwIfAborted();
       if (video) stage = 'render';
       const previous = task.documentary && (task.resumeFolder || projectRecord(data, task.editId)?.folder);
-      const options = { agent, quality, reviewModel: config.reviewModel, onStage };
+      const options = { agent:invoke, quality, reviewModel: config.reviewModel, onStage };
       const { answer, clip } = task.documentary ? await produceDocumentary(job, {
         ...options, ...binding, owner:admin, previous: /^film-[a-z0-9]{6}$/i.test(previous) ? join(dataDir, previous) : undefined,
         resume: !!task.resumeFolder,
@@ -263,6 +270,8 @@ function createChat({ config, api, username, state, signal, chatId, scheduler, m
           return failure('Giọng hoặc ngôn ngữ bạn chọn chưa được hỗ trợ.');
         }
         if (!clip) throw new Error('No reviewed film');
+        await budget.beforeUpload();
+        request.throwIfAborted();
         stage = 'upload';
         task.uploadStarted = true;
         onStage('gửi video', 'upload_video');
@@ -282,15 +291,16 @@ function createChat({ config, api, username, state, signal, chatId, scheduler, m
       return reply;
     } catch (error) {
       if (signal.aborted || cancel.aborted) return;
+      if (budget?.signal.aborted && !task.uploadStarted) return failure(budget.signal.reason.message);
       if (stage === 'render' && !task.uploadStarted) {
-        const round = task.recovery?.round ?? 1;
+        const round = task.usage.plans;
         const rejected = error instanceof ReplanRequired ? error.failure : deadline.aborted ? {
           code: 'VIDEO_TIMEOUT', phase: 'render',
           issues: ['Phương án vượt thời gian dựng. Giảm chi phí kết xuất, đo thử một cảnh khó trước khi dựng cả phim.'],
         } : undefined;
         if (rejected?.needsResearch) delete task.evidence;
         const maxPlans = binding?.strategy.snapshot.groups.production.maxPlans;
-        if (rejected && (!config.videoMaxPlans || round < config.videoMaxPlans) && (!maxPlans || round < maxPlans)) {
+        if (rejected && round < (config.videoMaxPlans ?? 3) && (!maxPlans || round < maxPlans)) {
           if (task.documentary) {
             // Only the host-created outline and verified cuts can be resumed.
             // Reassess the script from scratch after a factual correction.
@@ -334,6 +344,7 @@ function createChat({ config, api, username, state, signal, chatId, scheduler, m
       if (video) return failure('Chưa dựng được phim.');
       return failure('Codex chưa trả lời được. Hãy kiểm tra đăng nhập, model và kết nối trên máy chủ.');
     } finally {
+      budget?.close();
       if (hasImage && dir) await rm(join(dir, 'reference.png'), { force: true })
         .catch(() => log('Chưa xóa được ảnh tham chiếu của ' + folder + '.'));
       if (!video && dir) await rm(dir, { recursive: true, force: true });

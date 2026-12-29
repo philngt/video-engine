@@ -14,6 +14,9 @@ export function editorialDirection(format, still = false, narrated = true) {
   const key = still ? 'still' : Object.hasOwn(directions, format) ? format : 'narrative';
   return {
     staging: directions[key],
+    ...(['narrative','explainer','walkthrough'].includes(key) && {
+      continuity: 'Mỗi cảnh ghi hành động, hệ quả và dấu hiệu nhìn thấy. Nối trạng thái nhân vật, vật cầm, không gian và ánh sáng từ cuối cảnh trước sang đầu cảnh sau. Nêu lý do nếu có bước nhảy. Đối chiếu lại trên hình trước và sau điểm cắt.',
+    }),
     text: 'Bỏ dải tiêu đề, số cảnh và khung trang trí lặp. Chỉ hiện chữ hoặc biểu đồ đúng lúc cần đối chiếu. Giữ nhãn giả thuyết và hư cấu.',
     evidence: 'Đối chiếu từng dữ kiện với nguồn. Tách quan sát khỏi dự đoán, nêu rõ điều kiện và giới hạn của suy luận.',
     ...(narrated && { speech: 'Giữ số và đơn vị gốc trên hình. Chuẩn hóa bản đọc tiếng Việt trước TTS rồi dựng theo thời lượng giọng thật.' }),

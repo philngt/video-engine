@@ -5,6 +5,7 @@ import { mkdir, mkdtemp, open, rename, rm, stat, writeFile } from 'node:fs/promi
 import { extname, isAbsolute, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { publicLink } from '../research.mjs';
+import { auditSpeech, checkSubtitles } from './speech-audit.mjs';
 
 const run = promisify(execFile);
 const clock = 48000;
@@ -94,7 +95,7 @@ function subtitlePages(text) {
     .replace(/[{}\\]|<(?=[a-zA-Z/!?])/gu, c => String.fromCharCode(c.charCodeAt(0) + 0xfee0));
   // Keep quantities together. A single word on a new line draws attention
   // away from the shot, so balance the two lines around a natural pause.
-  const tokens = clean.trim().replace(/(\d) (?=(?:[kMGT]?Wh?|[ckm]?m[²³]?|[mk]?g|[KMGT]B|USD|VND|đồng|giờ|phút|giây|triệu|tỷ|%)(?![\p{L}\p{N}]))/gu,'$1\u00a0')
+  const tokens = clean.trim().replace(/(\d) (?=(?:\d{3}|[mkMGTµμ]?(?:Wh?|V|A|Hz)|[ckm]?m[²³]?|[mk]?g|[KMGT]B|USD|VND|đồng|giờ|phút|giây|triệu|tỷ|%)(?![\p{L}\p{N}]))/gu,'$1\u00a0')
     .split(/ +/u);
   check(tokens[0], 'empty subtitle');
   const lines = [];
@@ -148,7 +149,7 @@ async function subtitleTrack(path, pages, duration, language) {
   await writeFile(path, srt);
   const lang = language.split('-')[0];
   const code = ['vi', 'vie'].includes(lang) ? 'vie' : ['en', 'eng'].includes(lang) ? 'eng' : 'und';
-  return { path, language: code, cues: visible.length };
+  return { path, language: code, cues: visible.length, srt };
 }
 
 const subtitleInput = track => track ? [
@@ -365,6 +366,11 @@ async function verify(path, duration, fps, signal, audible, track) {
   check(track ? subtitles.length === 1 && sub.codec_name === 'mov_text' && sub.disposition?.default === 0 &&
     sub.tags?.language === track.language && Number(sub.duration) <= duration + 0.001 :
     !subtitles.length, 'subtitle track mismatch');
+  if (track) {
+    const {stdout} = await run('ffmpeg', ['-nostdin','-v','error',...source(path),
+      '-map','0:s:0','-f','srt','-'], {...options(signal),maxBuffer:Buffer.byteLength(track.srt)+65536});
+    checkSubtitles(track.srt,stdout,path.endsWith('preview.mp4') ? 'preview' : 'master');
+  }
   check(video?.codec_name === 'h264' && audio?.codec_name === 'aac' &&
     Math.abs(Number(video.duration) - duration) <= 1 / fps + 0.002 &&
     Math.abs(Number(audio.duration) - duration) <= 0.06, 'A/V duration or codec mismatch');
@@ -381,8 +387,14 @@ const transcribe = `
 from faster_whisper import WhisperModel
 import json, sys
 model = WhisperModel(sys.argv[1], device="cpu", compute_type="int8", cpu_threads=3, local_files_only=True)
-segments, _ = model.transcribe(sys.argv[2], beam_size=3)
-print(json.dumps([dict(start=s.start, end=s.end, text=s.text) for s in segments], ensure_ascii=False))
+segments, _ = model.transcribe(sys.argv[2], beam_size=3, word_timestamps=True)
+words = []
+for s in segments:
+    if s.words:
+        words.extend(dict(start=w.start, end=w.end, text=w.word) for w in s.words)
+    else:
+        words.append(dict(start=s.start, end=s.end, text=s.text))
+print(json.dumps(words, ensure_ascii=False))
 `;
 
 export function compareTranscript(text, heard) {
@@ -405,7 +417,8 @@ export function compareTranscript(text, heard) {
 export async function masterEpisode({ dir, inputs, music, effects = [], width = 1920,
   disclosureStyle = 'credit', evidenceSources,
   language = 'vi', font = '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',
-  height = 1080, fps = 30, signal, asrModel, previewMaxBytes = previewLimit }) {
+  height = 1080, fps = 30, signal, asrModel, requireNumericAsr = process.env.VIDEO_REQUIRE_NUMERIC_ASR === '1',
+  previewMaxBytes = previewLimit }) {
   signal?.throwIfAborted();
   check(isAbsolute(dir) && Array.isArray(inputs) && inputs.length, 'missing directory or chapters');
   check([width, height].every(n => Number.isInteger(n) && n >= 2 && n <= 8192 && n % 2 === 0) &&
@@ -432,7 +445,7 @@ export async function masterEpisode({ dir, inputs, music, effects = [], width = 
       info.push(media);
     }
     const copy = !overlay && info.every(m => canCopy(m, info[0].video, width, height, fps));
-    const chapters = [], captions = [], concat = [], qa = { videoCopy: copy, chapters: [] };
+    const chapters = [], captions = [], concat = [], parts = [], qa = { videoCopy: copy, chapters: [] };
     let frames = 0, creditEnd = 0;
     for (const [i, input] of inputs.entries()) {
       const label = labels[i];
@@ -453,7 +466,9 @@ export async function masterEpisode({ dir, inputs, music, effects = [], width = 
       const shots = timed(input.shots ?? [], start, length, 'shot');
       chapters.push({ title: input.title, start: seconds(start), end: seconds(end), shots });
       const cues = input.cues?.length ? input.cues : approximate(input.lines, length);
-      captions.push(...timed(cues, start, length, 'cue'));
+      const displayed = timed(cues, start, length, 'cue');
+      captions.push(...displayed);
+      parts.push({input,start:seconds(start),end:seconds(end),captions:displayed.map(c=>c.text)});
       qa.chapters.push({ frames: clip.frames, peakDb: clip.peak,
         ...(label && { label: label.text, labelFrames: label.frames, labelPosition: label.position }),
         captions: input.cues?.length ? 'timed' : cues.length ? 'estimated' : 'none' });
@@ -486,25 +501,43 @@ export async function masterEpisode({ dir, inputs, music, effects = [], width = 
     if (fullTrack) {
       files.unshift('captions.srt');
       if (asrModel) {
-        const { stdout } = await run('python3', ['-c', transcribe, asrModel, master], options(signal));
+        const { stdout } = await run('python3', ['-c', transcribe, asrModel, master],
+          {...options(signal),maxBuffer:16*1024**2});
         const transcript = JSON.parse(stdout);
+        let cursor = 0;
         for (const [i, { start, end }] of chapters.entries()) {
-          const words = inputs[i].spoken ??
-            captions.filter(c => c.start >= start && c.start < end).map(c => c.text).join(' ');
-          const heard = transcript.filter(c => (c.start + c.end) / 2 >= start && (c.start + c.end) / 2 < end);
-          if (words) qa.chapters[i].asr = compareTranscript(words, heard.map(c => c.text).join(' '));
+          const words = inputs[i].spoken ?? parts[i].captions.join(' ');
+          const heard = [];
+          while (cursor < transcript.length) {
+            const word = transcript[cursor];
+            const midpoint = (word.start + word.end) / 2;
+            if (midpoint >= end) break;
+            if (midpoint >= start) heard.push(word.text);
+            cursor++;
+          }
+          parts[i].heard = heard.join(' ');
+          if (words) qa.chapters[i].asr = compareTranscript(words, parts[i].heard);
         }
         await writeFile(join(work, 'transcript.json'), JSON.stringify(transcript));
         files.unshift('transcript.json');
       }
     }
+    qa.speech = await auditSpeech(parts,{language,measured:!!(fullTrack && asrModel),required:requireNumericAsr,signal});
     await writeFile(join(work, 'mix-qa.json'), JSON.stringify(qa, null, 2) + '\n');
     signal?.throwIfAborted();
     for (const name of ['captions.srt', 'transcript.json']) if (!files.includes(name)) {
       await rm(join(dir, name), { force: true });
     }
     for (const name of files) await rename(join(work, name), join(dir, name));
+    await rm(join(dir,'mix-rejection.json'), {force:true});
     return { master: join(dir, 'master.mp4'), preview: join(dir, 'preview.mp4'), duration, chapters, qa };
+  } catch (error) {
+    if (error.code === 'VIDEO_SPEECH' && error.report) {
+      const name = 'mix-rejection.json';
+      await writeFile(join(work,name),JSON.stringify(error.report,null,2)+'\n',{mode:0o600});
+      await rename(join(work,name),join(dir,name));
+    }
+    throw error;
   } finally {
     await rm(work, { recursive: true, force: true });
   }

@@ -1,0 +1,12 @@
+{
+  "channel":"Tương lai gần", "series":"gioi-han-ai", "synthetic":true,
+  "asOf":"2026-12-29", "start":"2027-01-02", "slots":5,
+  "intervalDays":7, "windowDays":7, "minSignal":20, "minutesAvailable":620,
+  "topics":[
+    {"id":"cho-dien","title":"Vì sao trung tâm dữ liệu phải chờ điện?","question":"Vì sao đã có máy mà chưa thể bật?", "source":"https://www.iea.org/reports/key-questions-on-energy-and-ai/executive-summary","observedAt":"2026-12-28","prior":42,"current":91,"minutes":120},
+    {"id":"doi-tai","title":"Việc nào có thể dời sang ban đêm?","question":"Ai chọn lúc chạy một tác vụ?", "source":"https://blog.google/innovation-and-ai/infrastructure-and-cloud/global-network/demand-response-data-center-milestone/","observedAt":"2026-12-29","prior":40,"current":81,"minutes":100},
+    {"id":"tang-truong","title":"Tốc độ tăng và lượng điện khác nhau thế nào?","question":"Mẫu số thay đổi câu chuyện ra sao?", "source":"https://www.iea.org/reports/key-questions-on-energy-and-ai/executive-summary","observedAt":"2026-12-26","prior":32,"current":62,"minutes":100},
+    {"id":"cong-suat","title":"Một gigawatt có nghĩa gì?","question":"Một hợp đồng cho ta biết được điều gì?", "source":"https://blog.google/innovation-and-ai/infrastructure-and-cloud/global-network/demand-response-data-center-milestone/","observedAt":"2026-12-27","prior":38,"current":59,"minutes":110},
+    {"id":"kha-nang","title":"Nếu AI được hẹn giờ thì sao?","question":"Chi phí có thể thay đổi theo giờ hay không?", "source":"https://www.iea.org/reports/key-questions-on-energy-and-ai/executive-summary","observedAt":"2026-12-29","prior":36,"current":47,"minutes":145}
+  ]
+}

@@ -125,6 +125,7 @@ function titleWithTag(title, tag) {
   const prefix = tag ? '[' + tag + '] ' : '';
   const value = title.startsWith(prefix) ? title : prefix + title;
   if (value.length <= 100) return value;
+  check(!/\d/u.test(value),'numeric title would be truncated');
   // Keep the disclosure at the front, even on a very long Unicode title.
   let short = '';
   for (const { segment } of new Intl.Segmenter().segment(value)) {
@@ -207,7 +208,9 @@ async function overlay(temp, channel, headline, mode, tag) {
   const { background, accent, text } = channel.colors;
   const vertical = mode === 'short', left = mode === 'left';
   const x = vertical ? 54 : 56, top = vertical ? 142 : left ? 92 : 438;
-  const rows = wrap(headline, left ? 14 : vertical ? 19 : 28, left ? 5 : vertical ? 3 : 2);
+  const cols = left ? 14 : vertical ? 19 : 28, count = left ? 5 : vertical ? 3 : 2;
+  if (/\d/u.test(headline)) check(wrap(headline,cols,Infinity).length <= count,'numeric headline would be truncated');
+  const rows = wrap(headline, cols, count);
   // Reserve additional width for capitals. Keep all headline lines the same
   // size even when one contains a much wider word.
   const width = left ? 544 : vertical ? 612 : 1168;
@@ -239,7 +242,7 @@ async function overlay(temp, channel, headline, mode, tag) {
   return layers.join(',');
 }
 
-export async function packageEpisode({ dir, master, episode, channel, chapters, duration, signal, strategyHash }) {
+export async function packageEpisode({ dir, master, episode, channel, chapters, duration, signal, strategyHash, speech }) {
   check(strategyHash === undefined || (typeof strategyHash === 'string' && /^[0-9a-f]{64}$/.test(strategyHash)),
     'strategy hash');
   signal?.throwIfAborted();
@@ -311,8 +314,12 @@ export async function packageEpisode({ dir, master, episode, channel, chapters, 
     // Keep feedback bound to actual delivered media even when two edits use
     // the same title, chapter boundaries and filenames. Never expose paths.
     const media = [await digest(master,signal)];
-    for (const {file} of [...thumbnails,...clips]) media.push(await digest(join(temp,file),signal));
-    const meta = { id: episode.id, mediaHash: hash(media), ...(strategyHash && {strategyHash}),
+    for (const item of [...thumbnails,...clips]) {
+      item.digest = await digest(join(temp,item.file),signal);
+      media.push(item.digest);
+    }
+    const meta = { id: episode.id, mediaHash: hash(media), masterHash:media[0], ...(strategyHash && {strategyHash}),
+      ...(speech?.numeric > 0 && {numericSpeech:{audio:speech.audio,checkpoints:speech.checkpoints}}),
       title, ...details, fiction: episode.fiction === true,
       credits: evidence ? [...new Set([...evidence.urls.keys(), ...(episode.credits ?? []).map(s => s.trim())])] :
         episode.credits ?? [], channel: channel.name, language: channel.language,
@@ -354,7 +361,9 @@ export function retentionReport({ chapters, duration }, data, threshold = 0.05) 
   const samples = rows.map(({ elapsedVideoTimeRatio: ratio, audienceWatchRatio: watched }, i) => {
     check(Number.isFinite(ratio) && ratio > previous && ratio <= 1 &&
       Number.isFinite(watched) && watched >= 0, 'retention row');
-    const start = Math.max(0, (ratio - 0.01) * duration);
+    // Round the calculated boundary to milliseconds, retaining the original
+    // bucket end so re-indexing can reconstruct the exact input ratio.
+    const start = Math.max(0, Math.round((ratio - 0.01) * duration * 1000) / 1000);
     const end = ratio * duration;
     const at = (start + end) / 2;
     const contains = s => s.start <= at && s.end > at;
@@ -389,6 +398,7 @@ export async function uploadPrivate({ master, metadata, confirmPrivate, publishA
   const title = string(metadata.title, 'upload title', 100);
   const description = string(metadata.description, 'upload description', 5000);
   check(!/[<>]/u.test(title + description) && Buffer.byteLength(description) <= 5000, 'YouTube metadata');
+  if (metadata.masterHash != null) check(await digest(master,signal) === metadata.masterHash,'release master mismatch');
   const file = await openAsBlob(master, { type: 'video/mp4' });
   check(file.size > 0 && file.size <= 256 * 1024 ** 3 && /\.mp4$/iu.test(master), 'MP4 file');
   const url = 'https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable' +
@@ -502,7 +512,12 @@ function localOverview(data, options) {
   return {views,averageViewPercentage};
 }
 
-export function episodeFeedback(metadata, report, { video, from, to, overview, ctrPercent } = {}) {
+export function episodeFeedback(metadata, report, { video, from, to, overview, ctrPercent, synthetic, thumbnail, publishedOn, effort } = {}) {
+  if (publishedOn != null) check(/^\d{4}-\d\d-\d\d$/u.test(publishedOn) && Number.isFinite(Date.parse(publishedOn)) &&
+    new Date(publishedOn).toISOString().startsWith(publishedOn) && from && publishedOn <= from,'publication day');
+  if (effort) check(['editingMinutes','costVnd'].every(k=>Number.isSafeInteger(effort[k]) && effort[k]>=0),'production cost');
+  const variant = thumbnail && metadata.thumbnails?.find(t => t.layout === thumbnail);
+  if (thumbnail != null) check(variant && /^[a-f0-9]{64}$/.test(variant.digest),'thumbnail attribution');
   const suggestions = report.dips.slice(0, 5).map(d => ({
     start: d.start, end: d.end, chapter: d.chapter, shot: d.shot, dropPoints: Number((d.drop * 100).toFixed(2)),
     review: d.start < 30 ? 'Thử đưa tình huống chính lên sớm hơn và đối chiếu với lời hứa trên ảnh bìa.' :
@@ -511,6 +526,8 @@ export function episodeFeedback(metadata, report, { video, from, to, overview, c
         'Kiểm tra đoạn hình lặp, khoảng lặng và độ khớp giữa lời kể với hình minh họa.',
   }));
   return { episode: metadata.id, metadataHash: hash(metadata), video, from, to, overview, ctrPercent,
+    ...(synthetic === true && {synthetic:true}), ...(publishedOn && {publishedOn}), ...(effort && {effort}),
+    ...(variant && {thumbnail:{layout:variant.layout,digest:variant.digest}}),
     ...report, suggestions };
 }
 
@@ -519,6 +536,13 @@ export function episodeFeedback(metadata, report, { video, from, to, overview, c
 function indexedMeasurements(metadata,feedback) {
   const {video,from,to,overview,ctrPercent,metadataHash} = feedback;
   const info = {video,from,to,overview,ctrPercent,metadataHash};
+  if (feedback.publishedOn) info.publishedOn = feedback.publishedOn;
+  if (feedback.effort) info.effort = {editingMinutes:feedback.effort.editingMinutes,costVnd:feedback.effort.costVnd};
+  if (feedback.thumbnail) {
+    const {layout,digest} = feedback.thumbnail;
+    check(metadata.thumbnails?.some(t=>t.layout===layout && t.digest === digest && digest),'feedback thumbnail');
+    info.thumbnail = {layout,digest};
+  }
   if (!Array.isArray(feedback.samples)) return info;
   const rows = feedback.samples.map(s => ({
     elapsedVideoTimeRatio:s.end / metadata.duration, audienceWatchRatio:s.watched,
@@ -550,6 +574,7 @@ export async function channelHistory(root, channel) {
         validateTimeline(m.chapters, m.duration);
         const feedback = has('feedback.json') ? await loadJSON(join(dir, 'feedback.json')) : null;
         const releaseHash = hash(m);
+        const production = has('production.json') ? await loadJSON(join(dir,'production.json')).catch(()=>null) : null;
         const snapshot = has('strategy.json') ? await loadJSON(join(dir, 'strategy.json')) : null;
         const { releaseHash: published, ...strategy } = snapshot ?? {};
         const needsStrategy = Object.hasOwn(m, 'strategyHash') || files.some(f => f.name === 'strategy.json');
@@ -558,12 +583,24 @@ export async function channelHistory(root, channel) {
           strategy.context?.channel === channel && (strategy.context.series == null ||
             (typeof strategy.context.series === 'string' && strategy.context.series.trim().length > 0));
         // A stale or invalid strategy must not leak a series into the ungrouped cohort.
+        const review = has('review.json') ? await loadJSON(join(dir,'review.json')) : null;
+        // An outline alone cannot establish that a trial made it into a release.
+        const reviewed = review?.releaseHash === releaseHash && review?.masterHash === m.masterHash &&
+          Array.isArray(review.trials) && review.approved === true;
+        const applied = Array.isArray(strategy.applied) ? strategy.applied : [];
+        const confirmed = reviewed ? applied.filter(id=>review.trials.includes(id)) :
+          strategy.trialMode === 'outline-reviewed' ? [] : applied;
+        const trials = bound ? appliedTrials({...snapshot,applied:confirmed}) : [];
         const matched = feedback?.metadataHash === releaseHash && feedback.episode === m.id &&
+          (!m.masterHash || (has('master.mp4') && [...(m.thumbnails ?? []),...(m.shorts ?? [])].every(t=>has(t.file)) &&
+            await reviewRelease(dir,m,reviewed ? review.trials : []).then(()=>true,()=>false))) &&
+          feedback.synthetic !== true && (!review || reviewed) &&
           (!needsStrategy || bound);
         episodes.push({ id: m.id, title: m.title, duration: m.duration, chapters: m.chapters.length,
           package: relative(root, path), packagedAt: (await stat(path)).mtime.toISOString(), releaseHash,
           ...(bound && { series:snapshot.context.series ?? null, strategyVideo:snapshot.context.video,
-            trials:appliedTrials(snapshot) }),
+            trials }),
+          ...(production?.releaseHash === releaseHash && {renderMs:production.elapsedMs}),
           ...(matched && indexedMeasurements(m,feedback)),
         });
       }
@@ -580,14 +617,35 @@ export async function channelHistory(root, channel) {
   return { channel, count: episodes.length, episodes };
 }
 
+// Operator attestation after watching the cut and checking all public surfaces.
+export async function reviewRelease(dir,metadata,trials=[]) {
+  const releaseHash = hash(metadata);
+  check(Array.isArray(trials) && new Set(trials).size === trials.length,'review trials');
+  check(await digest(join(dir,'master.mp4')) === metadata.masterHash,'review master');
+  const media = [metadata.masterHash];
+  for (const t of [...metadata.thumbnails,...metadata.shorts]) {
+    check(/^(?:short-\d{2}\.mp4|thumbnail-(?:left|bottom)\.jpg)$/.test(t.file) &&
+      await digest(join(dir,t.file)) === t.digest,'review media');
+    media.push(t.digest);
+  }
+  check(hash(media) === metadata.mediaHash && !metadata.descriptionOverBudget,'review package');
+  if (metadata.strategyHash) {
+    const {releaseHash:expected,...snapshot} = await loadJSON(join(dir,'strategy.json'));
+    check(releaseHash === expected && hash(snapshot) === metadata.strategyHash &&
+      trials.every(id=>snapshot.applied.includes(id)),'review strategy');
+  } else check(!trials.length,'review without strategy');
+  return {approved:true,releaseHash,masterHash:metadata.masterHash,trials,reviewedAt:new Date().toISOString()};
+}
+
 async function cli([cmd, ...args]) {
   const strings = { type: 'string' }, flag = { type: 'boolean' };
-  const reports = { metadata: strings, threshold: strings, video: strings, studio: strings, save: flag };
+  const reports = { thumbnail:strings, 'published-on':strings, 'editing-minutes':strings, 'cost-vnd':strings, metadata: strings, threshold: strings, video: strings, studio: strings, save: flag };
   const options = {
     upload: { metadata: strings, master: strings, 'confirm-private': flag, 'publish-at': strings, 'confirm-schedule': flag },
-    retention: { ...reports, input: strings, 'overview-json': strings, from: strings, to: strings },
+    retention: { ...reports, synthetic:flag, input: strings, 'overview-json': strings, from: strings, to: strings },
     analytics: { ...reports, from: strings, to: strings, overview: flag },
     index: { root: strings, channel: strings },
+    review: {metadata:strings, 'confirm-reviewed':flag, 'confirm-numbers':flag, trial:{type:'string',multiple:true}},
   };
   check(Object.hasOwn(options, cmd), 'command. See documentary/CHANNEL.md');
   const { values: v } = parseArgs({ args, options: options[cmd] });
@@ -598,8 +656,29 @@ async function cli([cmd, ...args]) {
   }
   check(v.metadata, '--metadata');
   const metadata = await json(v.metadata);
+  if (cmd === 'review') {
+    check(v['confirm-reviewed'] === true,'final editorial confirmation');
+    const dir = dirname(resolve(v.metadata));
+    if (metadata.numericSpeech && metadata.numericSpeech.audio !== 'numeric-asr') {
+      check(v['confirm-numbers'] === true,'listen to numeric checkpoints and pass --confirm-numbers');
+    }
+    const record = await reviewRelease(dir,metadata,v.trial ?? []);
+    if (v['confirm-numbers']) record.numbersChecked = true;
+    await saveJSON(join(dir,'review.json'),record);
+    return record;
+  }
   if (cmd === 'upload') {
     check(v.master, '--master');
+    if (metadata.masterHash) {
+      const dir = dirname(resolve(v.metadata));
+      const approved = await loadJSON(join(dir,'review.json'));
+      const actual = await reviewRelease(dir,metadata,approved.trials);
+      if (metadata.numericSpeech && metadata.numericSpeech.audio !== 'numeric-asr') {
+        check(approved.numbersChecked === true,'numeric speech review');
+      }
+      check(approved.approved && actual.releaseHash === approved.releaseHash &&
+        actual.masterHash === approved.masterHash,'release review');
+    }
     return uploadPrivate({ master: v.master, metadata, publishAt: v['publish-at'],
       confirmPrivate: v['confirm-private'], confirmSchedule: v['confirm-schedule'] });
   }
@@ -614,8 +693,10 @@ async function cli([cmd, ...args]) {
   const report = retentionReport(metadata, data, Number(v.threshold ?? 0.05));
   const overview = v.overview ? await fetchOverview(v) :
     v['overview-json'] ? localOverview(await loadJSON(v['overview-json']), v) : studioOverview;
-  const feedback = episodeFeedback(metadata, report, { ...v, overview, ctrPercent });
-  if (v.save) await saveJSON(join(dirname(v.metadata), 'feedback.json'), feedback);
+  const effort = v['editing-minutes'] != null || v['cost-vnd'] != null ?
+    {editingMinutes:Number(v['editing-minutes']),costVnd:Number(v['cost-vnd'])} : undefined;
+  const feedback = episodeFeedback(metadata, report, { ...v, overview, ctrPercent, publishedOn:v['published-on'],effort });
+  if (v.save) await saveJSON(join(dirname(v.metadata), v.synthetic ? 'feedback-synthetic.json' : 'feedback.json'), feedback);
   return feedback;
 }
 

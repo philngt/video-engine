@@ -13,7 +13,7 @@ import { prepareStrategy, strategyReport } from '../strategy/index.mjs';
 const channel = 'Thử nghiệm';
 const context = {channel,series:'Năng lượng',video:'next'};
 const item = (i,patch={}) => ({id:'ep'+i,series:context.series,video:'v'+String(i).padStart(10,'0'),
-  duration:100,overview:{views:200,averageViewPercentage:40},ctrPercent:3,...patch});
+  releaseHash:hash(i),metadataHash:hash(i),duration:100,overview:{views:200,averageViewPercentage:40},ctrPercent:3,...patch});
 const history = episodes => ({channel, episodes});
 const run = (episodes,goals) => deriveFeedback(history(episodes),{...context,goals});
 
