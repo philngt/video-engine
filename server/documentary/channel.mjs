@@ -5,6 +5,7 @@ import { openAsBlob } from 'node:fs';
 import { mkdir, mkdtemp, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { parseArgs, promisify } from 'node:util';
+import { publicLink } from '../research.mjs';
 import { hash, loadJSON, saveJSON } from './media.mjs';
 
 const run = promisify(execFile);
@@ -73,7 +74,52 @@ function validateTimeline(chapters, duration) {
     last = c.end;
   }
 }
-function describe(episode, chapters, duration, channel) {
+// Publish only the evidence key. The private ledger may contain notes, source
+// extracts and rejected arguments that do not belong in a public description.
+function publicEvidence(evidence, duration, vi) {
+  if (evidence === undefined) return;
+  const labels = vi ? { fact: 'Dữ kiện', hypothesis: 'Giả thuyết', fiction: 'Hư cấu' } :
+    { fact: 'Sourced claim', hypothesis: 'Hypothesis', fiction: 'Fiction' };
+  check(Array.isArray(evidence?.sources) && Array.isArray(evidence.entries) && evidence.entries.length, 'evidence');
+  const ids = new Set(), urls = new Map(), groups = [];
+  for (const { id, url } of evidence.sources) {
+    check(Number.isSafeInteger(id) && id > 0 && !ids.has(id) && typeof url === 'string' &&
+      publicLink(url)?.href === url, 'evidence source');
+    ids.add(id);
+    if (!urls.has(url)) urls.set(url, []);
+    urls.get(url).push('[' + id + ']');
+  }
+  for (const { start, end, claim, sourceIds = [] } of evidence.entries) {
+    const prior = groups.at(-1);
+    check(Number.isFinite(start) && Number.isFinite(end) && start >= 0 && end > start &&
+      Math.abs(start - (prior?.end ?? 0)) < 0.001 && typeof claim === 'string' &&
+      Object.hasOwn(labels, claim), 'evidence interval');
+    check(Array.isArray(sourceIds) && (claim !== 'fact' || sourceIds.length) &&
+      sourceIds.every(id => ids.has(id)), 'evidence reference');
+    const refs = [...new Set(sourceIds)].sort((a, b) => a - b).map(id => ' [' + id + ']').join('');
+    if (prior?.claim === claim && prior.refs === refs) prior.end = end;
+    else groups.push({ start, end, claim, refs });
+  }
+  check(Math.abs(groups.at(-1).end - duration) < 0.001, 'evidence duration');
+  const tag = (start, end) => ['hypothesis', 'fiction'].filter(kind =>
+    groups.some(g => g.claim === kind && g.start < end && g.end > start)).map(kind => labels[kind]).join(' · ');
+  return { groups, labels, tag, urls };
+}
+
+function titleWithTag(title, tag) {
+  const prefix = tag ? '[' + tag + '] ' : '';
+  const value = title.startsWith(prefix) ? title : prefix + title;
+  if (value.length <= 100) return value;
+  // Keep the disclosure at the front, even on a very long Unicode title.
+  let short = '';
+  for (const { segment } of new Intl.Segmenter().segment(value)) {
+    if (short.length + segment.length > 99) break;
+    short += segment;
+  }
+  return short.trimEnd() + '…';
+}
+
+function describe(episode, chapters, duration, channel, evidence) {
   const vi = channel.language.startsWith('vi');
   const starts = chapters.map(c => Math.floor(c.start));
   const eligible = starts.length >= 3 && starts[0] === 0 &&
@@ -81,14 +127,50 @@ function describe(episode, chapters, duration, channel) {
   const credits = episode.credits ?? [];
   check(Array.isArray(credits) && credits.every(c => typeof c === 'string' && c.trim()), 'credits');
   check(episode.fiction === undefined || typeof episode.fiction === 'boolean', 'fiction');
-  const sections = [
-    episode.description ? string(episode.description, 'description', 5000) : episode.title,
-    episode.fiction && (vi ? 'Câu chuyện hư cấu. Các nhân vật và tình tiết được sáng tác để minh họa.' :
-      'This is a fictional story. Its characters and events were created for illustration.'),
-    eligible && chapters.map(c => stamp(c.start) + ' ' + c.title.replace(/\s+/gu, ' ')).join('\n'),
-    credits.length && [(vi ? 'Nguồn và ghi công' : 'Sources and credits'), ...credits].join('\n'),
+  const intro = episode.description ? string(episode.description, 'description', 5000) : episode.title;
+  const markers = eligible && chapters.map(c => stamp(c.start) + ' ' + c.title.replace(/\s+/gu, ' ')).join('\n');
+  const heading = vi ? 'Nguồn và ghi công' : 'Sources and credits';
+  const sections = (...parts) => parts.filter(Boolean).join('\n\n');
+  if (!evidence) {
+    const notice = episode.fiction && (vi ? 'Câu chuyện hư cấu. Các nhân vật và tình tiết được sáng tác để minh họa.' :
+      'This is a fictional story. Its characters and events were created for illustration.');
+    return { description: sections(intro, notice, markers, credits.length && [heading, ...credits].join('\n')),
+      chapterTimestamps: eligible };
+  }
+  const { groups, labels, urls } = evidence;
+  const links = [...urls].map(([url, refs]) => refs.join(' ') + ' ' + url);
+  const other = [...new Set(credits.map(s => s.trim()))].filter(s => !urls.has(s));
+  const creditBlock = (links.length || other.length) && [heading, ...links, ...other].join('\n');
+  const notice = [
+    groups.some(g => g.claim === 'hypothesis') && (vi ? 'Các giả thuyết trong phim cần được kiểm chứng.' :
+      'Hypotheses in this film still need testing.'),
+    groups.some(g => g.claim === 'fiction') && (vi ? 'Các cảnh hư cấu được sáng tác để minh họa.' :
+      'Fictional scenes were created for illustration.'),
+  ].filter(Boolean).join(' ');
+  const at = seconds => {
+    const ms = Math.round(seconds * 1000);
+    return stamp(ms / 1000) + (ms % 1000 ? '.' + String(ms % 1000).padStart(3, '0') : '');
+  };
+  const row = g => '• ' + at(g.start) + '–' + at(g.end) + ' ' + labels[g.claim] + g.refs;
+  const entries = groups.map(row).join('\n');
+  const scenarios = groups.filter(g => g.claim !== 'fact').map(row).join('\n');
+  const note = vi ? 'Xem nhãn ở từng cảnh trong phim.' : 'See the labels on each scene in the film.';
+  // Keep the complete source key and licenses. If these alone exceed the
+  // upload budget, deliver the local master and require an editorial revision.
+  const variants = [
+    [intro, markers, entries],
+    [null, markers, entries],
+    [null, null, entries],
+    ...(scenarios ? [[null, markers, sections(scenarios, note)], [null, null, sections(scenarios, note)]] : []),
+    [intro, markers, note],
+    [null, markers, note],
+    [null, null, note],
   ];
-  return { description: sections.filter(Boolean).join('\n\n'), chapterTimestamps: eligible };
+  for (const [summary, timestamps, key] of variants) {
+    const description = sections(notice, summary, timestamps, key, creditBlock);
+    if (Buffer.byteLength(description) <= 5000) return { description, chapterTimestamps: !!timestamps };
+  }
+  return { description: sections(notice, note, creditBlock), chapterTimestamps: false, descriptionOverBudget: true };
 }
 
 // Wrap whole words, with a bounded fallback for long, unbroken titles. Use
@@ -105,7 +187,7 @@ function wrap(text, cols, rows) {
   if (lines.length > rows) lines[rows - 1] = lines[rows - 1].slice(0, cols - 1).trimEnd() + '…';
   return lines.slice(0, rows);
 }
-async function overlay(temp, channel, headline, mode) {
+async function overlay(temp, channel, headline, mode, tag) {
   const { background, accent, text } = channel.colors;
   const vertical = mode === 'short', left = mode === 'left';
   const x = vertical ? 54 : 56, top = vertical ? 142 : left ? 92 : 438;
@@ -122,10 +204,17 @@ async function overlay(temp, channel, headline, mode) {
       'drawbox=x=0:y=400:w=iw:h=320:color=' + background + '@0.88:t=fill');
   }
   layers.push('drawbox=x=' + x + ':y=' + top + ':w=76:h=6:color=' + accent + ':t=fill');
-  for (const [i, line] of [wrap(channel.name, 26, 1)[0], ...rows].entries()) {
+  const brand = wrap(channel.name, 26, 1)[0];
+  const banner = tag ? tag.toUpperCase() : brand;
+  if (tag) {
+    await writeFile(join(temp, 'brand.txt'), brand);
+    layers.push('drawtext=fontfile=' + channel.font + ':textfile=brand.txt:expansion=none:fontcolor=' + text +
+      ':fontsize=' + Math.min(20, Math.floor((width - 96) / units(brand))) + ':x=' + (x + 96) + ':y=' + (top - 7));
+  }
+  for (const [i, line] of [banner, ...rows].entries()) {
     const filename = 'label-' + i + '.txt';
     await writeFile(join(temp, filename), line);
-    const size = i === 0 ? Math.min(25, Math.floor(width / units(line))) : headlineSize;
+    const size = i === 0 ? Math.min(tag ? 36 : 25, Math.floor(width / units(line))) : headlineSize;
     const y = top + (i === 0 ? 24 : 82 + (i - 1) * (vertical ? 57 : 75));
     layers.push('drawtext=fontfile=' + channel.font + ':textfile=' + filename +
       ':expansion=none:fontcolor=' + (i === 0 ? accent : text) + ':fontsize=' + size +
@@ -138,22 +227,28 @@ export async function packageEpisode({ dir, master, episode, channel, chapters, 
   signal?.throwIfAborted();
   check(isAbsolute(dir) && isAbsolute(master), 'absolute paths');
   channel = profile(channel);
-  const title = string(episode.title, 'title', 200);
-  const headline = string(episode.thumbnailText ?? title, 'thumbnailText', 200);
+  const original = string(episode.title, 'title', 200);
+  const headline = string(episode.thumbnailText ?? original, 'thumbnailText', 200);
   validateTimeline(chapters, duration);
-  const details = describe(episode, chapters, duration, channel);
+  const evidence = publicEvidence(episode.evidence, duration, channel.language.startsWith('vi'));
+  const tag = evidence?.tag(0, duration);
+  const title = evidence ? titleWithTag(original, tag) : original;
+  const details = describe(episode, chapters, duration, channel, evidence);
   const intervals = episode.shorts ?? [];
   check(Array.isArray(intervals) && intervals.length <= 20, 'shorts');
   const clips = intervals.map(({ start, end, title: label }, i) => {
     check(Number.isFinite(start) && Number.isFinite(end) && start >= 0 && end <= duration + 0.001 &&
       end > start && end - start <= 180, 'short interval');
-    return { start, end, title: string(label ?? title, 'short title', 200),
+    const clipTag = evidence?.tag(start, end);
+    const clipTitle = string(label ?? original, 'short title', 200);
+    return { start, end, title: evidence ? titleWithTag(clipTitle, clipTag) : clipTitle,
+      ...(clipTag ? { disclosure: clipTag } : {}),
       file: 'short-' + String(i + 1).padStart(2, '0') + '.mp4' };
   });
   const thumbnails = channel.thumbnailVariants.map((v, i) => {
     const at = episode.thumbnailTimes?.[i] ?? duration * (v === 'left' ? 0.25 : 0.6);
     check(Number.isFinite(at) && at >= 0 && at < duration, 'thumbnail time');
-    return { file: 'thumbnail-' + v + '.jpg', at, layout: v };
+    return { file: 'thumbnail-' + v + '.jpg', at, layout: v, ...(tag ? { disclosure: tag } : {}) };
   });
   const names = [...thumbnails, ...clips].map(x => x.file).concat('description.txt', 'youtube.json');
   check(names.every(file => join(dir, file) !== resolve(master)), 'master destination');
@@ -169,13 +264,14 @@ export async function packageEpisode({ dir, master, episode, channel, chapters, 
   };
   try {
     for (const t of thumbnails) {
-      const labels = await overlay(temp, channel, headline, t.layout);
+      const labels = await overlay(temp, channel, headline, t.layout, t.disclosure);
       await render(t.at, ['-an', '-frames:v', '1', '-vf',
         'scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720,setsar=1,' + labels,
         '-q:v', '2', '-threads', '2', '-update', '1', t.file]);
     }
     for (const clip of clips) {
-      const labels = await overlay(temp, channel, clip.title, 'short');
+      const headline = clip.disclosure ? clip.title.slice(clip.disclosure.length + 3) : clip.title;
+      const labels = await overlay(temp, channel, headline, 'short', clip.disclosure);
       // Preserve the entire source frame, including side labels and captions.
       const graph = '[0:v:0]split[bg][fg];[bg]scale=360:640:force_original_aspect_ratio=increase,' +
         'crop=360:640,boxblur=16:2,scale=720:1280,setsar=1,drawbox=color=' +
@@ -187,7 +283,8 @@ export async function packageEpisode({ dir, master, episode, channel, chapters, 
         '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', clip.file]);
     }
     const meta = { id: episode.id, title, ...details, fiction: episode.fiction === true,
-      credits: episode.credits ?? [], channel: channel.name, language: channel.language,
+      credits: evidence ? [...new Set([...evidence.urls.keys(), ...(episode.credits ?? []).map(s => s.trim())])] :
+        episode.credits ?? [], channel: channel.name, language: channel.language,
       duration, chapters, thumbnails, shorts: clips };
     await writeFile(join(temp, 'description.txt'), details.description + '\n');
     await writeFile(join(temp, 'youtube.json'), JSON.stringify(meta, null, 2) + '\n');

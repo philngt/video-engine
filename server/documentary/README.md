@@ -1,6 +1,22 @@
 # Dựng một tập phim nhiều chương
 
-Hai cách dựng dùng chung khâu ghép phim và đóng gói. Telegram nhận đề bài bằng tiếng Việt và gọi Codex cho từng đoạn. CLI đọc danh sách cảnh do người dựng quản lý và chạy ngoại tuyến với tư liệu đã chuẩn bị. Có thể chạy thử hai ví dụ CLI bên dưới mà không cần Codex, Telegram, tài khoản YouTube hay mô hình giọng đọc.
+Hai cách dựng dùng chung khâu ghép phim và đóng gói. Telegram nhận đề bài bằng tiếng Việt và gọi Codex cho từng đoạn. CLI đọc danh sách cảnh do người dựng quản lý và chạy ngoại tuyến với tư liệu đã chuẩn bị. Có thể chạy thử ba ví dụ CLI bên dưới mà không cần Codex, Telegram, tài khoản YouTube hay mô hình giọng đọc.
+
+## Dữ kiện, giả thuyết và hư cấu
+
+Chuyển cảnh ngay tại điểm lời kể chuyển từ quan sát sang suy luận. Ví dụ trong [tập thử MOXIE](examples/evidence.json) dùng [báo cáo của NASA/JPL ngày 06/09/2023](https://www.jpl.nasa.gov/news/nasas-oxygen-generating-experiment-moxie-completes-mars-mission/). Sáu giây đầu cho biết thiết bị tạo tổng cộng 122 g oxy sau 16 lần vận hành. Tám giây sau đặt câu hỏi về khả năng mở rộng quy mô. Kết quả thử nghiệm chưa cho biết một nhà máy tương lai sẽ hoạt động ra sao.
+
+| Phân loại | Điều kiện | Khán giả thấy gì |
+| --- | --- | --- |
+| `fact` | Có bản ghi nguồn, đoạn căn cứ và số liệu khớp. Nêu rõ đối tượng, đơn vị, phạm vi và thời điểm. | Mã như **NGUỒN [1]** trong phim và liên kết trong mô tả |
+| `hypothesis` | Nêu giả định hoặc câu hỏi từ đầu đoạn. Nếu dựa vào tiền đề có thật, dẫn nguồn cho tiền đề đó. Bỏ tin đồn, cáo buộc hoặc câu nói không kiểm chứng. | Nhãn **GIẢ THUYẾT**. Nguồn ghi kèm mốc này giải thích cơ sở của giả định. |
+| `fiction` | Tình tiết sáng tác có chủ ý. Đặt `fiction: true` ở cấp tập. Không dùng nguồn như bằng chứng cho tình tiết hư cấu. | Nhãn **HƯ CẤU** |
+
+Bot chỉ cho phép trích dẫn các nguồn được đánh giá là nguồn gốc hoặc nguồn độc lập trong lần thẩm định đạt yêu cầu. Nếu thiếu bằng chứng, bot phải bỏ nhận định, thu hẹp theo điều đã biết hoặc viết lại thành giả thuyết. Một URL xuất hiện trong đề bài hoặc ghi công cảnh quay không đủ để chứng minh nội dung.
+
+Một phiên đọc độc lập đối chiếu từng nhóm tối đa 12 đoạn với các bản ghi đã chọn trước khi dựng. Phiên này rà cả tên tập, ảnh bìa dự kiến, mô tả và đề mục. Nếu thiếu kết quả, máy chủ yêu cầu đánh giá lại. Đề cương không đạt có tối đa ba lượt viết, tính cả bản đầu tiên. Khi không có đề cương đạt, máy chủ dừng trước khi dựng. Các lần tiếp tục và sửa phim phải đối chiếu lại. Máy chủ chèn nhãn góc phải sau khi duyệt hình. Xem [quy tắc đóng gói kênh](CHANNEL.md) để biết cách áp dụng cho tiêu đề, ảnh bìa, mô tả và Shorts.
+
+Bản xuất có `evidence.json` dành riêng cho biên tập viên, chứa nội dung cần kiểm tra, mốc thời gian, căn cứ và lý do đánh giá nếu có. `timeline.json` có bảng tham chiếu rút gọn. Mô tả công khai dùng tên loại, thời gian, mã và URL. Trước khi phát hành, đọc lại nguồn gốc, kiểm tra đơn vị và mốc thời gian, nhất là với câu dẫn, nội dung gây tranh cãi hoặc thông tin có thể thay đổi. Bước rà tự động dùng bản tóm tắt hoặc đoạn trích và vẫn có thể hiểu sai.
 
 ## Dựng bằng Telegram
 
@@ -27,7 +43,8 @@ Bot viết đề cương trong `outline.json`, kiểm tra URL ghi công theo dan
 Chạy lệnh từ thư mục `server` với Node.js 22.22 hoặc 24.2 trở lên theo [package.json](../package.json), Python 3, Pillow, DejaVu Sans và FFmpeg có FFprobe, libx264, AAC, drawtext. Ba mẫu robot cần Blender có Cycles trong PATH. Nên đặt tệp JSON của dự án riêng ở ngoài thư mục cài đặt. Chỉ dùng CLI với dự án tin cậy.
 
 ```sh
-npm run studio -- plan documentary/examples/episode.json
+npm run studio -- plan documentary/examples/evidence.json
+npm run studio -- render documentary/examples/evidence.json --workers 2
 npm run studio -- render documentary/examples/episode.json --draft --workers 2
 npm run studio -- render documentary/examples/episode.json --workers 2
 npm run studio -- render documentary/examples/robots.json --draft
@@ -42,8 +59,16 @@ Tệp tập phim có `id`, `title`, `chapters` và tùy chọn `channel` trỏ �
 | `id`, `kind` | Mã duy nhất trong tập và loại cảnh. Dùng `chart`, `infographic`, `network`, `map`, `terminal`, `news`, `social`, `robot-hall`, `council`, `crowd` hoặc `stock`. |
 | `title`, `data` | Dữ liệu hiển thị. Xem ví dụ hoặc chạy `python3 ../plugins/video-engine/skills/make-video/scripts/documentary_visuals.py --help`. Với bản đồ, có thể dùng `data.geojson` chứa Polygon hoặc MultiPolygon WGS84. |
 | `seconds`, `say`, `voice` | Cần ít nhất một trường. `seconds` là độ dài tối thiểu. `say` là một dòng để đọc và tạo phụ đề. Nếu đã có `voice` trỏ tới bản thu WAV, hệ thống dùng bản thu đó. Cảnh dài tối đa 600 giây, bao gồm lời. |
-| `claim`, `sources` | Cảnh khai báo `fact` cần dữ liệu và danh sách URL HTTPS. Cảnh `fiction` cần `fiction: true` ở cấp tập. Kiểm tra nguồn có thực sự hỗ trợ lời và số liệu trước khi đăng. |
+| `claim`, `sources`, `support` | Mỗi cảnh khai báo một loại. Ghi URL HTTPS và đoạn căn cứ từ bản ghi tương ứng theo cùng thứ tự. Bỏ trống hai mảng khi không dẫn nguồn. |
 | `asset`, `offset` | Với `stock`, dùng mã trong danh mục tư liệu và giây bắt đầu. Xem [cách nhập, tìm và ghi công](STOCK.md). |
+
+### Ghi căn cứ khi dùng CLI
+
+Ở cấp tập, `sourceRecords` là danh sách do người dựng chuẩn bị sau khi đọc tài liệu. Mỗi mục gồm URL công khai chuẩn hóa `url`, phân loại `reliability` là `primary` hoặc `independent`, bản tóm tắt `summary` và lý do chọn `reason`. Với mỗi URL trong `sources` của cảnh, lấy nguyên một phần liên tục dài 12–800 ký tự từ bản tóm tắt tương ứng cho `support`. Đoạn này có thể là lời tóm tắt của người dựng, nên tránh trình bày như phát biểu nguyên văn của tác giả.
+
+CLI chạy ngoại tuyến, kiểm tra cấu trúc và sự khớp của đoạn dẫn, đối chiếu các con số ghi bằng chữ số trong lời và dữ liệu hiển thị. Người dựng chịu trách nhiệm kiểm chứng bản ghi và ý nghĩa của từng nhận định. Lệnh `plan` báo số cảnh theo loại. Cảnh thiếu `claim` được xếp vào `hypothesis`, hoặc `fiction` nếu cả tập được khai báo hư cấu. Với lời giả thuyết tiếng Việt hoặc tiếng Anh, dùng tín hiệu điều kiện trong 120 ký tự đầu như “Nếu…”, “Giả sử…” hay “What if…”. Cung cấp `say` khớp lời thu sẵn trong `voice` cho các cảnh có lời ngoài hư cấu.
+
+### Âm thanh và trích đoạn
 
 Ở cấp tập, `music` là tệp nhạc có quyền sử dụng. `effects` gồm các mục `{file, start, gain}` tính từ đầu tập. Dùng `shortChapters` với chỉ số từ 0 để lấy tối đa 45 giây đầu của chương, hoặc `shorts` với các khoảng `{start, end, title}` do biên tập viên chọn. `thumbnailTimes` là các mốc tính bằng giây. Tất cả dựa trên độ dài sau khi ghép lời.
 

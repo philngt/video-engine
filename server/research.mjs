@@ -9,7 +9,7 @@ const privateHost = /(?:^|\.)(?:localhost|localdomain|local|lan|home|corp|intern
 const github = /^(?:www\.)?github\.com$/i;
 const commit = /^[0-9a-f]{40}$/i;
 
-function publicLink(value) {
+export function publicLink(value) {
   if (typeof value !== 'string' || value.length > 768 || !/^https:\/\//i.test(value) ||
     /[\\\s]|%(?:25|2f|5c)/i.test(value)) return;
   try {

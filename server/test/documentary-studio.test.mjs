@@ -11,7 +11,7 @@ import { parseOutline } from '../documentary/outline.mjs';
 const item = {id:'lab',file:'local.mp4',author:'Studio',license:'Own footage',source:'Studio',tags:['máy chủ']};
 const base = {id:'ep-1',title:'Giờ cao điểm',width:320,height:180,fps:24};
 const plan = shots => ({...base, chapters:[{title:'Khởi đầu',shots}]});
-const part = {seconds:31,visual:'Một vòng sáng',narration:'Một vòng sáng.',actors:false,sources:[]};
+const part = {seconds:31,visual:'Một vòng sáng',narration:'Một vòng sáng.',actors:false,claim:'fiction',sources:[],support:[]};
 const outline = {title:'Một ngày',description:'Giả tưởng',thumbnailText:'Ngày mai',fiction:true,
   continuity:'Ánh sáng lạnh',shortChapters:[0],chapters:[{title:'Mở đầu',parts:[part]}]};
 
@@ -32,9 +32,14 @@ test('outline requires attributable sources and handles more than 32KiB per epis
     title:'Một chương',parts:Array(10).fill({...part,narration:'Một câu tiếng Việt. '.repeat(28)})}))});
   assert.ok(Buffer.byteLength(script)>32768);
   assert.equal(parseOutline(script,{narrated:true}).chapters.length,7);
-  const withSource = JSON.stringify({...outline,chapters:[{title:'A',parts:[{...part,sources:['https://example.org/']}]}]});
+  const url = 'https://example.org/';
+  const summary = 'Một vòng sáng.';
+  const withSource = JSON.stringify({...outline,chapters:[{title:'A',parts:[
+    {...part,claim:'fact',sources:[url],support:[summary]}]}]});
   assert.throws(()=>parseOutline(withSource,{narrated:true}),{code:'VIDEO_PLAN'});
-  assert.deepEqual(parseOutline(withSource,{narrated:true,sources:'Nguồn\nhttps://example.org/'}).credits,['https://example.org/']);
+  assert.throws(()=>parseOutline(withSource,{narrated:true,sources:'Nguồn\n'+url}),{code:'VIDEO_PLAN'});
+  const evidence = [{url,summary,reliability:'primary',reason:'Đơn vị công bố'}];
+  assert.deepEqual(parseOutline(withSource,{narrated:true,evidence}).credits,[url]);
   assert.throws(()=>parseOutline(script,{narrated:false}),{code:'VIDEO_PLAN'});
 });
 
@@ -46,7 +51,7 @@ test('one edited shot invalidates only its local cache, master carries credits, 
   await assert.rejects(localFile(dir, '/etc/hosts'),/outside/);
   const file = join(dir,'episode.json');
   const a = {id:'one',kind:'terminal',seconds:1,title:'Đã tới',data:{lines:['Khởi động']}};
-  const b = {id:'two',kind:'stock',asset:'lab',seconds:1,say:'Một ví dụ.',voice:'local.wav'};
+  const b = {id:'two',kind:'stock',asset:'lab',seconds:1,say:'Giả sử có một ví dụ.',voice:'local.wav'};
   const spec = {...plan([a,b]),catalog:'stock.json'};
   execFileSync('ffmpeg',['-loglevel','error','-f','lavfi','-i','testsrc2=s=320x180:r=24:d=2',
     '-c:v','libx264','-threads','1',join(dir,'local.mp4')]);
@@ -57,7 +62,7 @@ test('one edited shot invalidates only its local cache, master carries credits, 
   assert.equal(result.cached,0);
   assert.deepEqual(result.chapters[0].shots.map(c=>[c.id,c.start,c.end]),[['one',0,1],['two',1,2]]);
   assert.match(await readFile(result.description,'utf8'),/Own footage/);
-  assert.match(await readFile(join(dir,'build','ep-1','release','captions.srt'),'utf8'),/00:00:01,000.*\nMột ví dụ/);
+  assert.match(await readFile(join(dir,'build','ep-1','release','captions.srt'),'utf8'),/00:00:01,000.*\nGiả sử có một ví dụ/);
   const report = await analyzeReference(result.master);
   assert.equal(report.duration,2);
   assert.ok(report.palette.length>1 && report.hasAudio);

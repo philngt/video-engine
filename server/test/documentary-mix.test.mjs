@@ -61,6 +61,41 @@ test('documentary mix normalizes mixed frame rates and permits intentionally sil
   assert.ok(!(await readdir(dir)).includes('captions.srt'));
 });
 
+const drawtext = spawnSync('ffmpeg', ['-filters'], { encoding: 'utf8' }).stdout?.includes('drawtext');
+test('every frame of a labeled segment carries its disclosure in both exports',
+  { skip: skip || (!drawtext && 'Requires FFmpeg drawtext') }, async t => {
+    const { dir } = await media(t);
+    const path = join(dir, 'black.mp4');
+    generate('color=black:s=320x180:r=12:d=1', '-c:v', 'libx264', '-threads', '1', path);
+    const result = await masterEpisode({ dir, width: 320, height: 180, fps: 12, inputs: [
+      { path, claim: 'fact', sourceIds: [1, 5, 7] },
+      { path, claim: 'hypothesis', sourceIds: [1] },
+      { path, claim: 'fiction' },
+    ] });
+    assert.equal(result.qa.videoCopy, false);
+    assert.deepEqual(result.qa.chapters.map(c => c.label), ['NGUỒN [1] [5] +1', 'GIẢ THUYẾT', 'HƯ CẤU']);
+    for (const output of [result.master, result.preview]) {
+      const frames = spawnSync('ffmpeg', ['-v', 'error', '-i', output, '-an', '-vf', 'crop=160:36:160:0',
+        '-f', 'rawvideo', '-pix_fmt', 'gray', '-threads', '1', '-'], { timeout: 30000 });
+      assert.equal(frames.status, 0, frames.stderr.toString());
+      const size = 160 * 36;
+      assert.equal(frames.stdout.length, 36 * size);
+      for (let i = 0; i < 36; i++) {
+        const pixels = frames.stdout.subarray(i * size, (i + 1) * size);
+        assert.ok(pixels.filter(v => v > 100).length > 30, 'Missing badge at frame ' + i);
+      }
+    }
+  });
+
+test('a fact needs a source number and labels never accept arbitrary filter text', async () => {
+  const attempt = (input, font) => masterEpisode({ dir: tmpdir(), inputs: [input], font });
+  await assert.rejects(attempt({ claim: 'fact' }), /requires source ids/);
+  await assert.rejects(attempt({ claim: 'fact', sourceIds: [0] }), /invalid source ids/);
+  await assert.rejects(attempt({ claim: 'fact', sourceIds: ['1:fontcolor=red'] }), /invalid source ids/);
+  await assert.rejects(attempt({ claim: 'hypothesis:alpha=0' }), /invalid editorial claim/);
+  await assert.rejects(attempt({ claim: 'fiction' }, '/tmp/X.ttf:fontfile=Y.ttf'), /invalid editorial font/);
+});
+
 test('documentary mix rejects broken voice, missing audio, cue overlap and cancellation', { skip }, async t => {
   const { dir, path, voice } = await media(t);
   const episode = extra => masterEpisode({ dir, ...target, inputs: [{ path, title: 'X', ...extra }] });

@@ -23,7 +23,7 @@ export function runtimeFromEnv(env = {}) {
 
 export function reasoningEffort({ mode, runtime, direction, effort, model }) {
   if (!runtime || mode === 'chat') return;
-  const checking = mode === 'review' || mode === 'alignment';
+  const checking = mode === 'review' || mode === 'alignment' || mode === 'claimReview';
   const policy = checking ? runtime.reviewEffort : runtime.effort;
   const requested = policy === 'auto' ? (effort ?? direction?.effort) : policy;
   if (!levels.includes(requested)) return;

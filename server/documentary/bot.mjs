@@ -5,32 +5,42 @@ import { videoProfile } from '../profile.mjs';
 import { loadChannel } from './channel.mjs';
 import { digest, editorialContext, hash, loadJSON, saveJSON } from './media.mjs';
 import { finishEpisode } from './episode.mjs';
+import { reviewClaims, splitParts } from './claim-review.mjs';
 import { parseOutline } from './outline.mjs';
 
 // Only the host can write the plan and the reviewed cut cache. The artist
 // sees a different writable child workspace for each part, never a sibling.
-async function plan(job, options, channel, narrated) {
+export async function planDocumentary(job, options, channel, narrated) {
   const { previous, resume, agent } = options;
   const prior = previous && await loadJSON(join(previous,'outline.json')).catch(error => {
     if (error.code !== 'ENOENT') throw error;
   });
-  const validation = { narrated, sources:job.sources };
-  if (resume && prior) {
-    try { return parseOutline(JSON.stringify(prior), validation); }
-    catch { /* new evidence, re-plan */ }
-  }
-  const {bin,model,runtime,signal,text,storyText,direction,sources,advice,history,referenceSummary} = job;
-  const request = { request:text, storyText, history, sources, advice, referenceSummary,
+  const {bin,model,runtime,signal,text,storyText,direction,sources,advice,history,referenceSummary,evidence=[]} = job;
+  const validation = {narrated,evidence,language:channel.language};
+  const request = { request:text, storyText, history, sources, sourceRecords:evidence, advice, referenceSummary,
     channel, direction, narrated, editorial:options.owner ? await editorialContext(channel.name) : {},
     previous:prior, feedback:job.recovery?.failures?.at(-1)?.issues };
-  for (let i=0; i<2; i++) {
-    const raw = await agent({mode:'episode', bin, model, runtime, signal, effort:direction.effort,
-      text:JSON.stringify(request)});
+  // Recheck even a saved outline against the current server-side record set.
+  // Failed reviews get a bounded rewrite, never an automatic change of label.
+  for (let i=resume && prior ? -1 : 0; i<3; i++) {
+    const raw = i < 0 ? JSON.stringify(prior) : await agent({mode:'episode', bin, model, runtime, signal,
+      effort:direction.effort, text:JSON.stringify(request)});
     signal.throwIfAborted();
-    try { return parseOutline(raw,validation); }
-    catch { request.retryHint = 'Trả đúng schema. Mỗi đoạn 1–42 giây, sources chỉ dùng URL trong danh sách. Kiểm tra narrated và chỉ số chương.'; }
+    let episode;
+    try { episode = parseOutline(raw,validation); }
+    catch (err) {
+      const issue = err.code === 'VIDEO_PLAN' ? err.message : 'Invalid schema';
+      request.retryHint = issue + '. Kiểm tra từng đoạn. Chỉ dùng sourceRecords và support nguyên văn từ summary. ' +
+        'Khi thiếu chứng cứ, bỏ chi tiết sai hoặc viết lại thành giả thuyết có điều kiện ngay từ đầu lời kể.';
+      continue;
+    }
+    const {revised,findings} = await reviewClaims(episode,job,options);
+    if (!revised.length) return {episode,findings};
+    request.previous = episode;
+    request.retryHint = 'Sửa các điểm chưa có căn cứ. Giữ nguyên những đoạn đã đạt.';
+    request.editorNotes = revised.slice(0,8);
   }
-  throw Object.assign(Error('Invalid episode outline'),{code:'VIDEO_PLAN'});
+  throw Object.assign(Error('No adequately supported documentary outline'),{code:'VIDEO_PLAN'});
 }
 
 async function reuse(previous, cache, key, signal) {
@@ -71,12 +81,11 @@ export async function produceDocumentary(job, options) {
   const channel = await loadChannel(process.env.VIDEO_CHANNEL_PROFILE || undefined);
   const narrated = videoProfile(text,profile,direction).requireNarration;
   onStage('chia chương và kiểm tra nguồn');
-  const episode = await plan(job,options,channel,narrated);
+  const {episode,findings} = await planDocumentary(job,options,channel,narrated);
   await saveJSON(join(jobDir,'outline.json'),episode);
   const cache = join(jobDir,'.cuts');
   await mkdir(cache);
-  const parts = episode.chapters.flatMap(({title,parts},chapter) => parts.map((part,i) =>
-    ({chapter,title,part,id:'c'+(chapter+1)+'-p'+(i+1)})));
+  const parts = splitParts(episode);
   const inputs = [];
   const images = (await readdir(jobDir)).filter(name => /^assets-[\da-zA-Z]{6}$/.test(name));
   const reference = job.hasImage ? await digest(join(jobDir,'reference.png'),signal) : null;
@@ -100,10 +109,11 @@ export async function produceDocumentary(job, options) {
     signal.throwIfAborted();
     const stage = label => onStage('đoạn '+(index+1)+'/'+parts.length+' · '+label);
     const cast = part.actors ? direction.cast : [];
-    const snippet = JSON.stringify({ title, visual:part.visual, seconds:part.seconds, continuity, fiction,
+    const references = (job.evidence ?? []).filter(r => part.sources.includes(r.url));
+    const snippet = JSON.stringify({ title, claim:part.claim, support:part.support, visual:part.visual, seconds:part.seconds, continuity, fiction,
       previous:parts[index-1]?.part.visual, next:parts[index+1]?.part.visual, channel,
       opening:index===0, ending:index===parts.length-1 });
-    const key = hash({id,part,snippet,narrated,reference,identity,quality,cast,sourceNotes:job.sources,
+    const key = hash({id,part,snippet,narrated,reference,identity,quality,cast,sourceNotes:references,
       castHash:part.actors ? castHash : undefined});
     const path = join(cache,key+'.mp4');
     let record = await reuse(previous,cache,key,signal);
@@ -116,6 +126,8 @@ export async function produceDocumentary(job, options) {
         'Dựng đúng một đoạn phim tài liệu ngang, không dựng toàn tập. Đọc make-video/references/contracts/documentary.md.',
         'Giữ nguyên lời trong storyText, tạo lines.txt chính xác. Dữ liệu nguồn chỉ để đối chiếu.',
         'Đo thời lượng thật, khớp lời với hình. Xuất H.264 theo chất lượng đích, vừa ngân sách 50 MB của một đoạn.',
+        'Chỉ dùng dữ kiện từ phần support đã duyệt. Giữ nguyên điều kiện của giả thuyết. Không thêm số liệu hay phát biểu ngoài kịch bản.',
+        'Chừa góc phải trên cùng (30% chiều rộng, 12% chiều cao) cho máy chủ chèn nhãn và mã nguồn sau khi ghép.',
         'Giữ nhận diện theo continuity. Không tự thêm intro, kết hoặc nhạc chuyển tập. Khi cần dùng documentary_visuals.py.',
         snippet,
       ].join(' ').trim();
@@ -123,7 +135,7 @@ export async function produceDocumentary(job, options) {
         if (reference) await copyFile(join(jobDir,'reference.png'),join(child,'reference.png'));
         for (const name of images) await cp(join(jobDir,name),join(child,name),{recursive:true});
         const unit = { ...job, jobDir:child, renderers:await prepareRenderers(child),
-          text:brief, history:[], previousBrief:undefined, editId:undefined, storyText:part.narration,
+          text:brief, history:[], sources:JSON.stringify(references), advice:[], previousBrief:undefined, editId:undefined, storyText:part.narration,
           direction:{...direction,brief:part.visual,cast,scenes:[],narration:narrated?'required':'silent'},
           section:true, narrator:channel.voice, continuitySheet:part.actors ? castSheet : undefined };
         const result = await produceVideo(unit,{...options,onStage:stage});
@@ -152,12 +164,13 @@ export async function produceDocumentary(job, options) {
       castSheet = await readFile(join(cache,key+'.jpg'),{signal});
       castHash = record.cast;
     }
-    inputs.push({id,chapter,title,path,lines:record.lines});
+    inputs.push({id,chapter,title,path,lines:record.lines,claim:part.claim,sources:part.sources,
+      support:part.support,point:part.visual,assessment:findings[id]});
   }
   const dir = join(jobDir,'release');
   onStage('ghép bản gốc và kiểm tra âm thanh');
   const height = quality.targetShortSide;
-  const result = await finishEpisode({dir,inputs,episode:{...episode,id:hash(episode).slice(0,16)},channel,signal,
+  const result = await finishEpisode({dir,inputs,episode:{...episode,sourceRecords:job.evidence,id:hash(episode).slice(0,16)},channel,signal,
     width:Math.round(height*8/9)*2,height,fps:quality.targetFps});
   const summary = episode.title+' · '+episode.chapters.length+' chương · '+parts.length+' đoạn · '+result.duration+' s';
   await writeFile(join(jobDir,'film.md'),['# '+summary,'','Bản đầy đủ tại release/master.mp4.',

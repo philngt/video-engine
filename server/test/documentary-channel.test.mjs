@@ -183,3 +183,66 @@ test('Local CLI links feedback to the matching release and skips drafts, stale r
   await writeFile(manifest, JSON.stringify({ ...meta, title: 'Bản sửa' }));
   assert.equal(history().episodes[0].suggestions, undefined);
 });
+
+const source = { id: 1, url: 'https://example.org/report', excerpt: 'private-note' };
+const evidence = {
+  sources: [source],
+  entries: [
+    { id:'s0', start:0, end:10, claim:'fact', sourceIds:[1], notes:'private-note' },
+    { id:'s1', start:10, end:15, claim:'hypothesis', sourceIds:[1] },
+    { id:'s2', start:15, end:20, claim:'hypothesis', sourceIds:[1] },
+    { id:'s3', start:20, end:30, claim:'fiction', sourceIds:[] },
+  ],
+};
+test('Disclosure rejects unsupported factual segments, unresolved citations and gaps before rendering', async t => {
+  const dir = await workspace(t);
+  for (const update of [{ sourceIds:[] }, { sourceIds:[99] }, { start:1 }, { end:29 }, { claim:'certain' }]) {
+    const invalid = structuredClone(evidence);
+    Object.assign(invalid.entries[0], update);
+    await assert.rejects(packageEpisode({ ...timeline, dir, master:join(dir, 'missing.mp4'),
+      episode:{ title:'Test', evidence:invalid } }), /evidence/);
+  }
+});
+
+test('Disclosure follows the actual cut and keeps numbered sources separate from speculation', async t => {
+  const channel = await loadChannel();
+  if (!spawnSync('ffmpeg', ['-filters'], { encoding: 'utf8' }).stdout?.includes('drawtext') ||
+    !(await access(channel.font).then(() => true, () => false))) return t.skip('Install FFmpeg drawtext and DejaVu');
+  const dir = await workspace(t);
+  const master = join(dir, 'final.mp4');
+  execFileSync('ffmpeg', ['-nostdin', '-loglevel', 'error', '-f', 'lavfi', '-i', 'color=blue:size=320x180:rate=4',
+    '-t', '30', '-threads', '1', '-c:v', 'libx264', '-preset', 'ultrafast', master]);
+  const episode = { title:'Tương lai của máy móc', description:'Mở đầu', evidence,
+    credits:[source.url, 'Studio A', source.url], shorts:[
+      {start:9.5, end:10, title:'Dữ liệu'},
+      {start:10, end:10.5, title:'Dự báo'},
+      {start:19.5, end:20.5, title:'Diễn giải'},
+      {start:20, end:20.5, title:'Minh họa'},
+    ] };
+  const pack = async (data, language = 'vi') => {
+    const out = await packageEpisode({ ...timeline, channel:{...channel,language}, dir, master, episode:data });
+    return JSON.parse(await readFile(out.metadata));
+  };
+  const meta = await pack(episode);
+  assert.equal(meta.title, '[Giả thuyết · Hư cấu] Tương lai của máy móc');
+  assert.deepEqual(meta.thumbnails.map(a => a.disclosure), ['Giả thuyết · Hư cấu','Giả thuyết · Hư cấu']);
+  assert.deepEqual(meta.shorts.map(a => a.title), ['Dữ liệu','[Giả thuyết] Dự báo',
+    '[Giả thuyết · Hư cấu] Diễn giải','[Hư cấu] Minh họa']);
+  assert.match(meta.description, /00:00–00:10 Dữ kiện \[1\]/);
+  assert.match(meta.description, /00:10–00:20 Giả thuyết \[1\]/);
+  assert.match(meta.description, /00:20–00:30 Hư cấu/);
+  assert.match(meta.description, /\[1\] https:\/\/example.org\/report\nStudio A/);
+  assert.equal(meta.description.split(source.url).length, 2);
+  assert.doesNotMatch(JSON.stringify(meta), /private-note/);
+  const long = await pack({ ...episode, shorts:[], title:'Important '.repeat(17), description:'ể'.repeat(2400) }, 'en');
+  assert.ok(long.title.length <= 100);
+  assert.match(long.title, /^\[Hypothesis · Fiction\]/);
+  assert.match(long.description, /00:10–00:20 Hypothesis \[1\]/);
+  assert.ok(Buffer.byteLength(long.description) <= 5000);
+  assert.equal(long.chapterTimestamps, true);
+  const oversized = await pack({ ...episode, shorts:[], credits:['ỹ'.repeat(3000)] });
+  assert.equal(oversized.descriptionOverBudget, true);
+  assert.ok(oversized.description.includes(source.url));
+  await assert.rejects(uploadPrivate({ master, metadata:oversized, confirmPrivate:true,
+    fetchImpl() { assert.fail('Cannot upload an oversized bibliography'); } }), /YouTube metadata/);
+});

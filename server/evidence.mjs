@@ -6,6 +6,7 @@ const ratings = new Map([
   ['primary', 'Nguồn gốc'], ['independent', 'Đối chiếu độc lập'],
   ['uncertain', 'Chưa chắc chắn'], ['discard', 'Loại'],
 ]);
+const citable = record => ['primary', 'independent'].includes(record.reliability);
 const maxRecords = 18;
 const maxEvidence = 24_000;
 const canonical = text => text.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim();
@@ -30,7 +31,7 @@ function assess(answer, records) {
   }
   const rated = records.map(record => ({ ...record, ...byId.get(record.id) }))
     .filter(record => record.reliability !== 'discard');
-  const supported = rated.some(record => ['primary', 'independent'].includes(record.reliability));
+  const supported = rated.some(citable);
   return { status: status === 'enough' && !supported ? 'limited' : status,
     question, assessment: rated.length ? assessment : '', rated };
 }
@@ -97,9 +98,13 @@ function questionFor(value, job, topic, asked, records, previous) {
   return query;
 }
 
+function pendingCorrection(task) {
+  return task.recovery?.failures?.at(-1)?.needsResearch === true &&
+    task.investigation?.plan !== task.recovery.round;
+}
+
 export function requiresFactCheck(task, runtime) {
-  return runtime.research !== 'off' && task.recovery?.failures.at(-1)?.needsResearch === true &&
-    task.investigation?.plan !== task.recovery.round &&
+  return runtime.research !== 'off' && pendingCorrection(task) &&
     (task.investigation?.corrections ?? 0) < (runtime.researchRounds ?? 3);
 }
 
@@ -107,10 +112,14 @@ export function requiresFactCheck(task, runtime) {
 // correction allowance stays with the job across an unbounded number of plans.
 export async function gatherEvidence(job, task, agent, stage, fetchImpl) {
   const { runtime, signal, mode, model, bin, direction } = job;
+  // A failed fact check invalidates prior citations even if another search is
+  // disabled, unsafe, or over budget. Resuming an already checked plan is safe.
+  if (pendingCorrection(task)) delete task.evidence;
   const factCheck = requiresFactCheck(task, runtime);
   if (task.sources !== undefined && !factCheck) return;
   const previous = task.previousSources ?? '';
-  const state = task.investigation ?? { asked: [], records: [], corrections: 0 };
+  const state = task.investigation ?? { asked: [], corrections: 0,
+    records: (task.evidence ?? []).map(({ reliability, reason, ...record }) => record) };
   const plan = task.recovery?.round ?? 1;
   signal.throwIfAborted();
   const web = runtime.research === 'web';
@@ -135,6 +144,7 @@ export async function gatherEvidence(job, task, agent, stage, fetchImpl) {
   if (!question) {
     const { links, incomplete } = suppliedLinks(job.text);
     if (!links.length) {
+      if (requested || incomplete) delete task.evidence;
       task.sources ??= requested || incomplete ? report(null, true, previous) : previous;
       return;
     }
@@ -142,6 +152,7 @@ export async function gatherEvidence(job, task, agent, stage, fetchImpl) {
 
   const window = mode === 'story' ? 120_000 : Math.min(240_000, (job.quality?.timeoutMinutes ?? 90) * 15_000);
   const deadline = AbortSignal.any([signal, AbortSignal.timeout(window)]);
+  const refreshed = new Map();
   let records = state.records, review, incomplete = false, spent = 0;
   for (let round = 1; round <= remaining; round++) {
     try {
@@ -154,6 +165,9 @@ export async function gatherEvidence(job, task, agent, stage, fetchImpl) {
         direction: { research: question, effort: direction.effort },
       }, agent, fetchImpl);
       deadline.throwIfAborted();
+      for (const record of result.records) {
+        if (!refreshed.get(record.url)?.pinned) refreshed.set(record.url, record);
+      }
       incomplete ||= result.incomplete || (!result.records.length && !question);
       const next = merge(records, result.records);
       if (!next.length && !topic) break;
@@ -177,6 +191,15 @@ export async function gatherEvidence(job, task, agent, stage, fetchImpl) {
     }
   }
   signal.throwIfAborted();
+  // Never recover citation authority from prose, embedded URLs, or a limited
+  // assessment. On a factual rejection only sources read again can qualify.
+  const approved = review?.status === 'enough' ? review.rated.filter(citable) : [];
+  task.evidence = approved.filter(r => !factCheck ||
+      (refreshed.get(r.url)?.summary === r.summary && refreshed.get(r.url)?.pinned === r.pinned))
+    .map(({ id, ...record }) => record);
+  if (factCheck && review?.status === 'enough' && !task.evidence.length) {
+    review = { ...review, status: 'limited', assessment: 'Chưa đọc lại được nguồn đáng tin cậy sau khi phát hiện lỗi.' };
+  }
   task.sources = report(review, incomplete, !review && factCheck ? task.sources || previous : previous);
   task.investigation = { topic, asked, records, plan, corrections: state.corrections + (factCheck ? spent : 0) };
 }

@@ -276,6 +276,7 @@ function createChat({ config, api, username, state, signal, chatId, scheduler, m
           code: 'VIDEO_TIMEOUT', phase: 'render',
           issues: ['Phương án vượt thời gian dựng. Giảm chi phí kết xuất, đo thử một cảnh khó trước khi dựng cả phim.'],
         } : undefined;
+        if (rejected?.needsResearch) delete task.evidence;
         if (rejected && (!config.videoMaxPlans || round < config.videoMaxPlans)) {
           if (task.documentary) {
             // Only the host-created outline and verified cuts can be resumed.

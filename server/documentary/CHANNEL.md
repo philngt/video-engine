@@ -41,7 +41,25 @@ Chọn một hoặc cả hai bố cục ảnh bìa. Màu có dạng `#RRGGBB`. P
 - `thumbnail-left.jpg` và `thumbnail-bottom.jpg` dùng khung hình 1280 × 720 ở mốc chỉ định theo thứ tự bố cục, mặc định tại 25% và 60%. Đặt tiêu đề bìa ngắn để đọc được trên điện thoại.
 - Mỗi đoạn trong `shorts` tạo một MP4 dọc 720 × 1280, giữ toàn bộ khung gốc phía trước nền mờ, kèm âm thanh nếu có. Chọn tối đa 20 đoạn, mỗi đoạn dài tối đa 180 giây và nằm trong tập. Khi bỏ qua danh sách này, bước đóng gói không tự suy đoán điểm cắt.
 - `youtube.json` chứa tiêu đề, mô tả, danh sách tệp, chương và cảnh. `description.txt` ghi rõ truyện hư cấu khi bật `fiction`, kèm nguồn và ghi công từ `credits`. Danh sách mốc chương chỉ xuất hiện trong mô tả khi bắt đầu từ 00:00, có ít nhất ba chương theo thứ tự và mỗi chương dài ít nhất mười giây sau khi lấy phần nguyên. Xem [hướng dẫn về chương của YouTube](https://support.google.com/youtube/answer/9884579).
-- Dùng danh sách trong `youtube.json` để biết tệp thuộc lần dựng mới nhất. Khi giảm số lượng bản cắt trong cùng thư mục, các tệp cũ dư ra vẫn còn trên đĩa.
+- Dùng danh sách trong `youtube.json` để biết tệp thuộc lần dựng mới nhất. Khi giảm số lượng bản cắt trong cùng thư mục, bước đóng gói xóa các ảnh bìa và Shorts dư ra thuộc gói cũ.
+
+### Công khai nguồn và giới hạn của suy luận
+
+Khi dựng bằng CLI hoặc bot, hệ thống lập chỉ mục nguồn theo các mốc đã ghép. Mỗi nguồn có số riêng như `[1]`. Trong mô tả, người xem có thể tra từ mốc thời gian đến số nguồn và URL gốc. Các đoạn liền nhau cùng phân loại và cùng bộ nguồn dùng chung một dòng. Ví dụ một tập có thể ghi như sau.
+
+```text
+• 00:00–00:25 Dữ kiện [1]
+• 00:25–00:40 Giả thuyết [1]
+• 00:40–01:00 Hư cấu
+```
+
+Dòng thứ hai cho biết tác giả dựa vào nguồn số 1 để suy luận. Giả thuyết đó vẫn cần kiểm chứng. URL dùng lại chỉ được ghi một lần trong danh sách nguồn. Ghi công tác giả và giấy phép tư liệu vẫn được giữ riêng. Xem lại từng nguồn trước khi xuất bản, nhất là ngày quan sát, phạm vi và đơn vị đo.
+
+Tiêu đề và cả hai ảnh bìa gắn nhãn **Giả thuyết**, **Hư cấu** hoặc cả hai khi trong tập có nội dung tương ứng. Mỗi Short dùng nhãn của phần thực sự nằm trong khoảng cắt của nó. Kênh tiếng Anh dùng nhãn **Hypothesis** và **Fiction**. Các nhãn được giữ ở đầu khi rút gọn tiêu đề dài.
+
+Nếu mô tả vượt ngân sách 5.000 byte UTF-8, hệ thống ưu tiên giữ đủ URL và ghi công, có thể lược phần giới thiệu, mốc chương hoặc thay bảng mốc chi tiết bằng hướng dẫn xem nhãn trong phim. Nếu chỉ riêng phần bắt buộc đã quá dài, tệp `youtube.json` ghi `descriptionOverBudget: true`. Vẫn có thể xem bản dựng trên máy. Hãy biên tập lại phần mô tả và kiểm tra đủ nguồn trước khi tải.
+
+Khi gọi trực tiếp `packageEpisode`, trường `episode.evidence` nhận chỉ mục gồm `sources` với `id` và `url`, cùng `entries` theo thứ tự thời gian với `start`, `end`, `claim` và `sourceIds`. Mốc phải phủ kín tập. Chỉ mục tham chiếu dữ kiện cần ít nhất một nguồn hợp lệ. Bước đóng gói không đưa trích đoạn và ghi chú đánh giá nội bộ vào mô tả. Các lệnh gọi cũ không truyền chỉ mục vẫn dùng `fiction` và `credits` như trước.
 
 ## Đưa bản gốc lên YouTube
 

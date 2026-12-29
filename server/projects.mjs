@@ -46,6 +46,7 @@ export function rememberProject(data, task, answer) {
   } else return;
   if (direction) entry.direction = direction;
   if (task.sources || task.previousSources) entry.sources = task.sources || task.previousSources;
+  if (task.evidence?.length) entry.evidence = task.evidence;
   if (messageIds?.length) entry.messageIds = messageIds.filter(validId);
   (data.projects ??= {})[id] = entry;
 }
@@ -102,6 +103,7 @@ export function attachStory(task, id, story) {
   task.storyText = story.answer;
   if (story.direction) task.previousDirection = story.direction;
   if (story.sources) task.previousSources = story.sources;
+  if (story.evidence) task.evidence = story.evidence;
   if (task.profile === 'auto' && story.profile) task.storyProfile = story.profile;
 }
 
@@ -126,6 +128,7 @@ export function pinProject(data, task, { project, profileOverride }) {
     task.previousBrief = entry.request;
     if (entry.direction) task.previousDirection = entry.direction;
     if (entry.sources) task.previousSources = entry.sources;
+    if (entry.evidence) task.evidence = entry.evidence;
     if (!profileOverride && entry.profile) task.profile = entry.profile;
     const story = projectRecord(data, entry.storyId);
     if (story?.mode === 'story') {

@@ -3,6 +3,7 @@
 import { join } from 'node:path';
 import { masterEpisode } from './mix.mjs';
 import { packageEpisode } from './channel.mjs';
+import { indexEvidence, evidenceReport } from './claims.mjs';
 import { saveJSON } from './media.mjs';
 
 export function chaptersFromParts(parts, inputs) {
@@ -21,11 +22,16 @@ export function chaptersFromParts(parts, inputs) {
 }
 
 export async function finishEpisode({ dir, inputs, episode, channel, signal, ...settings }) {
-  const mix = await masterEpisode({ dir, inputs, signal, previewMaxBytes:channel.preview.maxBytes, ...settings,
+  const index = indexEvidence(inputs,episode.sourceRecords);
+  const mix = await masterEpisode({ dir, inputs:index.inputs, signal, previewMaxBytes:channel.preview.maxBytes, ...settings,
+    language:channel.language, font:channel.font,
     asrModel: process.env.VIDEO_ASR_MODEL_DIR || undefined });
   const chapters = chaptersFromParts(mix.chapters, inputs);
   const { duration, master, preview } = mix;
-  const release = { ...episode };
+  const { publicIndex, audit } = evidenceReport(index,mix.chapters);
+  const release = { ...episode, evidence:publicIndex };
+  delete release.sourceRecords;
+  await saveJSON(join(dir,'evidence.json'),audit);
   if (episode.shortChapters?.length && !episode.shorts?.length) {
     release.shorts = [...new Set(episode.shortChapters)].map(index => {
       const { title, start, end } = chapters[index];
@@ -33,6 +39,6 @@ export async function finishEpisode({ dir, inputs, episode, channel, signal, ...
     });
   }
   const files = await packageEpisode({ dir, channel, episode: release, duration, master, chapters, signal });
-  await saveJSON(join(dir, 'timeline.json'), { id:episode.id, title:episode.title, chapters, duration });
+  await saveJSON(join(dir, 'timeline.json'), { id:episode.id, title:episode.title, chapters, duration, evidence:publicIndex });
   return { master, preview, duration, chapters, ...files };
 }

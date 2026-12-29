@@ -82,6 +82,7 @@ export async function direct(job, task, agent, stage, log) {
       ...(video ? { quality: job.quality } : {}),
       ...(recovery ? { recovery, sources: task.sources } : {}),
       capabilities: { ...(video ? { renderers: job.renderers } : {}),
+        ...(video && task.documentary ? { documentary: true } : {}),
         research: recovery && !factCheck ? 'off' : research, imageGeneration: video && !recovery && imageGeneration,
         specialists: !recovery && specialists,
         multiAgent: video && multiAgent, effort }, runtime,
@@ -122,6 +123,7 @@ export async function direct(job, task, agent, stage, log) {
   await gatherEvidence(job, task, agent, stage);
   signal.throwIfAborted();
   job.sources = task.sources;
+  job.evidence = task.evidence ?? [];
   const wantsArt = video && runtime.imageGeneration && direction.assets.length;
   const wantsAdvice = runtime.specialists && direction.specialists.length;
   if (wantsArt || wantsAdvice) stage(wantsArt ? 'chuẩn bị hình ảnh' : 'tham khảo chuyên gia');

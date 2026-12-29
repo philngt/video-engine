@@ -2,7 +2,7 @@
 // Normalize in a private directory. Only publish outputs after decoding both exports.
 import { execFile } from 'node:child_process';
 import { mkdir, mkdtemp, rename, rm, stat, writeFile } from 'node:fs/promises';
-import { extname, isAbsolute, join } from 'node:path';
+import { extname, isAbsolute, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 
 const run = promisify(execFile);
@@ -95,7 +95,37 @@ function canCopy({ video: v, duration }, first, width, height, fps) {
     Math.abs(Number(v.nb_frames) - fps * duration) < 0.001;
 }
 
-async function normalize(input, info, path, { width, height, fps, copy, signal }) {
+// Keep claims visible in the master, the preview and any excerpt derived from
+// either. Only fixed vocabulary and validated integer references enter drawtext.
+function editorialLabel({ claim, sourceIds = [] }, language) {
+  check(Array.isArray(sourceIds) && sourceIds.every(id => Number.isSafeInteger(id) && id > 0),
+    'invalid source ids');
+  if (claim === undefined && !sourceIds.length) return;
+  check(['fact', 'hypothesis', 'fiction'].includes(claim), 'invalid editorial claim');
+  check(claim !== 'fact' || sourceIds.length, 'factual segment requires source ids');
+  const vi = language.startsWith('vi');
+  if (claim === 'fiction') return { text: vi ? 'HƯ CẤU' : 'FICTION', color: 'E5CCFF' };
+  if (claim === 'hypothesis') return { text: vi ? 'GIẢ THUYẾT' : 'HYPOTHESIS', color: 'FFD178' };
+  const refs = sourceIds.slice(0, 2).map(id => '[' + id + ']').join(' ');
+  const more = sourceIds.length > 2 ? ' +' + (sourceIds.length - 2) : '';
+  return { text: (vi ? 'NGUỒN ' : 'SOURCE ') + refs + more, color: '99ECFF' };
+}
+
+function badgeFilter(label, font, width, height) {
+  if (!label) return '';
+  // Line up with the kicker of the graphics templates, above the main title.
+  const size = Math.min(Math.max(10, Math.round(height * 0.038)),
+    Math.floor(width * 0.80 / label.text.length));
+  check(size >= 6 && height >= size * 4, 'frame too small for editorial label');
+  const pad = Math.max(2, Math.round(size * 0.35));
+  return ',drawtext=fontfile=' + font + ":text='" + label.text + "':expansion=none" +
+    ':fontcolor=0x' + label.color + ':fontsize=' + size +
+    ':box=1:boxcolor=0x06121F@0.94:boxborderw=' + pad +
+    ':x=w-tw-' + (Math.round(width * 0.04) + pad) +
+    ':y=' + Math.max(Math.round(height * 0.075), pad + size) + '-th/2';
+}
+
+async function normalize(input, info, path, { width, height, fps, copy, signal, label, font }) {
   const { voice } = input;
   const hasLines = input.cues?.length || (Array.isArray(input.lines) ? input.lines.join('') : input.lines)?.trim();
   check(voice || info.audio || !hasLines, 'narrated chapter has no audio');
@@ -114,7 +144,8 @@ async function normalize(input, info, path, { width, height, fps, copy, signal }
   const video = copy ? ['-c:v', 'copy'] : [
     '-vf', 'setpts=PTS-STARTPTS,fps=' + fps + ',scale=' + width + ':' + height +
       ':force_original_aspect_ratio=decrease:force_divisible_by=2,pad=' + width + ':' + height +
-      ':(ow-iw)/2:(oh-ih)/2,setsar=1,tpad=stop=1:stop_mode=clone,trim=end_frame=' + frames,
+      ':(ow-iw)/2:(oh-ih)/2,setsar=1,tpad=stop=1:stop_mode=clone,trim=end_frame=' + frames +
+      badgeFilter(label, font, width, height),
     '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-threads:v', '3', '-crf', '17', '-preset', 'veryfast',
   ];
   // PCM avoids an extra AAC priming interval at each chapter boundary.
@@ -197,6 +228,7 @@ export function compareTranscript(text, heard) {
 }
 
 export async function masterEpisode({ dir, inputs, music, effects = [], width = 1920,
+  language = 'vi', font = '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',
   height = 1080, fps = 30, signal, asrModel, previewMaxBytes = previewLimit }) {
   signal?.throwIfAborted();
   check(isAbsolute(dir) && Array.isArray(inputs) && inputs.length, 'missing directory or chapters');
@@ -204,6 +236,12 @@ export async function masterEpisode({ dir, inputs, music, effects = [], width = 
     Number.isInteger(fps) && fps > 0 && fps <= 120, 'invalid render dimensions or frame rate');
   check(Number.isSafeInteger(previewMaxBytes) && previewMaxBytes > 0 && previewMaxBytes <= previewLimit,
     'invalid preview budget');
+  const labels = inputs.map(input => editorialLabel(input, language));
+  const overlay = labels.some(Boolean);
+  if (overlay) {
+    check(typeof font === 'string' && /^\/[a-zA-Z0-9_.\/-]+\.(?:ttf|otf)$/iu.test(font) &&
+      resolve(font) === font && (await stat(font)).isFile(), 'invalid editorial font');
+  }
   if (asrModel) check(isAbsolute(asrModel) && (await stat(asrModel)).isDirectory(), 'local ASR directory required');
   await mkdir(dir, { recursive: true });
   const work = await mkdtemp(join(dir, '.mix-'));
@@ -215,12 +253,13 @@ export async function masterEpisode({ dir, inputs, music, effects = [], width = 
       check(media.video, 'video required in each chapter');
       info.push(media);
     }
-    const copy = info.every(m => canCopy(m, info[0].video, width, height, fps));
+    const copy = !overlay && info.every(m => canCopy(m, info[0].video, width, height, fps));
     const chapters = [], captions = [], concat = [], qa = { videoCopy: copy, chapters: [] };
     let frames = 0;
     for (const [i, input] of inputs.entries()) {
       const name = 'part-' + i + '.mov';
-      const clip = await normalize(input, info[i], join(work, name), { width, height, fps, copy, signal });
+      const clip = await normalize(input, info[i], join(work, name),
+        { width, height, fps, copy, signal, label: labels[i], font });
       const start = frames / fps;
       frames += clip.frames;
       const end = frames / fps, length = clip.frames / fps;
@@ -228,7 +267,7 @@ export async function masterEpisode({ dir, inputs, music, effects = [], width = 
       chapters.push({ title: input.title, start: seconds(start), end: seconds(end), shots });
       const cues = input.cues?.length ? input.cues : approximate(input.lines, length);
       captions.push(...timed(cues, start, length, 'cue'));
-      qa.chapters.push({ frames: clip.frames, peakDb: clip.peak,
+      qa.chapters.push({ frames: clip.frames, peakDb: clip.peak, ...(labels[i] && { label: labels[i].text }),
         captions: input.cues?.length ? 'timed' : cues.length ? 'estimated' : 'none' });
       concat.push('file ' + name, 'duration ' + length.toFixed(9));
     }

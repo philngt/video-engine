@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { selectionInput, selectionSchema, videoProfile } from './profile.mjs';
 import { videoPermissions, voicePaths } from './voice.mjs';
+import { claimReviewSchema } from './documentary/claim-review.mjs';
 import { outlineSchema } from './documentary/outline.mjs';
 import { reasoningEffort } from './runtime.mjs';
 
@@ -136,6 +137,7 @@ async function productionPrompt({ mode, text, history, hasImage, three, resume, 
         'Dùng visual và direction làm định hướng, điều chỉnh khi cần cho câu chuyện. Chọn lọc ý kiến trong advice. ' +
         'Đối chiếu từng dữ kiện với sources và tư liệu đã nhận. Tôn trọng đánh giá về độ tin cậy, mốc thời gian và phạm vi của từng nguồn. ' +
         'Khi nguồn mâu thuẫn hoặc chưa đủ, bỏ khẳng định thiếu căn cứ hoặc nêu rõ điểm chưa chắc chắn. Phân biệt minh họa với sự kiện. ' +
+        'Với kịch bản có dữ kiện, ghi rõ căn cứ cho từng ý, tách phần suy diễn thành giả thuyết có điều kiện và ghi nguồn ở cuối kịch bản. ' +
         'Không bịa số liệu, trích dẫn hoặc nguồn. Nêu rõ nguồn chưa đọc được và giới hạn của bản minh họa. ' +
         'Cho phép cảnh không có người, đồ họa chữ, phim trừu tượng và phối hợp nhiều kỹ thuật. ' +
         'Với light-teasing, cà khịa nhẹ tình huống bằng hành động hoặc câu chốt nếu phù hợp. Tôn trọng yêu cầu riêng và giữ nghiêm túc với đề tài nhạy cảm.'
@@ -176,6 +178,7 @@ export async function runAgent(options) {
   const checking = review || mode === 'alignment';
   const selecting = mode === 'profile';
   const outlining = mode === 'episode';
+  const claimReview = mode === 'claimReview';
   const assets = mode === 'assets';
   const research = mode === 'research';
   const sourceReview = mode === 'sourceReview';
@@ -184,8 +187,9 @@ export async function runAgent(options) {
   if ((assets && !runtime?.imageGeneration) || (specialist && !runtime?.specialists) ||
       (research && !['links', 'web'].includes(runtime?.research))) throw new Error('Tool disabled');
   let prompt;
-  if (outlining) {
-    prompt = await readFile(join(skill, 'references/contracts/documentary.md'), 'utf8') + '\n' + options.text;
+  if (outlining || claimReview) {
+    const contract = outlining ? 'documentary' : 'claim-review';
+    prompt = await readFile(join(skill, 'references/contracts', contract + '.md'), 'utf8') + '\n' + options.text;
   } else if (assets || research || specialist || sourceReview) {
     const contract = sourceReview ? 'source-review' : mode;
     prompt = await readFile(join(skill, 'references/contracts', contract + '.md'), 'utf8') + '\n' + options.text;
@@ -203,7 +207,7 @@ export async function runAgent(options) {
   const output = await mkdtemp(join(tmpdir(), 'video-engine-reply-'));
   try {
     const file = join(output, 'answer.txt');
-    const cwd = outlining || checking || selecting || research || specialist || sourceReview ? output : jobDir;
+    const cwd = outlining || claimReview || checking || selecting || research || specialist || sourceReview ? output : jobDir;
     const delegate = mode === 'video' && runtime?.multiAgent === true;
     const args = ['exec', '--ephemeral', '--ignore-user-config', '--strict-config',
       '--skip-git-repo-check', '--color', 'never', '-C', cwd, '-o', file,
@@ -247,11 +251,12 @@ export async function runAgent(options) {
         args.push('--image', path);
       }
     }
-    if (selecting || outlining) {
-      const schema = join(output, outlining ? 'episode.schema.json' : 'profile.schema.json');
-      await writeFile(schema, JSON.stringify(outlining ? outlineSchema : selectionSchema), { flag: 'wx', mode: 0o600 });
+    if (selecting || outlining || claimReview) {
+      const schema = join(output, claimReview ? 'claim-review.schema.json' : outlining ? 'episode.schema.json' : 'profile.schema.json');
+      const spec = claimReview ? claimReviewSchema : outlining ? outlineSchema : selectionSchema;
+      await writeFile(schema, JSON.stringify(spec), { flag: 'wx', mode: 0o600 });
       args.push('--output-schema', schema);
-      if (hasImage) args.push('--image', join(jobDir, 'reference.png'));
+      if (hasImage && !claimReview) args.push('--image', join(jobDir, 'reference.png'));
     } else if (checking || sourceReview) {
       const schema = sourceReview ? 'source-review' : mode;
       args.push('--output-schema', fileURLToPath(new URL('./' + schema + '.schema.json', import.meta.url)));

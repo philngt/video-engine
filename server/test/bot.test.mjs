@@ -442,10 +442,15 @@ test('documentary renders reviewed clips, resumes after a failed cut, edits and 
   const result = spawnSync('ffmpeg',['-v','error','-f','lavfi','-i','testsrc2=s=256x144:r=24:d=1',
     '-c:v','libx264','-threads','1','-movflags','empty_moov+frag_keyframe','-f','mp4','-']);
   assert.equal(result.status,0);
-  const parts = ['Trái','Phải'].map(visual=>({ visual, actors:false, seconds:1, narration:'',sources:[] }));
+  const parts = ['Trái','Phải'].map(visual=>({ visual, actors:false, seconds:1, narration:'',claim:'fiction',sources:[],support:[] }));
   let fail = true;
   const sessions = [];
   const { boot,config,videos,logs,calls,messages } = await fixture(t,async job=>{
+    if (job.mode === 'claimReview') {
+      const {parts} = JSON.parse(job.text);
+      return JSON.stringify({presentation:{acceptable:true,reason:'Tựa đề không nêu sự kiện.'},
+        results:parts.map(p=>({id:p.id,verdict:'fiction',reason:'Minh họa hai lối đi hư cấu.'}))});
+    }
     if (job.mode === 'episode') {
       const request=JSON.parse(job.text);
       assert.equal(request.narrated,false);
@@ -485,6 +490,10 @@ test('documentary renders reviewed clips, resumes after a failed cut, edits and 
   const preview=await readFile(join(dir,'preview.mp4'));
   assert.deepEqual(Buffer.from(await videos[0][1].arrayBuffer()),preview);
   assert.ok((await readdir(dir)).includes('master.mp4'));
+  const report = JSON.parse(await readFile(join(dir,'evidence.json'),'utf8'));
+  assert.equal(report.entries[1].claim,'fiction');
+  assert.match(report.entries[1].assessment,/hai lối/);
+  assert.equal(report.entries[1].start,1);
   await bot.send('/queue');
   assert.match(messages.at(-1),/release\/master\.mp4/);
   await bot.send('/video --edit 2 Giữ nguyên cảnh, xuất lại');

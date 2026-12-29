@@ -317,3 +317,15 @@ test('only the documentary outline can exceed the normal agent response limit', 
   assert.equal((await runAgent({ ...options, mode: 'episode' })).length, 150_000);
   await assert.rejects(runAgent(options), /Invalid output/);
 });
+
+test('claim review sees only text and uses a read-only schema without web, images or shell', posix, async t => {
+  const { options, readTrace } = await fixture(t);
+  await runAgent({...options,mode:'claimReview',text:'{"parts":[]}',hasImage:true});
+  const {args,input,schema} = await readTrace();
+  assert.equal(args[args.indexOf('--sandbox')+1], 'read-only');
+  assert.notEqual(args[args.indexOf('-C')+1], options.jobDir);
+  assert.ok(args.includes('web_search="disabled"') && !args.includes('--image'));
+  assert.equal(args[args.indexOf('shell_tool')-1], '--disable');
+  assert.ok(schema.properties.results.items.properties.verdict.enum.includes('conditional'));
+  assert.match(input,/từng nhận định/);
+});

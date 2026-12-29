@@ -48,11 +48,30 @@ test('source, specialist and renderer are separated, one failed advisor does not
   assert.equal(task.direction.narration, 'silent');
   assert.equal(task.profile, 'custom');
   assert.equal(task.sources, job.sources);
+  assert.deepEqual(job.evidence, [{ url: 'https://example.org/waves', summary: 'Water motion',
+    reliability: 'primary', reason: 'Có quan sát trực tiếp.' }]);
   assert.equal(job.direction.style, '3D');
   job.runtime = runtimeFromEnv({ VIDEO_RESEARCH: 'off', VIDEO_SPECIALISTS: 'false' });
   await run(assert.fail);
   assert.deepEqual(job.advice, []);
   assert.match(job.sources, /Water motion/);
+  assert.deepEqual(job.evidence, task.evidence);
+});
+
+test('only structured research flows through projects, including when new searches are disabled', async () => {
+  const { job, task, plan, run } = scenario({ VIDEO_RESEARCH: 'off', VIDEO_SPECIALISTS: 'false' });
+  task.direction = plan;
+  task.previousSources = 'Nguồn gốc\nhttps://example.org/unassessed\nKết quả chưa xem.';
+  await run(assert.fail);
+  assert.deepEqual(job.evidence, []);
+  const evidence = [{ url: 'https://example.org/one', summary: 'Điểm quan trắc.',
+    reliability: 'independent', reason: 'Đã đối chiếu.' }];
+  task.evidence = evidence;
+  await run(assert.fail);
+  assert.deepEqual(job.evidence, evidence);
+  task.recovery = { round: 2, constraints: {}, failures: [{ needsResearch: true }] };
+  await run(assert.fail);
+  assert.deepEqual(job.evidence, []);
 });
 
 test('a plan cannot enable disabled tools and a story never opens an image generation session', async () => {
@@ -222,4 +241,17 @@ test('the video planner can change the technique of one rejected shot while reta
   assert.deepEqual(capabilities.renderers, job.renderers);
   assert.deepEqual(task.direction.scenes, scenes);
   assert.equal(task.profileFallback, undefined);
+});
+
+test('documentary direction signals the need for evidence without enabling new research access', async () => {
+  const { task, plan, run } = scenario({VIDEO_RESEARCH:'off', VIDEO_SPECIALISTS:'false'});
+  task.documentary = true;
+  const calls = [];
+  await run(call => {
+    calls.push(call);
+    return JSON.stringify({...plan, research:'', specialists:[]});
+  });
+  assert.equal(calls.length,1);
+  assert.equal(calls[0].capabilities.documentary,true);
+  assert.equal(calls[0].capabilities.research,'off');
 });

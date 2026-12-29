@@ -6,6 +6,8 @@ Server dùng [phiên đăng nhập Codex](https://developers.openai.com/codex/au
 
 ## Phim nhiều chương
 
+Mỗi đoạn có nhãn dữ kiện kèm mã nguồn, giả thuyết hoặc hư cấu. Bot đối chiếu lời và nội dung hình dự kiến với bản ghi nguồn trước khi dựng. Xem [cách kiểm tra từng nhận định](documentary/README.md#dữ-kiện-giả-thuyết-và-hư-cấu) và hồ sơ `release/evidence.json` trước khi phát hành.
+
 Với `/video --documentary`, bot lập đề cương, dựng và duyệt từng đoạn rồi ghép phim. Telegram nhận một MP4 xem thử tối đa 180 giây. Dùng `/queue` để xem đường dẫn bản đầy đủ trên máy chủ. Giới hạn dung lượng phim ngắn áp dụng cho từng đoạn và bản xem thử. Bản đầy đủ có thể vượt 50 MB. Xem [cấu hình, ví dụ và cách phục hồi](documentary/README.md). Lệnh `/video` thông thường giữ cách giao phim hiện có.
 
 ## Chạy lần đầu
