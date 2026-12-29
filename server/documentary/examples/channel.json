@@ -1,0 +1,8 @@
+{
+  "name": "Ngày mai thử nghiệm",
+  "language": "vi",
+  "voice": "Adam",
+  "style": "Phim giả tưởng về công nghệ, ánh sáng lạnh và một điểm nhấn màu hổ phách",
+  "colors": { "background": "#0C1421", "accent": "#FFC45F", "text": "#FFFFFF" },
+  "thumbnailVariants": ["left", "bottom"]
+}

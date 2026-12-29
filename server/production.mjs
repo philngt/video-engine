@@ -317,7 +317,8 @@ export async function produceVideo(job, { agent, quality = qualityFromEnv(), rev
         metrics: check?.metrics, modelHash: check?.modelHash, reviewRetriesLeft: budget.left }, null, 2) + '\n');
       if (readerFailure) throw readerFailure;
       if (verdict.verdict === 'pass') {
-        if (phase === 'final') return { answer, clip: check.clip };
+        if (phase === 'final') return { answer, clip: check.clip,
+          ...(job.section ? { lines: check.lines, duration: check.metrics.duration, castSheet: model?.sheet } : {}) };
         if (cast) {
           // Keep approved pixels in memory, never reopen a writable QA file.
           model = { hash: check.modelHash, sheet: check.sheet, sheetName: check.sheetName };

@@ -4,6 +4,10 @@ Bot có **một chủ tài khoản** và các thành viên do chủ bot cấp qu
 
 Server dùng [phiên đăng nhập Codex](https://developers.openai.com/codex/auth/) của tài khoản hệ điều hành đang chạy bot. Chọn **Sign in with ChatGPT** để sử dụng quyền Codex của tài khoản. Lịch sử Telegram được quản lý riêng trên máy này. Bot không mở hoặc đồng bộ các cuộc trò chuyện trên chatgpt.com. Không dán cookie, mật khẩu hoặc token ChatGPT vào Telegram.
 
+## Phim nhiều chương
+
+Với `/video --documentary`, bot lập đề cương, dựng và duyệt từng đoạn rồi ghép phim. Telegram nhận một MP4 xem thử tối đa 180 giây. Dùng `/queue` để xem đường dẫn bản đầy đủ trên máy chủ. Giới hạn dung lượng phim ngắn áp dụng cho từng đoạn và bản xem thử. Bản đầy đủ có thể vượt 50 MB. Xem [cấu hình, ví dụ và cách phục hồi](documentary/README.md). Lệnh `/video` thông thường giữ cách giao phim hiện có.
+
 ## Chạy lần đầu
 
 Dùng Linux với Node.js nhánh 22 từ 22.22.0 hoặc Node.js từ 24.2.0. Đã chạy kiểm thử trên Node 22.22.0 và 24.24.0. Server chỉ dùng thư viện tích hợp của Node. Nếu đã cài Codex thì bỏ qua lệnh cài CLI.
@@ -145,12 +149,13 @@ Tăng số luồng dựng sẽ dùng thêm RAM, CPU, ổ đĩa và hạn mức C
 
 | Cách gửi | Kết quả |
 | --- | --- |
+| `/video --documentary --story 12` | Tạo phim nhiều chương từ kịch bản số 12. Có thể thay `--story 12` bằng đề bài. |
 | `/video --story 12` | Dựng từ toàn văn kịch bản số 12, kể cả khi đã ra khỏi sáu lượt gần nhất. Nếu đang viết, bot chờ kịch bản này. |
 | `/video --edit 15 Chỉ đổi màu áo và giữ lời đọc` | Tạo bản sửa từ phim số 15 đã giao. Mỗi lần sửa có mã mới. |
 | Trả lời một tin kịch bản của bot bằng `/video` | Chọn đúng kịch bản, kể cả khi được chia thành nhiều tin. |
 | Trả lời video của bot bằng `/video Thêm một khoảng lặng ở cuối` | Sửa phim được trả lời. Có thể kèm `--profile`, `--silent` hoặc `--still`. |
 
-Mã trong `/queue` thuộc về cuộc trò chuyện của bạn. Mã tường minh ưu tiên hơn tin trả lời. Dùng một trong hai cờ `--story` hoặc `--edit` ở đầu đề bài. Bot lưu thông tin liên kết trong `session.json`. Sau `/new` hoặc thu hồi quyền, không thể dùng lại liên kết cũ. Dữ liệu từ trước bản 0.10 chỉ khôi phục được khi còn bản ghi phù hợp.
+Mã trong `/queue` thuộc về cuộc trò chuyện của bạn. Mã tường minh ưu tiên hơn tin trả lời. Dùng một trong hai cờ `--story` hoặc `--edit` ở đầu đề bài, sau `--documentary` nếu có. Bot lưu thông tin liên kết trong `session.json`. Sau `/new` hoặc thu hồi quyền, không thể dùng lại liên kết cũ. Dữ liệu từ trước bản 0.10 chỉ khôi phục được khi còn bản ghi phù hợp.
 
 Bản sửa cần thư mục phim gốc còn trên máy và có `film.md`. Bot chép mã, tư liệu, bản thu vào thư mục mới trước khi dựng. Bot bỏ qua tệp ẩn, bộ công cụ, thư mục frame tạm, ảnh tham chiếu riêng, bản duyệt và MP4 đầu ra cũ. Tệp liên kết và tệp đặc biệt bị từ chối. Giới hạn mỗi lần sao chép là 1 GiB, 8.192 mục, sâu 12 cấp. Nếu cần đọc lại ảnh riêng, trả lời ảnh của bạn bằng `/video --edit 15 ...`. Mỗi bản sửa phải duyệt lại mẫu khi có vai diễn, rồi duyệt nháp và bản cuối.
 

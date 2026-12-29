@@ -430,3 +430,66 @@ test('a render timeout gets a fresh plan and a fresh deadline, an unavailable vo
   assert.equal(bot.state.data.recent[0].status, 'failed');
   assert.deepEqual([videos, messages], [[], []]);
 });
+
+test('documentary renders reviewed clips, resumes after a failed cut, edits and sends only a preview', {
+  skip: !spawnSync('ffmpeg',['-filters'],{encoding:'utf8'}).stdout?.includes('drawtext') ||
+    !spawnSync('ffprobe',['-protocols'],{encoding:'utf8'}).stdout?.includes(' fd'),
+}, async t => {
+  const { writeFile } = await import('node:fs/promises');
+  const { viewer,alignment } = await import('../fixtures/replies.mjs');
+  const { qualityFromEnv } = await import('../profile.mjs');
+  const { readdir } = await import('node:fs/promises');
+  const result = spawnSync('ffmpeg',['-v','error','-f','lavfi','-i','testsrc2=s=256x144:r=24:d=1',
+    '-c:v','libx264','-threads','1','-movflags','empty_moov+frag_keyframe','-f','mp4','-']);
+  assert.equal(result.status,0);
+  const parts = ['Trái','Phải'].map(visual=>({ visual, actors:false, seconds:1, narration:'',sources:[] }));
+  let fail = true;
+  const sessions = [];
+  const { boot,config,videos,logs,calls,messages } = await fixture(t,async job=>{
+    if (job.mode === 'episode') {
+      const request=JSON.parse(job.text);
+      assert.equal(request.narrated,false);
+      return JSON.stringify({ title:'Tập 1', thumbnailText:'Hai lối',description:'Mô phỏng',fiction:true,
+        continuity:'Xanh',shortChapters:[],chapters:[{title:'Mở đầu',parts}] });
+    }
+    if (job.mode === 'review') return viewer(job.metrics.times.length);
+    if (job.mode === 'alignment') return alignment;
+    if (job.mode !== 'video') return 'Không cần nguồn';
+    sessions.push(job.direction.brief+' '+job.phase);
+    if (job.direction.brief==='Phải' && fail) {
+      fail=false;
+      throw Error('interrupted on part 2');
+    }
+    await writeFile(join(job.jobDir,'film.md'),'Mô phỏng đường đi');
+    await writeFile(join(job.jobDir,job.phase+'.mp4'),result.stdout);
+    return 'Đã dựng';
+  });
+  config.video=true;
+  config.videoMaxPlans=1;
+  config.runtime={research:'off',imageGeneration:false,specialists:false};
+  config.quality={...qualityFromEnv(),minShortSide:144,targetShortSide:144,targetFps:24,repairs:0};
+  const bot=boot();
+  t.after(()=>bot.stop());
+  await bot.send('/video --documentary --profile editorial --silent Hai lối');
+  await bot.idle();
+  assert.deepEqual(sessions,['Trái draft','Trái final','Phải draft'],logs.join('\n'));
+  assert.equal(videos.length,0);
+  await bot.send('/retry 1');
+  await bot.idle();
+  assert.equal(videos.length,1,logs.join('\n'));
+  assert.equal(calls.filter(j=>j.mode==='episode').length,1);
+  assert.equal(sessions.filter(s=>s==='Trái draft').length,1);
+  const project = bot.state.data.projects[2];
+  assert.ok(project.documentary);
+  const dir=join(config.dataDir,project.folder,'release');
+  const preview=await readFile(join(dir,'preview.mp4'));
+  assert.deepEqual(Buffer.from(await videos[0][1].arrayBuffer()),preview);
+  assert.ok((await readdir(dir)).includes('master.mp4'));
+  await bot.send('/queue');
+  assert.match(messages.at(-1),/release\/master\.mp4/);
+  await bot.send('/video --edit 2 Giữ nguyên cảnh, xuất lại');
+  await bot.idle();
+  assert.equal(videos.length,2,logs.join('\n'));
+  assert.equal(bot.state.data.projects[3].profile,'editorial');
+  assert.equal(sessions.length,5);
+});

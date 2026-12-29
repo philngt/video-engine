@@ -25,6 +25,7 @@ console.log('private stdout');
 console.error('private stderr');
 const behavior = ${JSON.stringify(behavior)};
 if (behavior === 'wait') setTimeout(() => process.exit(2), 10_000);
+else if (behavior === 'long') writeFileSync(args[args.indexOf('-o') + 1], 'x'.repeat(150_000));
 else if (behavior !== 'missing') writeFileSync(args[args.indexOf('-o') + 1], 'Trả lời cuối');
 if (behavior === 'failed') process.exitCode = 1;
 `, { mode: 0o700 });
@@ -299,4 +300,20 @@ test('film jobs receive staged capabilities and the resolved scene plan in every
   await runAgent({ ...options, mode: 'story', scenePlan, renderers });
   const { input } = await readTrace();
   assert.doesNotMatch(input, /scenePlan|"renderers"/);
+});
+
+test('documentary planner is isolated and emits typed chapters without enabling tools', posix, async t => {
+  const { options, readTrace } = await fixture(t);
+  await runAgent({ ...options, mode: 'episode', text: JSON.stringify({request:'Đề cương phim dài'}) });
+  const { args, schema, input } = await readTrace();
+  assert.equal(args[args.indexOf('--sandbox')+1], 'read-only');
+  assert.notEqual(args[args.indexOf('-C')+1], options.jobDir);
+  assert.ok(schema.properties.chapters.items.properties.parts.items.required.includes('narration'));
+  assert.match(input,/Đề cương phim dài/);
+});
+
+test('only the documentary outline can exceed the normal agent response limit', posix, async t => {
+  const { options } = await fixture(t, 'long');
+  assert.equal((await runAgent({ ...options, mode: 'episode' })).length, 150_000);
+  await assert.rejects(runAgent(options), /Invalid output/);
 });

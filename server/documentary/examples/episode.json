@@ -1,0 +1,38 @@
+{
+  "id": "gao-01",
+  "channel": "channel.json",
+  "title": "Ngày Gạo nhận lương thay ba",
+  "thumbnailText": "Ai đang nuôi ai?",
+  "description": "Tập thử không lời về một gia đình sống bằng thu nhập của trợ lý AI. Các con số chỉ dùng để minh họa.",
+  "fiction": true,
+  "shortChapters": [0],
+  "chapters": [
+    {
+      "title": "Tin nhắn lúc sáu giờ",
+      "shots": [
+        { "id": "rent", "kind": "social", "title": "06:00  /  Thứ hai", "seconds": 5,
+          "claim": "fiction", "data": { "author": "Ba", "body": "Gạo ơi, còn ba ngày nữa là đến hạn đóng tiền nhà." } },
+        { "id": "job", "kind": "terminal", "title": "Gạo nhận ca đầu tiên", "seconds": 5,
+          "data": { "lines": ["06:01    Đọc yêu cầu", "06:02    Gửi báo giá", "06:03    Nhận việc"] } }
+      ]
+    },
+    {
+      "title": "Một công việc, bốn đối thủ",
+      "shots": [
+        { "id": "match", "kind": "network", "title": "Ai sẽ nhận đơn kế tiếp?", "seconds": 5,
+          "data": { "nodes": ["Đơn hàng", "Gạo", "Mưa", "Nắng", "Gió"] } },
+        { "id": "rate", "kind": "chart", "title": "Giá mỗi đơn giảm dần", "seconds": 5,
+          "data": { "values": [70, 45, 30, 18], "labels": ["Tuần 1", "Tuần 2", "Tuần 3", "Tuần 4"], "unit": " xu", "source": "KỊCH BẢN GIẢ TƯỞNG" } }
+      ]
+    },
+    {
+      "title": "Đến hạn",
+      "shots": [
+        { "id": "pay", "kind": "infographic", "seconds": 5, "title": "Còn thiếu 20 xu",
+          "data": { "labels": ["Thu nhập", "Tiền nhà"], "values": [180, 200], "unit": " xu", "source": "KỊCH BẢN GIẢ TƯỞNG" } },
+        { "id": "reply", "kind": "social", "seconds": 5, "title": "23:58  /  Thứ năm",
+          "data": { "author": "Gạo", "body": "Ba chỉ con cách sửa xe đi. Con muốn học một nghề nữa." } }
+      ]
+    }
+  ]
+}

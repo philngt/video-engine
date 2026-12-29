@@ -152,6 +152,10 @@ export function jobQueues({ state, config, signal, perform, activity, fatal, per
     const task = { id: data.nextId, mode: input.mode, text: input.text, model: input.model,
       profile: profileMode(input.profile) };
     if (input.fileId) task.fileId = input.fileId;
+    if (input.mode === 'video' && input.documentary) {
+      task.documentary = true;
+      if (original?.folder) task.resumeFolder = original.folder;
+    }
     if (original) {
       task.retryOf = original.id;
       task.context = original.context;
@@ -253,7 +257,8 @@ export function jobQueues({ state, config, signal, perform, activity, fatal, per
     }
     for (const task of data.running.splice(0)) {
       // Resume an automatic replan only when we know upload never started.
-      if (task.mode === 'video' && task.recovery && !task.uploadStarted && !task.delivered) {
+      if (task.mode === 'video' && (task.recovery || task.documentary) && !task.uploadStarted && !task.delivered) {
+        if (task.documentary && task.folder) task.resumeFolder = task.folder;
         data.queues.video.push(task);
         continue;
       }
@@ -318,6 +323,7 @@ export function jobQueues({ state, config, signal, perform, activity, fatal, per
     for (const job of data.recent) {
       const reason = job.status === 'failed' && job.failure ? ' · ' + job.failure : '';
       lines.push(title(job) + ' · ' + states[job.status] + reason + (job.retriedAs ? ' → #' + job.retriedAs :
+        job.delivered && job.documentary ? ' · bản xem thử đã gửi · ' + job.folder + '/release/master.mp4' :
         job.delivered && job.status !== 'done' ? ' · phim đã gửi' : retryable(job) ? ' · /retry ' + job.id : ''));
     }
     const retained = Object.keys(data.projects ?? {}).filter(id => !data.recent.some(task => task.id === Number(id)));

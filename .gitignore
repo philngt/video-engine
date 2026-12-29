@@ -36,3 +36,6 @@ __pycache__/
 /server/.codex-cli/
 /server/.model-tools/
 /server/three/node_modules/
+
+# Local documentary renders and caches
+/server/documentary/examples/build/

@@ -19,6 +19,17 @@ function publicLink(value) {
     // path credentials. Queries/fragments are never sent to a search tool.
     if (u.username || u.password || u.port || privateHost.test(host) ||
       !/^(?:[a-z0-9-]+\.)+[a-z]{2,24}$/i.test(host)) return;
+    // Normalize a public YouTube video identifier only. Drop sharing and time
+    // markers locally. Never forward arbitrary query strings to the researcher.
+    if (/^(?:(?:www\.|m\.|music\.)?youtube\.com|youtu\.be)$/i.test(host)) {
+      const watch = host !== 'youtu.be' && u.pathname === '/watch';
+      const video = watch ? u.searchParams.get('v') :
+        (host === 'youtu.be' ? /^\/([^/]+)\/?$/ : /^\/(?:shorts|embed|live)\/([^/]+)\/?$/).exec(u.pathname)?.[1];
+      if (!video || !/^[A-Za-z0-9_-]{11}$/.test(video) ||
+          u.searchParams.getAll('v').length !== Number(watch) ||
+          [...u.searchParams.keys()].some(k => !/^(?:v|si|t|start|feature|utm_\w+)$/i.test(k))) return;
+      return new URL('https://youtu.be/' + video);
+    }
     // Removing a document ID can turn a specific source into a generic landing page.
     if ([...u.searchParams.keys()].some(key => !/^(?:utm_\w+|fbclid|gclid)$/i.test(key))) return;
     u.search = '';

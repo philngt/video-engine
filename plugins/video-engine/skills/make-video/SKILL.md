@@ -11,6 +11,8 @@ Chọn đúng phạm vi. Chỉ mở hướng dẫn của bước đang làm và 
 - **Sửa một phần** — Tìm lại hồ sơ và mã của phim. Xác định điều phải giữ, vào bước liên quan rồi kiểm tra lại các phần chịu ảnh hưởng.
 - **Dẫn dắt từng bước** — Đọc [cách chia nhỏ công việc](references/guided.md) khi được yêu cầu, khi nhiều chủ đề rời nhau, khó chỉ ra hành động quyết định, bị mất ngữ cảnh hoặc sửa mãi một lỗi. Tự bật theo tình huống, không phụ thuộc tên model. Vẫn dừng đúng đầu ra được giao.
 
+Với phim tài liệu nhiều chương, đọc [quy ước tập phim](references/contracts/documentary.md). Giữ hồ sơ tạo hình và nguồn xuyên tập, dựng thử cảnh khó rồi ghép các đoạn đã duyệt. Khi dùng bot, máy chủ quản lý bản đầy đủ và bản xem thử. Chỉ xuất phần được giao trong lượt hiện tại.
+
 ## Quy trình
 
 1. Đọc [ngữ cảnh](references/contracts/context.md). Chốt ý chính, nguồn và yêu cầu. Dùng phương án đã chốt cho tác vụ hoặc dự án. Nếu chưa có, [tự thiết kế theo nội dung](references/contracts/profile-selection.md) trước khi viết kịch bản. Với dự án phim, ghi [tiêu chí chất lượng](references/contracts/quality-profile.md) trong [hồ sơ phim](assets/film.md) hoặc tài liệu tương đương ở thư mục làm việc, mặc định `projects/<id>/`. Chỉ hỏi khi thiếu dữ kiện thiết yếu.

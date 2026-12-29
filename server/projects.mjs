@@ -40,6 +40,7 @@ export function rememberProject(data, task, answer) {
   if (mode === 'story' && typeof answer === 'string') entry.answer = answer;
   else if (mode === 'video' && task.delivered && filmFolder.test(folder)) {
     entry.folder = folder;
+    if (task.documentary) entry.documentary = true;
     if (storyId) entry.storyId = storyId;
     if (editId) entry.parentId = editId;
   } else return;

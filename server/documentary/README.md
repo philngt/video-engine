@@ -1,0 +1,78 @@
+# Dựng một tập phim nhiều chương
+
+Hai cách dựng dùng chung khâu ghép phim và đóng gói. Telegram nhận đề bài bằng tiếng Việt và gọi Codex cho từng đoạn. CLI đọc danh sách cảnh do người dựng quản lý và chạy ngoại tuyến với tư liệu đã chuẩn bị. Có thể chạy thử hai ví dụ CLI bên dưới mà không cần Codex, Telegram, tài khoản YouTube hay mô hình giọng đọc.
+
+## Dựng bằng Telegram
+
+Cài theo [hướng dẫn bot](../README.md) và bật chế độ dựng video như với phim ngắn. Đặt `--documentary` ngay sau `/video`. Các ví dụ là những lệnh riêng biệt. Thay mã kịch bản hoặc phim bằng mã trong `/queue` của chính bạn.
+
+```text
+/video --documentary Kể chuyện giả tưởng 5 phút, 3 chương về ngày AI đầu tiên phải trả tiền điện. Giọng Adam. Phân biệt giả định với dữ kiện.
+/video --documentary --story 12
+/video --documentary --silent Dựng đoạn thử 45 giây về nhà máy robot vào ca đêm.
+/queue
+/video --edit 15 Thay biểu đồ ở chương hai và giữ nguyên lời của các đoạn khác.
+/retry 16
+```
+
+Bot viết đề cương trong `outline.json`, kiểm tra URL ghi công theo danh sách nguồn đã tra cứu và giữ chỉ dẫn tạo hình xuyên suốt. Mỗi đoạn được dựng trong thư mục riêng. Đoạn có diễn viên dùng thêm bước duyệt tạo hình. Sau khi duyệt từng đoạn, máy chủ ghi bản sao và dấu kiểm tra để có thể tiếp tục công việc. Lệnh sửa phim tạo phiên bản mới. Thay đổi nguồn, hướng hình ảnh, nhân vật hay cảnh liền kề có thể khiến nhiều đoạn cần dựng lại.
+
+- Một kế hoạch có tối đa 48 chương, 64 đoạn mỗi chương, tổng cộng 512 đoạn và 7.200 giây. Mỗi đoạn dài 1–42 giây. Đây là giới hạn đầu vào. Khả năng hoàn thành còn phụ thuộc thời gian chạy, hạn mức model, bộ nhớ và dung lượng đĩa.
+- `VIDEO_TIMEOUT_MINUTES` tính theo từng phương án. Nên thử một tập ngắn để đo chi phí trước. Khi bị gián đoạn trước lúc gửi, bot có thể dùng lại những đoạn đã duyệt và còn nguyên vẹn. Xem trạng thái trong `/queue`. Nếu chưa xác nhận việc gửi, kiểm tra Telegram trước khi thử lại.
+- Mỗi đoạn vẫn chịu giới hạn của quy trình phim ngắn. Máy chủ ghép bản đầy đủ tại `film-XXXXXX/release/master.mp4` trong thư mục dữ liệu của bot. Telegram chỉ nhận `preview.mp4` dài tối đa 180 giây và không quá 50 MB. Lệnh `/queue` cho biết đường dẫn tương đối đến bản đầy đủ đã giao bản xem thử.
+- Đặt `VIDEO_CHANNEL_PROFILE` tới bản sao của [channel.json](examples/channel.json) để chọn kênh dùng chung, giọng mặc định, màu, phông, ảnh bìa và ngân sách bản xem thử. Cài giọng qua `npm run setup:voice`, kiểm tra với `npm run check:voice`. Mặc định dùng Adam cho phim có lời. Xem các tùy chọn trong [hồ sơ kênh](CHANNEL.md).
+
+## Dựng theo danh sách cảnh
+
+Chạy lệnh từ thư mục `server` với Node.js 22.22 hoặc 24.2 trở lên theo [package.json](../package.json), Python 3, Pillow, DejaVu Sans và FFmpeg có FFprobe, libx264, AAC, drawtext. Ba mẫu robot cần Blender có Cycles trong PATH. Nên đặt tệp JSON của dự án riêng ở ngoài thư mục cài đặt. Chỉ dùng CLI với dự án tin cậy.
+
+```sh
+npm run studio -- plan documentary/examples/episode.json
+npm run studio -- render documentary/examples/episode.json --draft --workers 2
+npm run studio -- render documentary/examples/episode.json --workers 2
+npm run studio -- render documentary/examples/robots.json --draft
+```
+
+[Ví dụ đồ họa](examples/episode.json) có sáu cảnh trong 30 giây. [Ví dụ Blender](examples/robots.json) dài 17 giây. Cả hai là phim giả tưởng không lời. `plan` kiểm tra cấu trúc và tổng hợp nguồn. `render` mới đọc tư liệu hình và tiếng, chạy bộ dựng rồi kiểm tra kết quả. Mặc định xuất vào `build/<id>/draft` hoặc `build/<id>/release` bên cạnh tệp JSON. Với `--out ./phim` thì kết quả nằm trong `./phim/draft` hoặc `./phim/release`. Nháp chạy ở 640×360, 15 fps. Bản đầy đủ mặc định là 1920×1080, 30 fps.
+
+Tệp tập phim có `id`, `title`, `chapters` và tùy chọn `channel` trỏ đến JSON cấu hình kênh. Mỗi chương có `title` và `shots`. Đặt các tệp đầu vào của tập trong cùng thư mục hoặc thư mục con. Tối đa 120 chương và 3.000 cảnh. Đường dẫn được tính từ chỗ đặt tệp tập phim.
+
+| Trường của cảnh | Cách dùng |
+| --- | --- |
+| `id`, `kind` | Mã duy nhất trong tập và loại cảnh. Dùng `chart`, `infographic`, `network`, `map`, `terminal`, `news`, `social`, `robot-hall`, `council`, `crowd` hoặc `stock`. |
+| `title`, `data` | Dữ liệu hiển thị. Xem ví dụ hoặc chạy `python3 ../plugins/video-engine/skills/make-video/scripts/documentary_visuals.py --help`. Với bản đồ, có thể dùng `data.geojson` chứa Polygon hoặc MultiPolygon WGS84. |
+| `seconds`, `say`, `voice` | Cần ít nhất một trường. `seconds` là độ dài tối thiểu. `say` là một dòng để đọc và tạo phụ đề. Nếu đã có `voice` trỏ tới bản thu WAV, hệ thống dùng bản thu đó. Cảnh dài tối đa 600 giây, bao gồm lời. |
+| `claim`, `sources` | Cảnh khai báo `fact` cần dữ liệu và danh sách URL HTTPS. Cảnh `fiction` cần `fiction: true` ở cấp tập. Kiểm tra nguồn có thực sự hỗ trợ lời và số liệu trước khi đăng. |
+| `asset`, `offset` | Với `stock`, dùng mã trong danh mục tư liệu và giây bắt đầu. Xem [cách nhập, tìm và ghi công](STOCK.md). |
+
+Ở cấp tập, `music` là tệp nhạc có quyền sử dụng. `effects` gồm các mục `{file, start, gain}` tính từ đầu tập. Dùng `shortChapters` với chỉ số từ 0 để lấy tối đa 45 giây đầu của chương, hoặc `shorts` với các khoảng `{start, end, title}` do biên tập viên chọn. `thumbnailTimes` là các mốc tính bằng giây. Tất cả dựa trên độ dài sau khi ghép lời.
+
+### Tiếp tục và chia việc
+
+Chạy lại cùng lệnh để dùng lại cảnh đã kiểm tra trong `.cache`. Chọn 1–8 tiến trình bằng `--workers`. Dùng `--device gpu` khi Blender có thiết bị Cycles phù hợp. Mỗi máy cần cùng mã nguồn, dữ liệu, giọng và phiên bản công cụ. Ví dụ dưới đây chia hai nhóm cảnh trên ổ dùng chung. Chờ cả hai nhóm hoàn tất trước khi ghép. Dùng thư mục xuất riêng cho mỗi phiên bản phim.
+
+```sh
+npm run studio -- render documentary/examples/episode.json --out /shared/gao --shard 1/2
+npm run studio -- render documentary/examples/episode.json --out /shared/gao --shard 2/2
+npm run studio -- render documentary/examples/episode.json --out /shared/gao --assemble
+```
+
+`--assemble` dừng nếu thiếu cảnh hoặc dữ liệu lưu bị thay đổi. Khi thay mô hình giọng hay phiên bản thư viện ngoài, chọn thư mục xuất mới để tránh dùng bản dựng cũ.
+
+## Phân tích và vận hành kênh
+
+```sh
+npm run studio -- inspect ./reference.mp4 --captions ./reference.srt --out ./reference.json
+npm run channel -- index --root ./documentary/examples/build --channel "Ngày mai thử nghiệm"
+```
+
+Lệnh `inspect` nhận MP4 cục bộ tối đa ba giờ. Có thể bỏ `--captions` nếu không có SRT. Lấy mẫu hai khung mỗi giây để ước lượng điểm cắt, màu, độ sáng và chuyển động. Đo khoảng lặng khi có âm thanh. Một liên kết YouTube chỉ hỗ trợ tra cứu theo cấu hình của bot. Cần bản video cục bộ để đo hình và tiếng.
+
+Đặt `VIDEO_REFERENCE_REPORT` tới báo cáo trên và `VIDEO_CHANNEL_HISTORY` tới `channel-history.json` do lệnh `index` tạo. Chỉ đề cương của chủ bot dùng hai tệp này. Tên kênh trong lịch sử phải khớp hồ sơ. Chạy lại `index` sau khi thêm tập hoặc lưu kết quả phân tích.
+
+1. Xem `master.mp4`, `timeline.json`, `mix-qa.json` và phụ đề khi có lời. Có thể đặt `VIDEO_ASR_MODEL_DIR` để đối chiếu lời với mô hình ngoại tuyến. Xem [ghép phim và kiểm tra âm thanh](MIX.md).
+2. Kiểm tra nguồn, nhãn giả tưởng, `description.txt`, `youtube.json`, ảnh bìa và Shorts. Chọn đoạn cắt phù hợp sau khi xem lại trên màn hình dọc.
+3. [Thao tác kênh](CHANNEL.md) là lệnh riêng của người vận hành. Việc dựng không tự đăng phim. Lệnh tải lên cần xác nhận riêng và mặc định đặt video ở chế độ riêng tư. Chỉ đặt lịch khi đã duyệt bản đăng. Chỉ cấp khóa Pexels hoặc token YouTube cho tiến trình CLI cần dùng.
+4. Sau khi có dữ liệu kênh, xem vị trí giảm tỷ lệ giữ chân theo chương và cảnh. Đối chiếu với nội dung trước khi thay đổi cách kể trong tập sau.
+
+Chạy `npm test` tại `server` và `python3 -B -m unittest discover -s evals` tại gốc repo để kiểm tra hồi quy. Kiểm thử dùng dịch vụ giả lập cho tài khoản ngoài.

@@ -4,6 +4,10 @@
 
 > Tạo video khoảng 60 giây giải thích concept của https://github.com/philngt/contextd cho lập trình viên mới dùng AI. Kể bằng một tình huống đời thường, dùng nhân vật hoạt hình có biểu cảm và giọng Adam. Xuất MP4.
 
+## Phim nhiều chương và kênh YouTube
+
+Từ phiên bản 2.0, dùng `/video --documentary` trong Telegram hoặc dựng từng cảnh từ tệp JSON bằng CLI. [Hướng dẫn dựng một tập](server/documentary/README.md) có hai ví dụ chạy ngoại tuyến, cách tiếp tục khi gián đoạn, tạo ảnh bìa, trích Shorts và xem lại số liệu theo cảnh. Bản đầy đủ được lưu trên máy dựng. Việc đăng lên kênh là thao tác riêng của người vận hành.
+
 ## Dùng ngay trong repo
 
 ```bash

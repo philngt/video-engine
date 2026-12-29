@@ -216,3 +216,21 @@ test('two links to the same pinned repository file produce a single record', asy
   assert.deepEqual(result, { incomplete: false,
     records: [{ url: repo + '/blob/' + sha + '/README.md', summary: 'Dữ kiện', pinned: true }] });
 });
+
+test('video references keep only the public id across share, watch, shorts and citation forms', async () => {
+  const id = 'uoQpQm0Adb0';
+  const clean = 'https://youtu.be/' + id;
+  const result = await collectSources(message([
+    clean + '?si=tracking', 'https://www.youtube.com/watch?v=' + id + '&t=123',
+    'https://m.youtube.com/shorts/' + id, 'https://youtube.com/embed/' + id,
+  ].join(' ')), job => {
+    assert.deepEqual(JSON.parse(job.text).urls, [clean]);
+    return JSON.stringify([{ url: 'https://youtube.com/watch?v=' + id, summary: 'Video sample' }]);
+  });
+  assert.equal(result.records[0].url, clean);
+  assert.equal(result.incomplete, false);
+  for (const url of [clean + '?auth=private', clean + '?v=' + id,
+    'https://youtube.com/watch?v=' + id + '&v=' + id, clean + 'x', 'https://youtube.com/watch?v=short']) {
+    assert.deepEqual(await collectSources(message(url), assert.fail), { records: [], incomplete: true });
+  }
+});

@@ -11,7 +11,8 @@ import { prepareImage } from './image.mjs';
 import { helpText, syncMenu } from './commands.mjs';
 import { modelLabel, modelPicker } from './picker.mjs';
 import { direct } from './director.mjs';
-import { projectBrief, restoreProject } from './projects.mjs';
+import { produceDocumentary } from './documentary/bot.mjs';
+import { projectBrief, projectRecord, restoreProject } from './projects.mjs';
 import { runtimeFromEnv } from './runtime.mjs';
 import { chooseProfile, profileBrief, qualityFromEnv, videoProfile, visualSummary } from './profile.mjs';
 import { checkVoice, voicePaths } from './voice.mjs';
@@ -67,12 +68,21 @@ function parseMessage(message, chatId, username, brief, data) {
     return { hint: 'Để dựng phim, trả lời ảnh bằng /video kèm đề bài hoặc gửi ảnh có chú thích /video.' };
   }
   if (command !== 'video' && command !== 'story') return { command, text };
-  const project = command === 'video' ? projectBrief(text, data, reply) : { text };
+  const documentary = command === 'video' && /^--documentary(?:\s|$)/i.test(text);
+  const bodyText = documentary ? text.slice('--documentary'.length).trimStart() : text;
+  const project = command === 'video' ? projectBrief(bodyText, data, reply) : { text };
   if (project.hint) return project;
   const inputBrief = profileBrief(project.text);
   if (inputBrief.hint) return inputBrief;
   const result = { command, text: inputBrief.text, profile: inputBrief.profile ?? replyProfile };
   if (project.project) result.project = project.project;
+  if (documentary || (project.project?.mode === 'video' && projectRecord(data, project.project.id)?.documentary)) {
+    if (!result.text || (project.project?.mode === 'video' && !projectRecord(data, project.project.id)?.documentary)) {
+      return { hint: 'Dùng /video --documentary kèm đề bài hoặc mã một phim dài.' };
+    }
+    result.documentary = true;
+    if (!project.project) result.profile ??= data.selectedProfile && data.selectedProfile !== 'auto' ? data.selectedProfile : 'cinematic';
+  }
   if (command === 'video' && (attached || (hasMedia(reply) && !(result.project && reply?.from?.is_bot)))) {
     const source = attached ? message : reply;
     const fileId = fromUser(source, chatId) && imageId(source);
@@ -177,7 +187,7 @@ function createChat({ config, api, username, state, signal, chatId, scheduler, m
         // sender's original preference constrains subsequent directions.
         task.requestedProfile ??= task.profile;
       }
-      if (video && task.editId) {
+      if (video && task.editId && !task.documentary) {
         stage = 'restore';
         onStage('mở bản sao dự án #' + task.editId);
         await restoreProject(data, task.editId, dataDir, dir, request);
@@ -211,9 +221,12 @@ function createChat({ config, api, username, state, signal, chatId, scheduler, m
       }
       request.throwIfAborted();
       if (video) stage = 'render';
-      const { answer, clip } = video ? await produceVideo(job, {
-        agent, quality, reviewModel: config.reviewModel, onStage,
-      }) : { answer: await agent(job) };
+      const previous = task.documentary && (task.resumeFolder || projectRecord(data, task.editId)?.folder);
+      const options = { agent, quality, reviewModel: config.reviewModel, onStage };
+      const { answer, clip } = task.documentary ? await produceDocumentary(job, {
+        ...options, owner:chatId === config.owner, previous: /^film-[a-z0-9]{6}$/i.test(previous) ? join(dataDir, previous) : undefined,
+        resume: !!task.resumeFolder,
+      }) : video ? await produceVideo(job, options) : { answer: await agent(job) };
       request.throwIfAborted();
       const reply = task.mode !== 'story' && answer.length > 12000 ? answer.slice(0, 11990) + '…' : answer;
       if (video) {
@@ -244,6 +257,7 @@ function createChat({ config, api, username, state, signal, chatId, scheduler, m
         const sent = await send(() => api.sendVideo(chatId, clip, request), request);
         if (Number.isSafeInteger(sent?.message_id)) task.messageIds = [sent.message_id];
         task.delivered = true;
+        if (task.documentary) log('Bản gốc ' + tag + ' · ' + folder + '/release/master.mp4');
         onStage('đã gửi video', null);
         activity.messageSent();
         // Keep the render summary for follow-up edits, never send it as a second message.
@@ -263,6 +277,13 @@ function createChat({ config, api, username, state, signal, chatId, scheduler, m
           issues: ['Phương án vượt thời gian dựng. Giảm chi phí kết xuất, đo thử một cảnh khó trước khi dựng cả phim.'],
         } : undefined;
         if (rejected && (!config.videoMaxPlans || round < config.videoMaxPlans)) {
+          if (task.documentary) {
+            // Only the host-created outline and verified cuts can be resumed.
+            // Reassess the script from scratch after a factual correction.
+            if (rejected.needsResearch) delete task.resumeFolder;
+            else task.resumeFolder = folder;
+            return { replan: rejected };
+          }
           // Discard only this attempt's private workspace. Never copy code,
           // links or pre-rendered outputs from a failed attempt into the next.
           try {
@@ -275,6 +296,7 @@ function createChat({ config, api, username, state, signal, chatId, scheduler, m
           return { replan: rejected };
         }
       }
+      if (task.documentary) log('Phim dài ' + tag + ' · ' + folder + ' · ' + (error.code || stage));
       if (!video) log('Tác vụ gặp lỗi ở bước ' + stage + '.');
       if (stage === 'upload') return failure('Chưa xác nhận gửi phim. Kiểm tra chat trước khi thử lại.');
       if (deadline.aborted) return failure('Đã hết thời gian. Hãy thử lại với yêu cầu ngắn hơn.');
@@ -391,6 +413,7 @@ function createChat({ config, api, username, state, signal, chatId, scheduler, m
       } else {
         if (command !== 'chat') delete data.brief;
         const task = { mode: command, text, model: picker.active(), profile: msg.profile ?? data.selectedProfile };
+        if (msg.documentary) task.documentary = true;
         if (msg.project) {
           task.project = msg.project;
           task.profileOverride = msg.profile !== undefined;
