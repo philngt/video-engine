@@ -1,16 +1,24 @@
 # Video Engine
 
-[![Xem phim Vì sao AI phải xếp hàng chờ điện? (1 phút 40 giây)](docs/showcase/ai-cho-dien.webp)](https://raw.githubusercontent.com/philngt/video-engine/main/docs/showcase/ai-cho-dien.mp4)
+Mô tả bộ phim bạn muốn làm bằng tiếng Việt. Video Engine hướng dẫn AI viết kịch bản, dựng từng cảnh bằng mã, lồng tiếng và xuất MP4.
 
-**[Xem phim đầy đủ · 720p](https://raw.githubusercontent.com/philngt/video-engine/main/docs/showcase/ai-cho-dien.mp4)** · 1 phút 40 giây · Giọng Adam · Phụ đề tiếng Việt
+[![Xem trailer Một nhịp cánh – hạc giấy thắp sáng thành phố rồi bay ra biển lúc bình minh](docs/showcase/mot-nhip-canh.webp)](https://raw.githubusercontent.com/philngt/video-engine/main/docs/showcase/mot-nhip-canh.mp4)
 
-Có chip rồi, vì sao vẫn phải chờ điện? Phim kể chuyện các trung tâm dữ liệu chờ nối điện. Đoạn cuối mời bạn thử tưởng tượng mình được giảm giá nếu để AI dựng video qua đêm.
+**[▶ Xem trailer · Một nhịp cánh](https://raw.githubusercontent.com/philngt/video-engine/main/docs/showcase/mot-nhip-canh.mp4)** · 45 giây · 720p · Giọng Adam · Phụ đề tiếng Việt
 
-**Mở thư mục repo trong Codex, Claude Code hoặc Google Antigravity và mô tả video muốn làm.** Agent đọc các contract, soạn hồ sơ phim và chọn công cụ phù hợp và tự viết mã cho câu chuyện đó. Bạn có thể giao việc bằng tiếng Việt.
+> Cho con hạc giấy này bay đi.
 
-> Tạo video khoảng 60 giây giải thích concept của https://github.com/philngt/contextd cho lập trình viên mới dùng AI. Kể bằng một tình huống đời thường, dùng nhân vật hoạt hình có biểu cảm và giọng Adam. Xuất MP4.
+Ở giây thứ 20, phim dừng lại để lộ những dòng mã tạo nên từng nếp gấp trên cánh hạc. Cảnh nhập lệnh minh họa một phần quy trình dựng phim.
+
+**[Dùng thử trong repo](#dùng-ngay-trong-repo)** với Codex, Claude Code hoặc Google Antigravity.
 
 ## Phim nhiều chương và kênh YouTube
+
+[![Xem phim Vì sao AI phải xếp hàng chờ điện? (1 phút 40 giây)](docs/showcase/ai-cho-dien.webp)](https://raw.githubusercontent.com/philngt/video-engine/main/docs/showcase/ai-cho-dien.mp4)
+
+**[▶ Vì sao AI phải xếp hàng chờ điện?](https://raw.githubusercontent.com/philngt/video-engine/main/docs/showcase/ai-cho-dien.mp4)** · 1 phút 40 giây · 720p · Giọng Adam · Phụ đề tiếng Việt
+
+Có chip rồi, vì sao vẫn phải chờ điện? Phim kể chuyện các trung tâm dữ liệu chờ nối điện. Đoạn cuối mời bạn thử tưởng tượng mình được giảm giá nếu để AI dựng video qua đêm.
 
 Từ phiên bản 2.0, dùng `/video --documentary` trong Telegram hoặc dựng từng cảnh từ tệp JSON bằng CLI. [Hướng dẫn dựng một tập](server/documentary/README.md) có các ví dụ chạy ngoại tuyến, cách tiếp tục khi gián đoạn, tạo ảnh bìa, trích Shorts và xem lại số liệu theo cảnh. Bản đầy đủ được lưu trên máy dựng. Việc đăng lên kênh là thao tác riêng của người vận hành.
 
@@ -28,6 +36,8 @@ cd video-engine
 ```
 
 Mở phiên mới tại đây và mô tả phim hoặc gọi trực tiếp theo bảng dưới. Cả ba công cụ dùng [chung quy trình](plugins/video-engine/skills/make-video/SKILL.md). Bạn có thể bỏ qua bước cài plugin khi làm việc trong repo này.
+
+> Làm một video khoảng 60 giây cho lập trình viên mới dùng AI. Dùng một tình huống đời thường để giải thích [contextd](https://github.com/philngt/contextd) giúp họ làm gì. Dùng nhân vật hoạt hình có biểu cảm và giọng Adam. Xuất MP4.
 
 | Công cụ | Mở phiên ở thư mục gốc | Gọi trực tiếp trong phiên |
 | --- | --- | --- |
