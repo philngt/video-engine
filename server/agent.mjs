@@ -54,7 +54,7 @@ async function instructions(mode, profile, hasImage, three, resume, phase, langu
       '"$VIDEO_ENGINE_PYTHON" -I -B make-video/scripts/vieneu_tts.py --offline --models "$VIDEO_ENGINE_MODELS" --voice ' + profile.voice.preset +
         ' --language ' + speechLanguage(language),
       'Giữ nguyên số và đơn vị trong lines.txt và phụ đề. Kiểm tra voice/NN.spoken.txt trước khi ghép, thu lại mọi câu đã đổi cách đọc.',
-      'Biến VIDEO_ENGINE_PYTHON và VIDEO_ENGINE_MODELS đã được server đặt. Python này dành cho VieNeu, có thể dùng công cụ khác để dựng hình và phối âm.',
+      'Máy chủ đã đặt VIDEO_ENGINE_PYTHON, VIDEO_ENGINE_MODELS và VIDEO_ENGINE_TTS_BACKEND. Giữ nguyên bộ đọc. Nếu dùng rust, xem các tùy chọn diễn giọng trong make-video/references/vieneu.md khi cần.',
       'Không tự đổi giọng, đổi ngôn ngữ hoặc thay lời bằng chữ, nhạc hay hiệu ứng.',
     ].join('\n') : 'Người gửi yêu cầu phim không lời. Bỏ bước tạo giọng và narration.wav.',
     'Kiểm tra file trước khi báo kết quả. Nếu thiếu dữ liệu hoặc bị chặn, giải thích trung thực.',
@@ -239,11 +239,12 @@ export async function runAgent(options) {
       // Never copy into a tree previously writable by generated code.
       if (!resume) await cp(skill, join(jobDir, 'make-video'), { recursive: true,
         filter: src => !src.endsWith('__pycache__') });
-      const paths = voicePaths(voiceDir);
+      const paths = voicePaths(voiceDir, process.env, options.voiceBackend);
       args.push('-c', 'default_permissions="video"', '-c', 'permissions.video=' + videoPermissions(paths));
       for (const [key, value] of Object.entries({
         TMPDIR: jobDir, XDG_CACHE_HOME: join(jobDir, '.cache'),
         VIDEO_ENGINE_PYTHON: paths.python, VIDEO_ENGINE_MODELS: paths.models,
+        VIDEO_ENGINE_TTS_BACKEND: paths.backend,
       })) args.push('-c', 'shell_environment_policy.set.' + key + '=' + JSON.stringify(value));
     } else {
       if (assets) {

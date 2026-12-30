@@ -16,7 +16,8 @@ export function speechLanguage(language) {
   return code === 'vi' || code === 'en' ? code : 'auto';
 }
 
-export function voicePaths(override, env = process.env) {
+export function voicePaths(override, env = process.env, preference = env.VIDEO_ENGINE_TTS_BACKEND || 'auto') {
+  if (!['auto', 'rust', 'python'].includes(preference)) throw new Error('VIDEO_ENGINE_TTS_BACKEND');
   const local = join(env.HOME || homedir(), '.local', 'share', 'video-engine', 'voice');
   const legacy = '/opt/video-engine';
   const configured = env.VIDEO_ENGINE_VOICE_DIR;
@@ -28,8 +29,15 @@ export function voicePaths(override, env = process.env) {
   const root = resolve(override || configured || (legacyDefault ? legacy : local));
   if (root === '/' || /[\x00-\x1f\x7f]/u.test(root)) throw new Error('Thư mục giọng không hợp lệ.');
   const venv = join(root, 'venv');
+  const models = join(root, 'models');
+  // Running jobs never download or replace an engine. Only setup upgrades
+  // existing auto installations to the pinned Rust release.
+  const installedRust = existsSync(join(models, 'vieneu-rust-v0.2.8'));
+  const backend = preference === 'auto' ? (installedRust ? 'rust' : 'python') : preference;
   return { root, venv, fallbackRoot: legacyDefault ? local : undefined,
-    python: join(venv, 'bin/python'), models: join(root, 'models'),
+    python: join(venv, 'bin/python'), models, backend,
+    setupBackend: preference === 'auto' ? 'rust' : preference,
+    rustInstaller: join(scripts, 'setup_vieneu_rust.py'),
     script: join(scripts, 'vieneu_tts.py'), requirements: join(scripts, 'requirements-voice.txt') };
 }
 
@@ -80,7 +88,9 @@ function explain(error, sandbox) {
   if (error.code === 'EACCES' || trace.includes('PermissionError:')) return 'Không có quyền đọc mô hình hoặc chạy Python.';
   if (error.code === 'ENOENT') return sandbox ? 'Không tìm thấy Codex CLI. Kiểm tra CODEX_BIN hoặc chạy npm run setup:codex.' : 'Không tìm thấy Python trong venv.';
   if (error.killed) return 'Thử giọng quá thời gian.';
-  if (trace.includes('SHA-256 mismatch')) return 'Có tệp mô hình sai SHA-256. Đặt VIDEO_ENGINE_VOICE_DIR sang thư mục mới.';
+  if (trace.includes('SHA-256 mismatch')) return 'Có tệp VieNeu sai SHA-256. Đặt VIDEO_ENGINE_VOICE_DIR sang thư mục mới.';
+  if (trace.includes('setup_vieneu_rust.py')) return 'Thiếu bản chạy hoặc trọng số VieNeu Rust Q8 ngoại tuyến.';
+  if (trace.includes('VieNeu Rust worker')) return 'Tiến trình VieNeu Rust không tạo được lời đọc.';
   if (trace.includes('FileNotFoundError: Missing')) return 'Thiếu trọng số VieNeu ngoại tuyến.';
   if (trace.includes('ModuleNotFoundError:') || trace.includes('ImportError:')) return 'Thiếu thư viện Python hoặc sai phiên bản.';
   if (sandbox) return 'Chưa chạy được giọng trong sandbox Codex. Kiểm tra CLI, quyền và Python gốc của venv.';
@@ -97,7 +107,7 @@ export async function checkVoice(paths, { signal, sandbox = false, bin = 'codex'
     await writeFile(join(cwd, 'lines.txt'), 'Xin chào, đây là một đoạn thử giọng.\nHello, this is a voice test.\n');
     await copyFile(paths.script, join(cwd, 'vieneu_tts.py'));
     const args = [paths.python, '-I', '-B', 'vieneu_tts.py', '--offline', '--models',
-      paths.models, '--voice', videoProfile().voice.preset];
+      paths.models, '--backend', paths.backend, '--voice', videoProfile().voice.preset];
     // Keep Codex home out of the scratch directory it uses for temporary files.
     const tmp = join(cwd, 'tmp');
     await mkdir(tmp);

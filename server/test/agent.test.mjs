@@ -113,7 +113,7 @@ for (const mode of ['chat', 'story', 'video']) {
       else process.env.TELEGRAM_BOT_TOKEN = old;
     });
     const sources = mode === 'chat' ? undefined : 'Nguồn kiểm chứng. Chưa xác nhận thời điểm.';
-    assert.equal(await runAgent({ ...options, mode, sources }), 'Trả lời cuối');
+    assert.equal(await runAgent({ ...options, mode, sources, voiceBackend: 'rust' }), 'Trả lời cuối');
     const { args, input, leaked } = await readTrace();
     assert.deepEqual(leaked, []);
     assert.equal(args[0], 'exec');
@@ -145,6 +145,7 @@ for (const mode of ['chat', 'story', 'video']) {
       for (const dir of ['venv', 'models']) {
         assert.ok(policy.includes(JSON.stringify(join(options.voiceDir, dir)) + '="read"'));
       }
+      assert.ok(args.includes('shell_environment_policy.set.VIDEO_ENGINE_TTS_BACKEND="rust"'));
       assert.ok(args.includes('shell_environment_policy.set.VIDEO_ENGINE_PYTHON=' +
         JSON.stringify(join(options.voiceDir, 'venv/bin/python'))));
       assert.ok(args.includes('shell_environment_policy.set.VIDEO_ENGINE_MODELS=' +

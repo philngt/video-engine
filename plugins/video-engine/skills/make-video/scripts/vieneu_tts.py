@@ -2,12 +2,16 @@
 
 import argparse
 import hashlib
+import json
 import os
+import platform
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import unicodedata
+import wave
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from functools import partial
@@ -208,6 +212,52 @@ def normalize_speech(text: str, language: str = "auto") -> str:
     return spoken_lines([text], language)[0]
 
 
+# The installer and isolated offline runner share one pinned Q8 distribution.
+RUST_DIR = "vieneu-rust-v0.2.8"
+RUST_BINARIES = {
+    "vieneu-linux-x86_64": "e667888c6a38d9546742de1829a1ca07817300c5d89ce68ff19bb6c5d86bb838",
+    "vieneu-linux-arm64": "b6f275a26afc7e4d8a76f86db9f88721e4d752d998172ff9f3cf70070f69575d",
+    "vieneu-macos-arm64": "9b3fa290671b08ee5820500d94165a878f200021315826a9e6cd592bd8cfcbc9",
+    "vieneu-macos-x86_64": "3a0da98ce8b903200fdc1c50930eb18266dbca3a91c13b1e13be400a4d50049e",
+    "vieneu-windows-x86_64": "4d13ca3177699b7363979802bfa9e049a57564a88dc85e26c672da92039b3d38",
+}
+RUST_MODELS = {
+    "models/sea_g2p.bin": (
+        "https://github.com/pnnbao97/sea-g2p/releases/download/v0.11.0/sea_g2p.bin",
+        "4346e690d0711ebc5231e7a42c5c88aaf6e40377e894b4617c018fd81c6f4096",
+    ),
+    "models/vieneu-tts-v3-turbo/gguf/vieneu-v3-turbo-q8_0.gguf": (
+        "https://huggingface.co/pnnbao-ump/VieNeu-TTS-v3-Turbo/resolve/"
+        "a9a4e58c1158925688a593360252baa8c0dbc391/gguf/vieneu-v3-turbo-q8_0.gguf",
+        "a60569e5d7dd6f24cbb7bb2e7c472bb988ad19563a4e78f0cc67cc53fd189bb4",
+    ),
+}
+
+
+def rust_platform() -> str:
+    system = {"Darwin": "macos", "Linux": "linux", "Windows": "windows"}.get(platform.system())
+    machine = platform.machine().lower()
+    arch = {"amd64": "x86_64", "aarch64": "arm64"}.get(machine, machine)
+    name = f"vieneu-{system}-{arch}"
+    if name not in RUST_BINARIES:
+        raise ValueError(f"No VieNeu Rust release for {platform.system()} {machine}")
+    return name
+
+
+def verify_rust(home: Path) -> Path:
+    binary = home / ("vieneu.exe" if os.name == "nt" else "vieneu")
+    files = {binary: RUST_BINARIES[rust_platform()]}
+    for folder in ("assets", "models"):
+        files[home / folder / "voices_v3_turbo.json"] = "c3afd69af5602cee29f9c29e6b45088aae96a47148139dbc4fcd1f9e1d09a79e"
+    for name, (_, digest) in RUST_MODELS.items():
+        files[home / name] = digest
+    for path, expected in files.items():
+        if not path.is_file():
+            raise FileNotFoundError(f"Missing {path}. Run setup_vieneu_rust.py --models {home.parent}")
+        verify(path, expected)
+    return binary.resolve()
+
+
 # Fixed Hugging Face revisions and SHA-256 values for preset inference.
 # Include the windowed decoder used by VieNeu for the original recording.
 MODELS = {
@@ -301,8 +351,114 @@ def load_model(root: Path):
         )
 
 
+def rust_parts(text: str):
+    # The worker accepts up to 600 characters per scene, including expansions.
+    # Keep one published clip per input line even for long documentary narration.
+    if "<|" in text or "|>" in text:
+        raise ValueError("Reserved token in VieNeu Rust narration")
+    while len(text) > 600:
+        end = max(text.rfind(stop, 0, 601) for stop in (". ", "! ", "? ")) + 1
+        if end < 300:
+            end = text.rfind(" ", 0, 601)
+        if end < 1:
+            raise ValueError("VieNeu Rust needs a word boundary within 600 characters")
+        yield text[:end]
+        text = text[end:].lstrip()
+    if text:
+        yield text
+
+
+def read_pcm(path: Path) -> bytes:
+    try:
+        with wave.open(str(path), "rb") as wav:
+            frames = wav.getnframes()
+            if wav.getparams()[:3] != (1, 2, 48000) or not frames:
+                raise ValueError("Expected 48 kHz mono PCM16 from VieNeu Rust")
+            data = wav.readframes(frames)
+            if len(data) != frames * 2 or not any(data):
+                raise ValueError("Truncated or silent VieNeu Rust audio")
+            return data
+    except (OSError, EOFError, wave.Error) as error:
+        raise ValueError("Missing or invalid VieNeu Rust audio") from error
+
+
+def rust_takes(home: Path, clips: list[int], speech: list[str], stage: Path, *,
+               voice="Adam", speed=1.0, style="auto", emotion="neutral") -> dict[int, tuple[Path, float]]:
+    binary = verify_rust(home)
+    voice = unicodedata.normalize("NFC", voice)
+    if not re.fullmatch(r"[\w -]+", voice):
+        raise ValueError("VieNeu Rust requires a preset name")
+    command = [str(binary), "worker", "--home", str(home), "--model", "q8",
+               "--backend", "candle", "--cpu", "--threads", "3"]
+    requests, parts = [], {}
+    for i in clips:
+        parts[i] = []
+        for j, text in enumerate(rust_parts(speech[i])):
+            folder = stage / f"{i}-{j}"
+            folder.mkdir()
+            parts[i].append(folder / "scene-0.wav")
+            # One request per part keeps the seed stable for selective retakes.
+            requests.append(json.dumps({
+                "id": folder.name, "directory": str(folder), "voice": voice,
+                "scenes": [{"narration": text}],
+                "options": {"seed": 229 + i + j, "temperature": 0.64, "topK": 20, "topP": 0.91,
+                            "speed": speed, "style": style, "emotion": emotion},
+            }, ensure_ascii=False))
+
+    env = {k: os.environ[k] for k in ("PATH", "SystemRoot", "LANG", "TMPDIR", "TEMP") if k in os.environ}
+    try:
+        result = subprocess.run(command, input="\n".join(requests) + "\n", stdout=subprocess.PIPE,
+                                encoding="utf-8", env=env, timeout=60 + 300 * len(requests), check=True)
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
+        raise RuntimeError("VieNeu Rust worker failed") from error
+    # A failed request can still have process exit status 0.
+    expected = {path.parent.name for group in parts.values() for path in group}
+    for line in result.stdout.splitlines():
+        event = json.loads(line)
+        if event["event"] == "error":
+            raise RuntimeError(f"VieNeu Rust worker: {event.get('message', 'unknown error')}")
+        if event["event"] == "complete":
+            if event["id"] not in expected:
+                raise RuntimeError("Unexpected VieNeu Rust completion")
+            expected.remove(event["id"])
+    if expected:
+        raise RuntimeError("Incomplete VieNeu Rust response")
+
+    takes = {}
+    for i, paths in parts.items():
+        target = stage / f"{i}.wav"
+        with wave.open(str(target), "wb") as wav:
+            wav.setparams((1, 2, 48000, 0, "NONE", ""))
+            for part in paths:
+                wav.writeframesraw(read_pcm(part))
+                part.unlink()
+            takes[i] = (target, wav.getnframes() / 48000)
+    return takes
+
+
+def publish(path, line, speech, preset, seconds, write_wav):
+    # The source transcript marks a complete, reusable take.
+    transcript = path.with_suffix(".txt")
+    spoken = path.with_suffix(".spoken.txt")
+    voice = path.with_suffix(".voice")
+    for file in (transcript, spoken, voice):
+        file.unlink(missing_ok=True)
+    write_wav(path)
+    spoken.write_text(speech, encoding="utf-8")
+    voice.write_text(preset, encoding="utf-8")
+    transcript.write_text(line, encoding="utf-8")
+    print(f"{path}  {seconds:.2f}s  {line}", flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--backend", choices=("auto", "rust", "python"),
+                        default=os.getenv("VIDEO_ENGINE_TTS_BACKEND") or "auto",
+                        help="Prefer the installed Rust Q8 worker, or pin an inference engine")
+    parser.add_argument("--speed", type=float, default=1.0, help="Rust playback rate, 0.5–2")
+    parser.add_argument("--style", choices=("auto", "tu_nhien", "tin_tuc", "doc_truyen"), default="auto")
+    parser.add_argument("--emotion", default="neutral", choices=(
+        "neutral", "vui", "buon", "gian", "gap_gap", "thi_tham", "ke_chuyen", "kinh_di", "trang_trong"))
     parser.add_argument(
         "--models",
         type=Path,
@@ -346,40 +502,47 @@ def main():
         sys.stdout.buffer.write(("\n".join(speech) + "\n").encode("utf-8"))
         return
 
+    root = args.models.expanduser().resolve()
+    home = root / RUST_DIR
+    if args.backend == "auto":
+        args.backend = "rust" if home.exists() else "python"
+    if args.backend not in ("rust", "python"):
+        parser.error("VIDEO_ENGINE_TTS_BACKEND must be auto, rust or python")
+    if not 0.5 <= args.speed <= 2:
+        parser.error("--speed must be between 0.5 and 2")
+    clips = list(dict.fromkeys(args.clips or range(len(lines))))
+    out = Path("voice")
+    out.mkdir(exist_ok=True)
+    if args.backend == "rust":
+        with tempfile.TemporaryDirectory(dir=out) as tmp:
+            takes = rust_takes(home, clips, speech, Path(tmp).resolve(), voice=args.voice,
+                               speed=args.speed, style=args.style, emotion=args.emotion)
+            for i, (path, seconds) in takes.items():
+                publish(out / f"{i:02d}.wav", lines[i], speech[i], args.voice, seconds, path.replace)
+        return
+    if args.speed != 1 or args.style != "auto" or args.emotion != "neutral":
+        parser.error("--speed, --style and --emotion require --backend rust")
+
     os.environ["OPENBLAS_NUM_THREADS"] = "1"
     os.environ["OMP_NUM_THREADS"] = "1"
     import numpy as np
     import soundfile as sf
 
-    root = args.models.expanduser()
     prepare(root, args.offline)
     model = load_model(root)
     try:
         preset = model.get_preset_voice(args.voice)
     except ValueError as error:
         parser.error(str(error))
-    out = Path("voice")
-    out.mkdir(exist_ok=True)
-    for i in args.clips or range(len(lines)):
+    for i in clips:
         np.random.seed(229 + i)
         y = model.infer(
             text=speech[i], voice=preset, temperature=0.64, top_k=20, top_p=0.91
         )
         if not y.size or not np.isfinite(y).all() or not np.any(y):
             raise ValueError(f"Invalid speech in clip {i}")
-        path = out / f"{i:02d}.wav"
-        # Mark a recording reusable only after the new WAV is complete.
-        transcript = path.with_suffix(".txt")
-        spoken = path.with_suffix(".spoken.txt")
-        voice = path.with_suffix(".voice")
-        transcript.unlink(missing_ok=True)
-        spoken.unlink(missing_ok=True)
-        voice.unlink(missing_ok=True)
-        sf.write(path, y, model.sample_rate, subtype="PCM_16")
-        spoken.write_text(speech[i], encoding="utf-8")
-        voice.write_text(args.voice, encoding="utf-8")
-        transcript.write_text(lines[i], encoding="utf-8")
-        print(f"{path}  {len(y) / model.sample_rate:.2f}s  {lines[i]}", flush=True)
+        publish(out / f"{i:02d}.wav", lines[i], speech[i], args.voice, len(y) / model.sample_rate,
+                lambda path: sf.write(path, y, model.sample_rate, subtype="PCM_16"))
 
 
 if __name__ == "__main__":

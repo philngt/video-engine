@@ -218,7 +218,8 @@ function createChat({ config, api, username, state, signal, chatId, scheduler, m
           { signal: request, flag: 'wx', mode: 0o600 });
       }
       const job = {
-        bin, model, profile: task.profile, runtime, quality, voiceDir: config.voiceDir, jobDir: dir, mode: task.mode,
+        bin, model, profile: task.profile, runtime, quality, voiceDir: config.voiceDir, voiceBackend: config.voiceBackend,
+        jobDir: dir, mode: task.mode,
         text: task.text, hasImage, history: task.context, signal: request,
       };
       if (video) {
@@ -255,7 +256,7 @@ function createChat({ config, api, username, state, signal, chatId, scheduler, m
         }
         if (reply === 'VOICE_UNAVAILABLE') {
           // Distinguish a missing installation from a failure inside the agent.
-          const paths = voicePaths(config.voiceDir);
+          const paths = voicePaths(config.voiceDir, process.env, config.voiceBackend);
           try {
             await checkVoice(paths, { signal: request });
           } catch (error) {

@@ -16,4 +16,4 @@ Với cảnh khó, agent dùng [hướng dẫn không gian](skills/make-video/re
 
 Bạn có thể chọn trực tiếp, chẳng hạn “Dựng phim này theo phong cách paper-cutout, đọc bằng tiếng Anh”. Khi sửa phim, agent giữ phong cách đã chốt trừ khi bạn yêu cầu đổi. Trên Telegram, dùng `/profile` để chọn, `/profile custom` để tự thiết kế theo đề bài và `/profile auto` để bật lại chế độ tự chọn. Giọng mặc định vẫn là VieNeu-TTS Adam, ngôn ngữ theo cuộc trò chuyện, cách kể cà khịa nhẹ khi phù hợp.
 
-Khi dựng, chuẩn bị FFmpeg và công cụ đồ họa phù hợp. Giọng VieNeu dùng Python. Xem [cách thiết lập giọng đọc](skills/make-video/references/vieneu.md). Không cần cài bộ dựng cũ.
+Khi dựng, chuẩn bị FFmpeg và công cụ đồ họa phù hợp. Giọng Adam dùng VieNeu Rust Q8 trên CPU và Python 3.11 trở lên để chuẩn hóa văn bản. Xem [cách thiết lập giọng đọc](skills/make-video/references/vieneu.md). Không cần cài bộ dựng cũ.
