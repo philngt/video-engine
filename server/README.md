@@ -280,7 +280,17 @@ Mặc định `VIDEO_ENABLED=false`. Các phiên chat và viết kịch bản ch
 npm run setup:voice
 ```
 
-Lệnh tạo môi trường Python riêng, cài các thư viện, tải khoảng 211 MB trọng số, xác minh SHA-256 rồi thử giọng Adam bằng hai câu Việt và Anh ngoại tuyến. Chạy lại sẽ dùng bản đã cài nếu thử giọng thành công. Lúc dựng phim bot không tự tải gói hay trọng số.
+Lệnh tạo hoặc dùng lại môi trường Python riêng, tải [VieNeu-TTS-Rust v0.2.8](https://github.com/vuisme/VieNeu-TTS-Rust/releases/tag/v0.2.8), mô hình Turbo Q8 và từ điển, tổng cộng khoảng 269 MB trên Linux x86-64. Trình cài kiểm tra SHA-256 và thử đọc một câu trước khi đưa bản Rust vào sử dụng. Sau đó máy chủ thử Adam với hai câu Việt và Anh ngoại tuyến. Python chuẩn hóa lời đọc bằng thư viện chuẩn. Rust chạy trên CPU, không cần Cargo, GPU hay dịch vụ HTTP. Cài riêng công cụ dựng hình nếu phim cần. Khi dựng, bot không tải gói hay trọng số.
+
+Để **nâng cấp từ Python**, chờ phim hiện tại hoàn tất, cập nhật mã rồi chạy `npm run setup:voice` và `npm run check:voice -- --sandbox`. Khởi động lại bot sau khi kiểm tra đạt. Lệnh cài giữ lại trọng số Python hiện có. Nếu trước đây dùng bản chung tự phát hiện ở `/opt/video-engine`, bản nâng cấp được cài riêng cho tài khoản chạy bot khi bản chung thiếu Rust.
+
+| `VIDEO_ENGINE_TTS_BACKEND` trong `.env` | Khi cài | Khi dựng |
+| --- | --- | --- |
+| `auto` hoặc để trống | Cài Rust Q8 | Ưu tiên bản Rust đã cài. Máy chưa cài Rust tiếp tục dùng Python. |
+| `rust` | Cài Rust Q8 | Yêu cầu đúng bản Rust đã ghim. |
+| `python` | Cài hoặc dùng lại VieNeu 3.8.7 ONNX | Chạy bằng bộ đọc cũ, kể cả khi có Rust. |
+
+Để quay lại Python, đặt `VIDEO_ENGINE_TTS_BACKEND=python`, chạy `npm run setup:voice`, `npm run check:voice -- --sandbox` rồi khởi động lại bot. Khi bản Rust bị hỏng, lệnh báo lỗi và giữ nguyên các tệp. Studio và bot tách bộ nhớ đệm của các cảnh có lời tự tạo theo bộ đọc. Giữ cùng cấu hình ở các máy khi chia công việc dựng và ghép tập. Với giọng khác trong hồ sơ kênh, dùng mã như `hai_dang` hoặc `truc_ly`.
 
 3. Chạy `npm run check:video` để thử giải mã và trích khung hình. Đặt `VIDEO_ENABLED=true` trong `.env`, chạy `npm run check` rồi khởi động lại bot. Nếu dùng dịch vụ mẫu, chạy `systemctl --user restart video-engine-bot`. Gửi thử `/video Làm phim 5 giây, một chiếc lá rơi và có lời kể`.
 

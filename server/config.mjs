@@ -58,9 +58,10 @@ export function configFromEnv(env = process.env) {
   if (!['true', 'false'].includes(video)) throw new Error('VIDEO_ENABLED');
   const dir = resolve(env.BOT_DATA_DIR || join(homedir(), '.local', 'state', 'video-engine'));
   const dataDir = join(dir, token.split(':')[0] + '-' + owner);
-  const voiceDir = video === 'true' ? voicePaths(undefined, env).root : undefined;
+  const voice = video === 'true' ? voicePaths(undefined, env) : undefined;
   return {
-    token, owner, bin, model, models, reviewModel, quality, runtime: runtimeFromEnv(env), dataDir, video: video === 'true', voiceDir,
+    token, owner, bin, model, models, reviewModel, quality, runtime: runtimeFromEnv(env), dataDir, video: video === 'true',
+    voiceDir: voice?.root, voiceBackend: voice?.backend,
     videoMaxPlans: positiveLimit(env, 'VIDEO_MAX_PLANS', 3, Number.MAX_SAFE_INTEGER),
     videoTotalMinutes: positiveLimit(env, 'VIDEO_TOTAL_MINUTES', 180, 10080),
     videoJobMiB: positiveLimit(env, 'VIDEO_JOB_MIB', 8192, 1048576),

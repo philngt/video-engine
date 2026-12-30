@@ -6,10 +6,10 @@ import { test } from 'node:test';
 import { setupVoice } from '../setup-voice.mjs';
 import { voicePaths } from '../voice.mjs';
 
-function fixture(t) {
+function fixture(t, backend = 'auto') {
   const root = mkdtempSync(join(tmpdir(), 'voice setup-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  return voicePaths(root);
+  return voicePaths(root, { VIDEO_ENGINE_TTS_BACKEND: backend });
 }
 
 test('reuse a healthy voice installation and preserve unrelated files', async t => {
@@ -25,9 +25,10 @@ test('reuse a healthy voice installation and preserve unrelated files', async t 
   assert.equal(readFileSync(sentinel, 'utf8'), 'existing');
 });
 
-test('bootstrap uses a dedicated venv, excludes secrets and verifies offline before success',
+for (const backend of ['auto', 'python']) {
+  test(`bootstrap ${backend} uses a dedicated venv, excludes secrets and verifies offline before success`,
   { skip: process.platform === 'win32' }, async t => {
-    const paths = fixture(t);
+    const paths = fixture(t, backend);
     const base = join(paths.root, 'mock python');
     const log = join(paths.root, 'calls.jsonl');
     for (const [key, value] of Object.entries({ VIDEO_ENGINE_PYTHON: base, TELEGRAM_BOT_TOKEN: 'private' })) {
@@ -54,13 +55,19 @@ if (args.includes('venv')) {
     const commands = calls();
     assert.equal(commands.filter(a => a.includes('venv')).length, 1);
     const installs = commands.filter(a => a.includes('install'));
-    assert.ok(installs.every(a => a.includes('--require-virtualenv')));
-    assert.ok(installs.some(a => a.includes(paths.requirements)));
-    assert.ok(installs.some(a => a.includes('--no-deps') && a.includes('vieneu==3.8.7')));
-    assert.deepEqual(commands.at(-1), ['-I', paths.script, '--models', paths.models, '--voice', 'Adam']);
-    await setupVoice(paths, () => {});
+    if (backend === 'auto') {
+      assert.deepEqual(installs, []);
+      assert.deepEqual(commands.at(-1), ['-I', '-B', paths.rustInstaller, '--models', paths.models]);
+    } else {
+      assert.ok(installs.every(a => a.includes('--require-virtualenv')));
+      assert.ok(installs.some(a => a.includes(paths.requirements)));
+      assert.ok(installs.some(a => a.includes('--no-deps') && a.includes('vieneu==3.8.7')));
+      assert.deepEqual(commands.at(-1), ['-I', paths.script, '--models', paths.models, '--backend', 'python', '--voice', 'Adam']);
+    }
+    await setupVoice(paths, active => assert.equal(active.backend, backend === 'auto' ? 'rust' : 'python'));
     assert.deepEqual(calls(), commands);
   });
+}
 
 test('a broken shared installation falls back to the user without modifying the shared tree', async t => {
   const shared = fixture(t), user = fixture(t);

@@ -9,7 +9,8 @@ const { voice } = videoProfile();
 let testingSandbox = false;
 try {
   const paths = voicePaths(args.find(arg => !arg.startsWith('--')));
-  console.log('Python', paths.python, '\nTrọng số', paths.models);
+  console.log('Bộ đọc', paths.backend === 'rust' ? 'VieNeu Rust Q8' : 'VieNeu Python ONNX',
+    '\nPython', paths.python, '\nTrọng số', paths.models);
   console.log(await checkVoice(paths));
   console.log(voice.engine + ' ' + voice.preset + ' đã tạo được cả hai bản thu ngoại tuyến.');
   if (sandbox) {

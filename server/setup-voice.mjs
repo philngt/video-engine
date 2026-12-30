@@ -7,6 +7,7 @@ import { videoProfile } from './profile.mjs';
 import { checkVoice, voicePaths } from './voice.mjs';
 
 export async function setupVoice(paths, verify = checkVoice) {
+  paths = { ...paths, backend: paths.setupBackend };
   // Never try to repair a system-wide installation implicitly.
   if (paths.fallbackRoot) {
     try {
@@ -14,7 +15,7 @@ export async function setupVoice(paths, verify = checkVoice) {
       return paths;
     } catch {
       console.log('Bản cài dùng chung chưa hoạt động. Đang cài riêng cho tài khoản chạy bot.');
-      return setupVoice(voicePaths(paths.fallbackRoot), verify);
+      return setupVoice(voicePaths(paths.fallbackRoot, process.env, paths.backend), verify);
     }
   }
   const { venv, python, models, script, requirements } = paths;
@@ -57,6 +58,12 @@ export async function setupVoice(paths, verify = checkVoice) {
     if (!run(python, ['-c', version + 'sys.exit(old or sys.prefix == sys.base_prefix)'])) {
       throw new Error('Cần venv riêng dùng Python 3.11 trở lên. Kiểm tra ' + python);
     }
+    if (paths.backend === 'rust') {
+      run(python, ['-B', paths.rustInstaller, '--models', models],
+        'Chưa cài được VieNeu Rust Q8. Kiểm tra nền tảng, kết nối và SHA-256 ở trên.');
+      await verify(paths);
+      return paths;
+    }
     if (!run(python, ['-m', 'pip', '--version'])) {
       run(python, ['-m', 'ensurepip'], 'Cần cài gói venv/ensurepip cho Python.');
     }
@@ -67,7 +74,7 @@ export async function setupVoice(paths, verify = checkVoice) {
     install('-r', requirements, 'pillow', 'scipy', 'cairocffi');
     install('--no-deps', 'vieneu==3.8.7');
     await writeFile(join(cwd, 'lines.txt'), 'Xin chào.\n');
-    run(python, [script, '--models', models, '--voice', videoProfile().voice.preset],
+    run(python, [script, '--models', models, '--backend', 'python', '--voice', videoProfile().voice.preset],
       'Chưa tạo được giọng thử. Kiểm tra lỗi tải, xác minh trọng số hoặc chạy VieNeu ở trên.');
     await verify(paths);
     return paths;
@@ -80,7 +87,7 @@ if (import.meta.main) {
   process.umask(0o077);
   try {
     const paths = await setupVoice(voicePaths(process.argv[2]));
-    console.log('Đã kiểm tra giọng ngoại tuyến tại ' + paths.root);
+    console.log('Đã kiểm tra giọng ngoại tuyến (' + paths.backend + ') tại ' + paths.root);
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;

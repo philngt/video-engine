@@ -123,7 +123,7 @@ class SpokenVietnamese(unittest.TestCase):
                 contextlib.redirect_stdout(io.StringIO()),
                 patch.dict(os.environ),
                 patch.dict(sys.modules, {"numpy": Mock(), "soundfile": Mock()}),
-                patch.object(sys, "argv", ["vieneu_tts.py", "--offline", *flags, "1"]),
+                patch.object(sys, "argv", ["vieneu_tts.py", "--backend", "python", "--offline", *flags, "1"]),
                 patch.object(tts, "prepare"),
                 patch.object(tts, "load_model", return_value=model),
             ):

@@ -161,7 +161,8 @@ export async function produceDocumentary(job, options) {
   const treatment = editorialDirection(direction.format ?? 'explainer',direction.motion === 'still',narrated);
   const inputs = [];
   const images = (await readdir(jobDir)).filter(name => /^assets-[\da-zA-Z]{6}$/.test(name));
-  const voiceScript = narrated ? await digest(voicePaths().script,signal) : undefined;
+  const voice = narrated && voicePaths(job.voiceDir, process.env, job.voiceBackend);
+  const voiceScript = narrated ? { backend:voice.backend, script:await digest(voice.script,signal) } : undefined;
   const reference = job.hasImage ? await digest(join(jobDir,'reference.png'),signal) : null;
   const {continuity,fiction} = episode;
   let castSheet, castHash;

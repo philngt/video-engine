@@ -53,6 +53,16 @@ Khi sửa phim, chỉ cần mô tả phần cần thay đổi. Ví dụ như sau
 
 Nếu chỉ muốn duyệt ý tưởng trước, hãy nói rõ “Dừng ở storyboard, chưa viết mã”.
 
+### Cài giọng Adam ngoại tuyến
+
+Từ thư mục gốc của repo, chạy lệnh sau cho plugin độc lập. Python 3.11 trở lên sẽ tải [bản Rust dựng sẵn](https://github.com/vuisme/VieNeu-TTS-Rust/releases/tag/v0.2.8), mô hình Q8 và từ điển. Xem [cách thu thử, đổi tốc độ và phong cách](plugins/video-engine/skills/make-video/references/vieneu.md).
+
+```bash
+python3 -I -B plugins/video-engine/skills/make-video/scripts/setup_vieneu_rust.py
+```
+
+Với Telegram và Studio, chạy `npm run setup:voice` trong thư mục `server` để cài vào môi trường riêng của máy dựng. Xem [cách nâng cấp từ bản Python](server/README.md#bật-dựng-phim).
+
 ## Giao việc từ Telegram
 
 [Server Telegram tùy chọn](server/README.md) chạy trên máy đã đăng nhập Codex bằng ChatGPT. Bot tự nạp menu lệnh cho chủ bot. Nhắn riêng để trò chuyện, dùng `/model` để chọn model, gửi `/story` kèm ý tưởng để viết kịch bản, rồi dùng `/video Dựng theo kịch bản trên` khi đã bật dựng phim. Sau khi nhận việc dựng phim, bot chỉ gửi một MP4 đã duyệt, không kèm chú thích hay tin tiến độ. Nếu sửa vẫn chưa đạt, bot [tự đổi phương án](server/README.md#tự-đổi-phương-án-dựng) và dựng lại dưới cùng mã việc. Mặc định một việc được thử tối đa ba phương án, dùng chung [giới hạn thời gian, dung lượng và số lượt gọi agent](server/OPERATIONS.md). Mỗi lượt có thể dùng thêm hạn mức Codex. Dùng `/queue` để xem trạng thái hoặc `/cancel 12` để dừng việc số 12. Mặc định tính năng dựng phim được tắt.
@@ -147,7 +157,7 @@ Với Codex, Claude Code và Antigravity, agent [xét mục đích kể chuyện
 
 Khi thiếu căn cứ để chọn, dùng `slice-of-life`. Phương án dự phòng dùng hoạt hình 2.5D, [giọng Adam và ngôn ngữ theo cuộc trò chuyện](plugins/video-engine/skills/make-video/assets/default-profile.json) và MP4 ngang Full HD 30 fps. Thêm chút cà khịa tình huống bằng diễn xuất hoặc câu chốt khi phù hợp. Giữ giọng nghiêm túc với chủ đề nhạy cảm. Yêu cầu cụ thể được ưu tiên. Agent có thể thay công cụ, tỷ lệ khung hình, cách vẽ hoặc bỏ lời đọc theo đề bài.
 
-Việc soạn hồ sơ không cần Python. Để dựng phim, cần môi trường có quyền chạy mã và cài các phụ thuộc được chọn. Nên có Python 3.12, FFmpeg và ffprobe. Bộ [tạo giọng VieNeu tùy chọn](plugins/video-engine/skills/make-video/references/vieneu.md) là tiện ích Python duy nhất trong gói. Nó tạo WAV trên CPU, tải khoảng 211 MB mô hình ở lần đầu và có chế độ ngoại tuyến. Mã dựng hình, đồng bộ và phối âm do agent viết theo từng phim.
+Việc soạn hồ sơ không cần Python. Để dựng phim, cần môi trường có quyền chạy mã và cài các phụ thuộc được chọn. Nên có Python 3.12, FFmpeg và ffprobe. Bộ [tạo giọng VieNeu](plugins/video-engine/skills/make-video/references/vieneu.md) dùng bản Rust v0.2.8 dựng sẵn và mô hình Q8 trên CPU. Python chuẩn hóa văn bản, Rust tạo lời đọc ngoại tuyến ở 48 kHz. Có thể chọn lại bộ đọc Python ONNX. Mã dựng hình, đồng bộ và phối âm do agent viết theo từng phim.
 
 ## Dùng plugin ở repo khác
 

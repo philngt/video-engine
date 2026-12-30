@@ -140,7 +140,7 @@ async function renderCut(cut, ctx, scene) {
   const autoVoice = !wav && !!shot.say;
   const key = hash({ renderer, settings:{...settings,device:undefined}, shot, deps,
     accent:asset ? undefined : channel.colors.accent,
-    voice:autoVoice ? {preset:channel.voice,language:speechLanguage(channel.language)} : undefined });
+    voice:autoVoice ? {preset:channel.voice,language:speechLanguage(channel.language),backend:ctx.voicePaths.backend} : undefined });
   const path = join(cache, key);
   const stored = async (hit) => {
     const meta = await loadJSON(join(path,'cut.json'));
@@ -174,9 +174,9 @@ async function renderCut(cut, ctx, scene) {
   try {
     let voice = wav;
     if (autoVoice) {
-      const paths = voicePaths();
+      const paths = ctx.voicePaths;
       await writeFile(join(temp,'lines.txt'), shot.say + '\n');
-      await run(paths.python, ['-I','-B',paths.script,'--offline','--models',paths.models,'--voice',channel.voice,
+      await run(paths.python, ['-I','-B',paths.script,'--offline','--models',paths.models,'--backend',paths.backend,'--voice',channel.voice,
         '--language',speechLanguage(channel.language)], opts);
       voice = join(temp,'voice','00.wav');
     }
@@ -249,10 +249,11 @@ export async function renderEpisode(file, options = {}) {
   const music = episode.music && await localFile(root,episode.music);
   const effects = await Promise.all((episode.effects ?? []).map(async effect =>
     ({ ...effect, path:await localFile(root,effect.file) })));
+  const voice = voicePaths();
   const renderer = await Promise.all([fileURLToPath(import.meta.url),visual,join(scripts,'documentary_blender.py'),join(scripts,'blender_scene.py'),
-    voicePaths().script].map(p => digest(p,signal)));
+    voice.script].map(p => digest(p,signal)));
   const controller = new AbortController();
-  const ctx = {root,cache,channel,settings,catalog,renderer,assemble,limit:maxSeconds,
+  const ctx = {root,cache,channel,settings,catalog,renderer,assemble,limit:maxSeconds,voicePaths:voice,
     signal:AbortSignal.any([signal,controller.signal])};
   const inputs = Array(cuts.length);
   let cursor = 0;

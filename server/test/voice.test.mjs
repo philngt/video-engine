@@ -22,6 +22,13 @@ test('CLI, bot and permissions use one voice root, including a custom install', 
     TELEGRAM_BOT_TOKEN: '12345:' + 'x'.repeat(32) };
   assert.equal(voicePaths(undefined, env).root, paths.root);
   assert.equal(configFromEnv(env).voiceDir, paths.root);
+  assert.equal(configFromEnv(env).voiceBackend, 'python');
+  assert.equal(voicePaths(undefined, env).setupBackend, 'rust');
+  assert.equal(configFromEnv({ ...env, VIDEO_ENGINE_TTS_BACKEND: 'rust' }).voiceBackend, 'rust');
+  await mkdir(join(paths.models, 'vieneu-rust-v0.2.8'));
+  assert.equal(configFromEnv(env).voiceBackend, 'rust');
+  assert.equal(configFromEnv({ ...env, VIDEO_ENGINE_TTS_BACKEND: 'python' }).voiceBackend, 'python');
+  assert.throws(() => configFromEnv({ ...env, VIDEO_ENGINE_TTS_BACKEND: 'invalid' }), /VIDEO_ENGINE_TTS_BACKEND/);
   env.VIDEO_ENGINE_VOICE_DIR = join(home, 'other');
   assert.equal(configFromEnv(env).voiceDir, env.VIDEO_ENGINE_VOICE_DIR);
   assert.equal(voicePaths(undefined, env).root, env.VIDEO_ENGINE_VOICE_DIR);
@@ -37,6 +44,8 @@ test('diagnostic distinguishes broken Python, missing modules, missing weights a
     await assert.rejects(checkVoice(paths), /Python trong venv/);
     for (const [trace, description] of [
       ['ModuleNotFoundError: package', /thư viện Python/],
+      ['FileNotFoundError: Missing /path. Run setup_vieneu_rust.py', /VieNeu Rust/],
+      ['RuntimeError: VieNeu Rust worker failed', /VieNeu Rust/],
       ['FileNotFoundError: Missing weights', /trọng số/],
       ['ValueError: SHA-256 mismatch', /SHA-256/],
       ['PermissionError: file', /quyền/],
@@ -63,10 +72,10 @@ test('probe runs fixed text offline and rejects a zero exit with missing audio',
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 const args = process.argv.slice(2);
 if (process.env.TELEGRAM_BOT_TOKEN || !args.includes('--offline') ||
-    !args.includes('Adam') || !readFileSync('lines.txt', 'utf8').includes('Xin chào')) process.exit(1);
+    args[args.indexOf('--backend') + 1] !== 'rust' || !args.includes('Adam') || !readFileSync('lines.txt', 'utf8').includes('Xin chào')) process.exit(1);
 mkdirSync('voice');
 for (const path of ['00.wav','01.wav']) writeFileSync('voice/' + path,Buffer.alloc(256));
 console.log('checked');
 `);
-    assert.equal(await checkVoice(paths), 'checked');
+    assert.equal(await checkVoice({ ...paths, backend: 'rust' }), 'checked');
   });
